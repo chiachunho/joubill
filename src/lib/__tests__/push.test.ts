@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { formatPushNotice, recordPushUrl, type PushNoticeInput } from "@/lib/push-notice";
-import { pushRecipients } from "@/lib/push-plan";
+import { pushKind, pushRecipients } from "@/lib/push-plan";
 import type { RecordSnapshot } from "@/lib/record-audit";
 
 const person = (userId: number, firstName: string) => ({
@@ -254,5 +254,49 @@ describe("recordPushUrl", () => {
     expect(recordPushUrl("deleted", "settlement", 1, 2)).toBe(
       "/app/groups/1/activity?record=2&via=push",
     );
+  });
+});
+
+describe("pushKind", () => {
+  const kind = (
+    action: "created" | "updated" | "deleted",
+    record: RecordSnapshot,
+    recipientId: number,
+    creatorId: number | null = 1,
+  ) =>
+    pushKind({
+      action,
+      before: action === "created" ? null : record,
+      after: action === "deleted" ? null : record,
+      creatorId,
+      recipientId,
+    });
+
+  it("calls a new record someone else made about you a shared one", () => {
+    expect(kind("created", expense(), 2)).toBe("shared");
+  });
+
+  it("calls a repayment to you a repayment, and one you paid or one between others a shared one", () => {
+    expect(kind("created", settlement(), 2)).toBe("repayment");
+    expect(kind("created", settlement(), 1)).toBe("shared");
+    expect(kind("created", settlement({ splits: [{ user: wei, amount: 4500 }] }), 2)).toBe(
+      "shared",
+    );
+  });
+
+  it("calls a change to a record you recorded yours, whatever the change", () => {
+    expect(kind("updated", expense(), 1)).toBe("mineChanged");
+    expect(kind("deleted", expense(), 1)).toBe("mineChanged");
+    expect(kind("updated", settlement(), 1)).toBe("mineChanged");
+  });
+
+  it("calls a change to a record you are only on a shared change, a deleted one too", () => {
+    expect(kind("updated", expense(), 2)).toBe("sharedChanged");
+    expect(kind("deleted", expense(), 3)).toBe("sharedChanged");
+    expect(kind("updated", settlement(), 2)).toBe("sharedChanged");
+  });
+
+  it("falls back to a shared change when the recorder's account is gone", () => {
+    expect(kind("updated", expense(), 2, null)).toBe("sharedChanged");
   });
 });

@@ -23,6 +23,8 @@ import type {
   GroupChatResponse,
   GroupNotificationsResponse,
   GroupPhotosResponse,
+  MyGroupNotificationsResponse,
+  NotificationSettings,
   MyBalancesResponse,
   InvitePreviewResponse,
   InviteResponse,
@@ -89,6 +91,8 @@ const tagTypes = [
   "Invite",
   "PushSubscriptions",
   "GroupNotifications",
+  "NotificationSettings",
+  "MyGroupNotifications",
   "GroupChat",
 ] as const;
 
@@ -669,6 +673,14 @@ const baseApi = createApi({
       query: (groupId) => ({ url: `/api/groups/${groupId}/chat` }),
       providesTags: (_r, _e, groupId) => [tag("GroupChat", g(groupId))],
     }),
+    getNotificationSettings: build.query<NotificationSettings, void>({
+      query: () => ({ url: "/api/me/notification-settings" }),
+      providesTags: [tag("NotificationSettings", "ME")],
+    }),
+    getMyGroupNotifications: build.query<MyGroupNotificationsResponse, void>({
+      query: () => ({ url: "/api/me/groups/notifications" }),
+      providesTags: [tag("MyGroupNotifications", "ME")],
+    }),
     getGroupNotifications: build.query<GroupNotificationsResponse, GroupId>({
       query: (groupId) => ({ url: `/api/groups/${groupId}/notifications` }),
       providesTags: (_r, _e, groupId) => [tag("GroupNotifications", g(groupId))],
@@ -814,6 +826,7 @@ export const api = baseApi.injectEndpoints({
       invalidatesTags: (_r, _e, { groupId }) => [
         tag("GroupChat", g(groupId)),
         tag("GroupNotifications", g(groupId)),
+        tag("MyGroupNotifications", "ME"),
         tag("Activity", g(groupId)),
       ],
     }),
@@ -837,7 +850,10 @@ export const api = baseApi.injectEndpoints({
       }),
       invalidatesTags: (_r, _e, { groupId }) => [tag("BeancountExport", g(groupId))],
     }),
-    /** Mute or unmute push for one group. The switch flips at once and rolls back on failure. */
+    /**
+     * Mute or unmute push for one group, from its settings or from 個人設定 → 通知. The switch
+     * flips at once, in both reads of it, and rolls back on failure.
+     */
     updateGroupNotifications: build.mutation<
       { muted: boolean },
       { groupId: GroupId; muted: boolean }
@@ -848,9 +864,35 @@ export const api = baseApi.injectEndpoints({
         body: { muted },
       }),
       async onQueryStarted({ groupId, muted }, { dispatch, queryFulfilled }) {
+        const patches = [
+          dispatch(
+            baseApi.util.updateQueryData("getGroupNotifications", groupId, (draft) => {
+              draft.muted = muted;
+            }),
+          ),
+          dispatch(
+            baseApi.util.updateQueryData("getMyGroupNotifications", undefined, (draft) => {
+              const row = draft.groups.find((x) => String(x.id) === String(groupId));
+              if (row) row.muted = muted;
+            }),
+          ),
+        ];
+        try {
+          await queryFulfilled;
+        } catch {
+          patches.forEach((patch) => patch.undo());
+        }
+      },
+    }),
+    /** 全部關閉 / 全部開啟: the same choice for every group the caller is in. */
+    updateAllGroupNotifications: build.mutation<MyGroupNotificationsResponse, { muted: boolean }>({
+      query: (body) => ({ url: "/api/me/groups/notifications", method: "PATCH", body }),
+      async onQueryStarted({ muted }, { dispatch, queryFulfilled }) {
         const patch = dispatch(
-          baseApi.util.updateQueryData("getGroupNotifications", groupId, (draft) => {
-            draft.muted = muted;
+          baseApi.util.updateQueryData("getMyGroupNotifications", undefined, (draft) => {
+            draft.groups.forEach((row) => {
+              row.muted = muted;
+            });
           }),
         );
         try {
@@ -859,6 +901,41 @@ export const api = baseApi.injectEndpoints({
           patch.undo();
         }
       },
+      // A group's own settings page may hold its switch from before.
+      invalidatesTags: ["GroupNotifications"],
+    }),
+    /**
+     * Change 通知類型 and / or 預設設定. A switch flips at once and rolls back on failure. The
+     * default decides, for a group that has no choice of the caller's yet, whether it pushes, and
+     * `applyToExisting` writes that choice to the groups that already have a Telegram chat, so
+     * the group lists refetch.
+     */
+    updateNotificationSettings: build.mutation<
+      NotificationSettings,
+      {
+        types?: Partial<NotificationSettings["types"]>;
+        telegramDefault?: boolean;
+        applyToExisting?: boolean;
+      }
+    >({
+      query: (body) => ({ url: "/api/me/notification-settings", method: "PATCH", body }),
+      async onQueryStarted({ types, telegramDefault }, { dispatch, queryFulfilled }) {
+        const patch = dispatch(
+          baseApi.util.updateQueryData("getNotificationSettings", undefined, (draft) => {
+            Object.assign(draft.types, types);
+            if (telegramDefault !== undefined) draft.telegramDefault = telegramDefault;
+          }),
+        );
+        try {
+          await queryFulfilled;
+        } catch {
+          patch.undo();
+        }
+      },
+      invalidatesTags: (_r, _e, { telegramDefault }) =>
+        telegramDefault === undefined
+          ? []
+          : [tag("MyGroupNotifications", "ME"), "GroupNotifications"],
     }),
     /**
      * Change the group's default currency. Everything converted into it moves with it, so
@@ -948,6 +1025,10 @@ export const {
   useGetGroupChatQuery,
   useGetGroupNotificationsQuery,
   useUpdateGroupNotificationsMutation,
+  useGetNotificationSettingsQuery,
+  useGetMyGroupNotificationsQuery,
+  useUpdateAllGroupNotificationsMutation,
+  useUpdateNotificationSettingsMutation,
   useGetMembersQuery,
   useGetSettingsQuery,
   useGetExpensesInfiniteQuery,

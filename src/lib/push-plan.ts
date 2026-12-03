@@ -38,3 +38,29 @@ export function pushRecipients(input: PushPlanInput): number[] {
   ids.delete(input.actorId);
   return [...ids].sort((a, b) => a - b);
 }
+
+/**
+ * Which of the four kinds of change a push is, for the person it is about (個人設定 → 通知 →
+ * 通知類型). Each kind is one switch of theirs (`PUSH_KIND_COLUMN`).
+ *
+ * - `shared`: someone recorded something you are on (expense, refund, or a repayment you paid).
+ * - `repayment`: someone recorded that they paid *you* back.
+ * - `mineChanged`: someone else edited or deleted a record you recorded.
+ * - `sharedChanged`: someone edited or deleted a record you are on but did not record.
+ */
+export type PushKind = "shared" | "repayment" | "mineChanged" | "sharedChanged";
+
+export function pushKind(input: {
+  action: PushAction;
+  before: NoticeRecord | null;
+  after: NoticeRecord | null;
+  creatorId: number | null;
+  recipientId: number;
+}): PushKind {
+  if (input.action !== "created") {
+    return input.creatorId === input.recipientId ? "mineChanged" : "sharedChanged";
+  }
+  const record = input.after ?? input.before;
+  const receiver = record?.type === "settlement" ? record.splits[0]?.user.userId : undefined;
+  return receiver === input.recipientId ? "repayment" : "shared";
+}

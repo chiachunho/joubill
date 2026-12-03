@@ -373,6 +373,15 @@ export type GroupNotificationsResponse = {
   telegramLinked: boolean;
 };
 
+/** GET and PATCH /api/me/notification-settings */
+export type { NotificationSettings } from "@/lib/push-prefs";
+
+/** GET and PATCH /api/me/groups/notifications */
+export type MyGroupNotificationsResponse = {
+  /** Most recently active first. */
+  groups: { id: number; title: string; telegramLinked: boolean; muted: boolean }[];
+};
+
 /** One row of `GET /api/me/mcp-connections` (never the token hash). Dates are ISO strings. */
 export type McpConnectionItem = {
   id: number;
