@@ -24,6 +24,7 @@ import { apiErrorText, describeError } from "@/lib/api-error";
 import { TIMEZONE_PURPOSE } from "@/lib/timezone";
 import {
   currencyChangeHint,
+  DEFAULT_CURRENCY_PURPOSE,
   type DraftRow,
   locksExisting,
   planRateChanges,
@@ -200,6 +201,9 @@ export function GroupRatesPage({
                 </SelectContent>
               </Select>
             </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {DEFAULT_CURRENCY_PURPOSE}
+            </p>
             {currencyChanging && (
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {currencyChangeHint(savedCurrency, currency)}

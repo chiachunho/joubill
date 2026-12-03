@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { apiErrorText } from "@/lib/api-error";
+import { DEFAULT_CURRENCY_PURPOSE } from "@/lib/rate-draft";
 import {
   DEFAULT_TIME_ZONE,
   deviceTimeZone,
@@ -96,6 +97,7 @@ export function GroupCreatePage({ platform }: { platform: Platform }) {
             ))}
           </SelectContent>
         </Select>
+        <p className="text-xs leading-relaxed text-muted-foreground">{DEFAULT_CURRENCY_PURPOSE}</p>
       </div>
 
       <div className="space-y-2">

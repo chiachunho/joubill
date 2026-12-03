@@ -150,3 +150,10 @@ describe("GroupRatesPage", () => {
     expect(writes(request)).toEqual([]);
   });
 });
+
+describe("GroupRatesPage: the default currency's advice", () => {
+  it("says to pick the currency the group settles up in", async () => {
+    renderPage([]);
+    expect(await screen.findByText(/選大家最後要用來還錢的貨幣/)).toBeInTheDocument();
+  });
+});

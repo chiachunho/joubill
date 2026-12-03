@@ -133,3 +133,11 @@ export function locksExisting(opts: {
 export function currencyChangeHint(from: string, to: string): string {
   return `儲存後整本帳改換算成 ${to}：換成 ${from} 的自訂匯率會刪除，紀錄上自己填的匯率暫停使用（改回 ${from} 時恢復），都改用紀錄當天的市場匯率。`;
 }
+
+/**
+ * What the default currency is for, under the 預設貨幣 select on 建立群組 and 貨幣與匯率: pick
+ * the currency the group will settle up in, so it never needs changing (a change re-converts
+ * the whole ledger at market rates and deletes the custom rates quoted in the old one).
+ */
+export const DEFAULT_CURRENCY_PURPOSE =
+  "選大家最後要用來還錢的貨幣，例如出國玩、回國用台幣結清就選 TWD。餘額和「怎麼還」都用它計算；之後再改，整本帳會用市場匯率重新換算。";
