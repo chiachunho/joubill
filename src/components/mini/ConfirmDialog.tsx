@@ -16,6 +16,9 @@ type Props = {
   title: string;
   description?: React.ReactNode;
   confirmLabel?: string;
+  /** With `onCancel`: the second choice replaces 取消, and 取消 is whatever closes the dialog. */
+  cancelLabel?: string;
+  onCancel?: () => void;
   variant?: "default" | "destructive";
   loading?: boolean;
   onConfirm: () => void;
@@ -27,6 +30,8 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = "確認",
+  cancelLabel = "取消",
+  onCancel,
   variant = "default",
   loading = false,
   onConfirm,
@@ -46,10 +51,10 @@ export function ConfirmDialog({
           <Button
             variant="outline"
             className="flex-1 rounded-lg"
-            onClick={() => onOpenChange(false)}
+            onClick={() => (onCancel ? onCancel() : onOpenChange(false))}
             disabled={loading}
           >
-            取消
+            {cancelLabel}
           </Button>
           <Button
             loading={loading}

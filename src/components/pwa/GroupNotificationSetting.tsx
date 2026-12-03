@@ -26,7 +26,7 @@ export function GroupNotificationSetting({ groupId }: { groupId: number }) {
 
   if (push.count === 0) {
     return (
-      <NavRow href="/app/settings" icon={Bell}>
+      <NavRow href="/app/settings/notifications" icon={Bell}>
         先到個人設定開通知
       </NavRow>
     );

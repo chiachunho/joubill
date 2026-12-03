@@ -12,15 +12,16 @@ import type { PwaEnv } from "@/lib/pwa";
 import { usePushDevice } from "@/lib/use-push-device";
 import { useSendTestPushMutation } from "@/store/api";
 
-const ABOUT =
-  "只通知跟你有關的紀錄：別人記了你要分的帳、你收到還款、你記的帳被別人改或刪。你自己做的改動不會通知。各群組可在群組設定裡關掉。";
+const ABOUT = "每台手機或瀏覽器各自開啟。你自己做的改動不會通知。";
+const OFF_HINT = "開啟後，才能設定通知類型和各群組的推播。";
 
 const DENIED_HINT =
   "你之前選了「不允許」，網頁沒辦法再問一次。請到手機或瀏覽器的設定裡，找到揪帳打開通知，再回到這頁。";
 
 /**
- * 個人設定 → 通知 (issue #67). The switch is about this device only: each phone or browser
- * that should be notified turns it on for itself.
+ * 個人設定 → 通知 → 這台裝置 (issue #67). The switch is about this device only: each phone or
+ * browser that should be notified turns it on for itself. The line under the title says
+ * something only when the state is not the plain on / off the switch already shows.
  */
 export function NotificationSection({ env }: { env: PwaEnv }) {
   const device = usePushDevice(env);
@@ -63,12 +64,12 @@ export function NotificationSection({ env }: { env: PwaEnv }) {
     }
   }
 
-  let status: ReactNode;
-  let note: string | null = ABOUT;
+  let status: ReactNode = null;
+  let note: string | null = on ? ABOUT : OFF_HINT;
   let disabled = busy;
   if (device.support === "unsupported") {
     return (
-      <Section title="通知">
+      <Section title="這台裝置">
         <div className="rounded-2xl bg-secondary/50 px-4 py-3 text-sm text-muted-foreground">
           這個瀏覽器不支援推播通知。可以改用 Chrome、Edge、Firefox，或在 iPhone 上把揪帳加到主畫面。
         </div>
@@ -77,7 +78,7 @@ export function NotificationSection({ env }: { env: PwaEnv }) {
   } else if (device.support === "needs-home-screen") {
     status = "需要先加到主畫面";
     note =
-      "iPhone 只有從主畫面打開揪帳時才能收通知（iOS 16.4 以上）。先完成下面的「加到主畫面」，再從主畫面打開回到這裡。";
+      "iPhone 只有從主畫面打開揪帳時才能收通知（iOS 16.4 以上）。先到個人設定完成「加到主畫面」，再從主畫面打開回到這裡。";
     disabled = true;
   } else if (denied) {
     status = <span className="text-destructive">通知已被封鎖</span>;
@@ -86,17 +87,17 @@ export function NotificationSection({ env }: { env: PwaEnv }) {
     // must still be removable from here.
     disabled = busy || !on;
   } else {
-    status = busy ? (on ? "關閉中…" : "開啟中…") : on ? "已開啟" : "尚未開啟";
+    status = busy ? (on ? "關閉中…" : "開啟中…") : null;
   }
 
   return (
-    <Section title="通知">
+    <Section title="這台裝置">
       <Panel>
         <label className="flex items-center gap-3 px-4 py-3">
           <IconTile icon={denied ? BellOff : Bell} />
           <div className={disabled && !busy ? "min-w-0 flex-1 opacity-60" : "min-w-0 flex-1"}>
             <p className="text-sm">這台裝置的推播</p>
-            <p className="text-xs text-muted-foreground">{status}</p>
+            {status && <p className="text-xs text-muted-foreground">{status}</p>}
           </div>
           <Switch
             aria-label="這台裝置的推播"

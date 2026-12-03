@@ -5,7 +5,9 @@ import webpush, { WebPushError } from "web-push";
 import { db } from "@/db";
 import { groupMembers, groups, pushSubscriptions, users } from "@/db/schema";
 import { formatPushNotice, recordPushTag, type PushPayload } from "@/lib/push-notice";
-import { pushRecipients, type PushAction } from "@/lib/push-plan";
+import { pushKind, pushRecipients, type PushAction } from "@/lib/push-plan";
+import { isGroupMuted } from "@/lib/push-prefs";
+import { telegramChatId } from "@/lib/chat";
 import type { RecordSnapshot } from "@/lib/record-audit";
 import { connectionName } from "@/lib/record-via";
 
@@ -141,9 +143,13 @@ export function queueRecordPush(event: RecordPushEvent): void {
   inBackground(async () => {
     // Three independent reads, so one round trip's wait instead of three.
     const [[group], targets, [actor], via] = await Promise.all([
-      db.select({ title: groups.title }).from(groups).where(eq(groups.id, event.groupId)),
-      // Only current, unmuted members: someone removed from the group has no business
-      // hearing about its records any more.
+      db
+        .select({ title: groups.title, chatType: groups.chatType, chatId: groups.chatId })
+        .from(groups)
+        .where(eq(groups.id, event.groupId)),
+      // Only current members: someone removed from the group has no business hearing about
+      // its records any more. Who muted the group, or switched off this kind of change, is
+      // decided below from what each person has chosen.
       db
         .select({
           id: pushSubscriptions.id,
@@ -151,8 +157,16 @@ export function queueRecordPush(event: RecordPushEvent): void {
           endpoint: pushSubscriptions.endpoint,
           p256dh: pushSubscriptions.p256dh,
           auth: pushSubscriptions.auth,
+          pushMuted: groupMembers.pushMuted,
+          pushFollowsDefault: groupMembers.pushFollowsDefault,
+          telegramDefault: users.pushTelegramDefault,
+          onShared: users.pushOnShared,
+          onRepayment: users.pushOnRepayment,
+          onMineChanged: users.pushOnMineChanged,
+          onSharedChanged: users.pushOnSharedChanged,
         })
         .from(pushSubscriptions)
+        .innerJoin(users, eq(users.id, pushSubscriptions.userId))
         .innerJoin(
           groupMembers,
           and(
@@ -160,9 +174,7 @@ export function queueRecordPush(event: RecordPushEvent): void {
             eq(groupMembers.groupId, event.groupId),
           ),
         )
-        .where(
-          and(inArray(pushSubscriptions.userId, recipients), eq(groupMembers.pushMuted, false)),
-        ),
+        .where(inArray(pushSubscriptions.userId, recipients)),
       db
         .select({
           userId: users.id,
@@ -177,8 +189,24 @@ export function queueRecordPush(event: RecordPushEvent): void {
       connectionName(event.actor.mcpConnectionId),
     ]);
     if (!group || targets.length === 0) return;
+    const telegramLinked = telegramChatId(group) !== null;
 
     const messages = targets.flatMap((target) => {
+      if (isGroupMuted(target, { telegramLinked }, target.telegramDefault)) return [];
+      const kind = pushKind({
+        action: event.action,
+        before: event.before,
+        after: event.after,
+        creatorId: event.creatorId,
+        recipientId: target.userId,
+      });
+      const wanted = {
+        shared: target.onShared,
+        repayment: target.onRepayment,
+        mineChanged: target.onMineChanged,
+        sharedChanged: target.onSharedChanged,
+      }[kind];
+      if (!wanted) return [];
       const payload = formatPushNotice({
         action: event.action,
         groupId: event.groupId,

@@ -70,15 +70,19 @@ export async function absorbGroup(
   }
 
   const members = await ex
-    .select({ userId: groupMembers.userId, pushMuted: groupMembers.pushMuted })
+    .select({
+      userId: groupMembers.userId,
+      pushMuted: groupMembers.pushMuted,
+      pushFollowsDefault: groupMembers.pushFollowsDefault,
+    })
     .from(groupMembers)
     .where(eq(groupMembers.groupId, fromId));
 
   if (members.length > 0) {
-    // A member's own push mute travels with them; a row the survivor already has keeps its own.
+    // A member's own push choice (the mute, and whether it is theirs yet) travels with them; a row the survivor already has keeps its own.
     await ex
       .insert(groupMembers)
-      .values(members.map((m) => ({ groupId: intoId, userId: m.userId, pushMuted: m.pushMuted })))
+      .values(members.map((m) => ({ groupId: intoId, ...m })))
       .onConflictDoNothing();
   }
 

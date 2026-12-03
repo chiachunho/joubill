@@ -38,6 +38,15 @@ export const users = pgTable("users", {
   /** Which login's picture to show (`telegram` / `line` / `google` / `github`). NULL = automatic:
    *  Telegram's photo, then the other logins. Resolved by `pickAvatar` (`src/lib/profile.ts`). */
   avatarSource: text("avatar_source"),
+  /** Which kinds of change this person is pushed about (個人設定 → 通知 → 通知類型); see
+   *  `pushKind` (`src/lib/push-plan.ts`). A kind switched off here is skipped in every group. */
+  pushOnShared: boolean("push_on_shared").notNull().default(true),
+  pushOnRepayment: boolean("push_on_repayment").notNull().default(true),
+  pushOnMineChanged: boolean("push_on_mine_changed").notNull().default(true),
+  pushOnSharedChanged: boolean("push_on_shared_changed").notNull().default(true),
+  /** Whether a group with a Telegram chat pushes this person by default (預設設定). Read only
+   *  through a membership that follows the default (`group_members.push_follows_default`). */
+  pushTelegramDefault: boolean("push_telegram_default").notNull().default(false),
   /** Non-NULL = a member with a name but no account, belonging to exactly this group.
    *  Such a row has no telegram_id, auth_identities or sessions, so no login path can
    *  resolve to it; it is deleted together with its group. */
@@ -94,6 +103,12 @@ export const groupMembers = pgTable(
     /** The member turned off push for this group (群組設定 → 通知). Only push: the group's
      *  chat message and the audit log are unaffected. See `src/lib/push.ts`. */
     pushMuted: boolean("push_muted").notNull().default(false),
+    /** TRUE = `push_muted` is not this member's choice yet: the group is muted or not by
+     *  `users.push_telegram_default` and whether it has a chat (`isGroupMuted`,
+     *  `src/lib/push-prefs.ts`). Any choice they make sets it FALSE. Rows from before the
+     *  column are FALSE (`migrations/0007`), so turning the default on or off changes only
+     *  groups joined, or linked to a chat, afterwards. */
+    pushFollowsDefault: boolean("push_follows_default").notNull().default(true),
   },
   (t) => [primaryKey({ columns: [t.groupId, t.userId] })],
 );
