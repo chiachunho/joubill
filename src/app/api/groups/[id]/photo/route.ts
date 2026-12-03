@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { db } from "@/db";
 import { groups } from "@/db/schema";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
-import { telegramChatId } from "@/lib/chat";
+import { telegramChatId, whereNoChat } from "@/lib/chat";
 import { storedGroupPhotoUrl } from "@/lib/group-photo";
 import {
   MAX_RECEIPT_BYTES,
@@ -67,10 +67,18 @@ export const POST = withAuth(async (req: Request, { params }: Params) => {
     throw err;
   }
 
-  await db
+  // Conditional on still having no chat: a `/link` during the upload makes it the chat's photo.
+  const updated = await db
     .update(groups)
     .set({ photoFileId: fileId, updatedAt: new Date() })
-    .where(eq(groups.id, groupId));
+    .where(and(eq(groups.id, groupId), whereNoChat()))
+    .returning({ id: groups.id });
+  if (updated.length === 0) {
+    return NextResponse.json(
+      { error: "Telegram 群組的頭貼跟著 Telegram，要在 Telegram 裡換" },
+      { status: 409 },
+    );
+  }
   await logGroupPhotoChanged(groupId, { userId: auth.user.id, source: "app" });
 
   return NextResponse.json({ photoUrl: storedGroupPhotoUrl(fileId) });

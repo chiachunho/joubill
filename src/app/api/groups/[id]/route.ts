@@ -5,7 +5,7 @@ import { getBot } from "@/bot";
 import { db } from "@/db";
 import { groupDeleteRequests, groupMembers, groups, users } from "@/db/schema";
 import type { GroupInfoResponse } from "@/lib/api-types";
-import { telegramChatId } from "@/lib/chat";
+import { telegramChatId, whereNoChat } from "@/lib/chat";
 import { chatTargetOf, sendToGroupChat } from "@/lib/notice-thread";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
@@ -80,10 +80,18 @@ export const PATCH = withAuth(async (req: Request, { params }: Params) => {
     );
   }
 
-  await db
+  // Conditional on still having no chat: a `/link` since the read above makes it the chat's name.
+  const renamed = await db
     .update(groups)
     .set({ title: parsed.data, updatedAt: new Date() })
-    .where(eq(groups.id, groupId));
+    .where(and(eq(groups.id, groupId), whereNoChat()))
+    .returning({ id: groups.id });
+  if (renamed.length === 0) {
+    return NextResponse.json(
+      { error: "Telegram 群組的名稱跟著 Telegram，要在 Telegram 裡改" },
+      { status: 409 },
+    );
+  }
   await logGroupRenamed(
     groupId,
     { userId: auth.user.id, source: "app" },

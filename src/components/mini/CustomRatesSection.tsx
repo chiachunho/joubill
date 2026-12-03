@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { History, Plus, Trash2, Undo2 } from "lucide-react";
 
+import { ErrorNote } from "@/components/mini/ErrorNote";
 import { Panel, Section } from "@/components/mini/Panel";
 import { RateRowsSkeleton } from "@/components/mini/skeletons";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -189,9 +190,15 @@ function ImpactProbe({
   /** Stable (the page's `useCallback`), so the effects below don't re-run on every render. */
   onCount: (base: string, count: number | undefined) => void;
 }) {
-  const { currentData } = useGetEffectiveRateQuery({ groupId, base, counts: true });
+  const { currentData, isError, isFetching, refetch } = useGetEffectiveRateQuery({
+    groupId,
+    base,
+    counts: true,
+  });
+  // A count still being refetched (after a save that may have pinned records) is not trusted:
+  // locking on a stale count would log an empty 鎖定了匯率 event.
   const count =
-    currentData === undefined
+    currentData === undefined || isFetching
       ? undefined
       : (currentData.affectedExpenses ?? 0) + (currentData.affectedSettlements ?? 0);
   useEffect(() => {
@@ -199,7 +206,16 @@ function ImpactProbe({
   }, [base, count, onCount]);
   // Gone (the change was undone or saved): forget the count, so a later change waits for a fresh one.
   useEffect(() => () => onCount(base, undefined), [base, onCount]);
-  return null;
+  // Without a count 儲存 stays disabled, so a failed read must say so and offer a retry.
+  if (!isError || isFetching) return null;
+  return (
+    <ErrorNote className="mt-3">
+      無法確認 {base} 有幾筆舊紀錄，
+      <button type="button" className="font-medium underline" onClick={() => void refetch()}>
+        再試一次
+      </button>
+    </ErrorNote>
+  );
 }
 
 function RateLine({

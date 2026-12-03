@@ -30,12 +30,15 @@ export function fmtRate(rate: number): string {
   return String(parseFloat(rate.toPrecision(8)));
 }
 
-/** A positive finite number typed in the field, else null. */
+/** The largest rate `PUT /api/groups/[id]/rates` accepts. */
+export const MAX_RATE = 1_000_000_000;
+
+/** A positive number the server will accept, typed in the field, else null. */
 export function parseRate(input: string): number | null {
   const trimmed = input.trim();
   if (trimmed === "") return null;
   const value = Number(trimmed);
-  return Number.isFinite(value) && value > 0 ? value : null;
+  return Number.isFinite(value) && value > 0 && value <= MAX_RATE ? value : null;
 }
 
 /**

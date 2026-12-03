@@ -47,6 +47,8 @@ describe("parseRate", () => {
     expect(parseRate("0")).toBeNull();
     expect(parseRate("-1")).toBeNull();
     expect(parseRate("abc")).toBeNull();
+    // Above what the server accepts: 儲存 stays disabled rather than failing with a 400.
+    expect(parseRate("2000000000")).toBeNull();
   });
 });
 

@@ -861,6 +861,11 @@ export const api = baseApi.injectEndpoints({
         tag("GroupNotifications", g(groupId)),
         tag("MyGroupNotifications", "ME"),
         tag("Activity", g(groupId)),
+        // Now a web group: the 群組設定 card becomes editable and the chat's photo no longer
+        // applies (the avatars read is slow-refetched, so it would otherwise linger).
+        tag("Group", g(groupId)),
+        tag("Avatars", g(groupId)),
+        tag("GroupPhotos", "LIST"),
       ],
     }),
     /** Put 記帳通知發送位置 back to the chat's General; the feed gains a row. */

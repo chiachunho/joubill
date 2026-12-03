@@ -50,7 +50,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
     date: url.searchParams.get("date") ?? undefined,
   });
   if (!parsed.success) {
-    return NextResponse.json({ error: "invalid base/date" }, { status: 400 });
+    return NextResponse.json({ error: "invalid base/quote/date" }, { status: 400 });
   }
   const { base, date, quote: quoteParam } = parsed.data;
   const wantCounts = url.searchParams.get("counts") === "1";
