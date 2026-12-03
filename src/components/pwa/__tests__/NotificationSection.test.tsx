@@ -3,23 +3,12 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { NotificationSection } from "@/components/pwa/NotificationSection";
-import type { PwaEnv } from "@/lib/pwa";
 import type { PushDevice } from "@/lib/use-push-device";
 import { StoreWrapper, fakeRequest } from "@/store/test-utils";
 
 let device: PushDevice;
-vi.mock("@/lib/use-push-device", () => ({ usePushDevice: () => device }));
 
 afterEach(cleanup);
-
-const ENV: PwaEnv = {
-  standalone: true,
-  ios: false,
-  inAppBrowser: false,
-  hasServiceWorker: true,
-  hasPushManager: true,
-  hasNotification: true,
-};
 
 function setDevice(over: Partial<PushDevice>) {
   device = {
@@ -37,7 +26,7 @@ function setDevice(over: Partial<PushDevice>) {
 function renderSection() {
   return render(
     <StoreWrapper request={fakeRequest({})}>
-      <NotificationSection env={ENV} />
+      <NotificationSection device={device} />
     </StoreWrapper>,
   );
 }

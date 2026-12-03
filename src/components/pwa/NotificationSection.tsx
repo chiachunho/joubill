@@ -8,8 +8,7 @@ import { IconTile } from "@/components/mini/IconTile";
 import { Switch } from "@/components/ui/switch";
 import { NEVER } from "@/lib/onboarding-prompts";
 import { writePromptRecord } from "@/lib/prompt-storage";
-import type { PwaEnv } from "@/lib/pwa";
-import { usePushDevice } from "@/lib/use-push-device";
+import type { PushDevice } from "@/lib/use-push-device";
 import { useSendTestPushMutation } from "@/store/api";
 
 const ABOUT = "每台手機或瀏覽器各自開啟。你自己做的改動不會通知。";
@@ -20,11 +19,10 @@ const DENIED_HINT =
 
 /**
  * 個人設定 → 通知 → 這台裝置 (issue #67). The switch is about this device only: each phone or
- * browser that should be notified turns it on for itself. The line under the title says
+ * browser that should be notified turns it on for itself. The page owns the device state (it also decides whether the account-wide sections below show), so it is passed in. The line under the title says
  * something only when the state is not the plain on / off the switch already shows.
  */
-export function NotificationSection({ env }: { env: PwaEnv }) {
-  const device = usePushDevice(env);
+export function NotificationSection({ device }: { device: PushDevice }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [testState, setTestState] = useState<"idle" | "sending" | "sent" | "failed">("idle");

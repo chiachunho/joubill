@@ -265,34 +265,23 @@ test.describe("Notification settings", () => {
     expect((await authedPage.request.patch(list, { data: {} })).status()).toBe(400);
   });
 
-  test("the page shows the groups once a device is saved, and a switch changes one group", async ({
+  test("the page hides the preferences while this browser is not subscribed", async ({
     authedPage,
-    seeded,
   }) => {
     const status = await (await authedPage.request.get("/api/me/push-subscriptions")).json();
     test.skip(!status.configured, "this deployment has no VAPID keys, so the page hides push");
 
+    // Another device of the account receives push, but this browser does not: there is nothing
+    // to configure from here. (Headless Chromium has no push service, so it never subscribes.)
     const endpoint = fakeEndpoint();
     await authedPage.request.post("/api/me/push-subscriptions", {
       data: { endpoint, keys: KEYS },
     });
     try {
       await authedPage.goto("/app/settings/notifications");
-      await expect(authedPage.getByText("通知類型")).toBeVisible();
-      const toggle = authedPage.getByRole("switch", { name: `推播 ${seeded.groupTitle}` });
-      await expect(toggle).not.toBeChecked();
-      await toggle.click();
-      await expect(toggle).toBeChecked();
-      await expect
-        .poll(
-          async () =>
-            (
-              await (
-                await authedPage.request.get(`/api/groups/${seeded.groupId}/notifications`)
-              ).json()
-            ).muted,
-        )
-        .toBe(false);
+      await expect(authedPage.getByText("這台裝置").first()).toBeVisible();
+      await expect(authedPage.getByText("通知類型")).toHaveCount(0);
+      await expect(authedPage.getByText("各群組")).toHaveCount(0);
     } finally {
       await authedPage.request.delete("/api/me/push-subscriptions", { data: { endpoint } });
     }
