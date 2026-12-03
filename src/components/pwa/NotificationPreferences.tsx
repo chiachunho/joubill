@@ -21,8 +21,8 @@ import {
 
 /**
  * The account-wide half of 個人設定 → 通知 (issue #67): 通知類型, 預設設定 and 各群組. They
- * belong to the person, not to a device, so they sit under the device switch and show once any
- * device receives push (`NotificationsPage`).
+ * belong to the person, not to a device, so they sit under the device switch and show while this
+ * browser receives push (`NotificationsPage`).
  */
 
 function SwitchRow({
@@ -96,7 +96,7 @@ export function NotificationTypesSection() {
  */
 export function NotificationDefaultSection() {
   const { data } = useGetNotificationSettingsQuery();
-  const { data: groups } = useGetMyGroupNotificationsQuery();
+  const { data: groups, isError: groupsFailed } = useGetMyGroupNotificationsQuery();
   const [update, { isError }] = useUpdateNotificationSettingsMutation();
   const [asking, setAsking] = useState<boolean | null>(null);
   if (!data) return null;
@@ -120,7 +120,7 @@ export function NotificationDefaultSection() {
           checked={data.telegramDefault}
           onCheckedChange={change}
           // The question needs to know which groups would change.
-          disabled={!groups}
+          disabled={!groups && !groupsFailed}
           lead={<IconTile icon={TelegramGlyph} />}
         />
       </Panel>

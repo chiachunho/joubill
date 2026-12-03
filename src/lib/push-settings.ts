@@ -43,8 +43,8 @@ export async function loadNotificationSettings(userId: number): Promise<Notifica
   return { types, telegramDefault };
 }
 
-async function loadRows(userId: number) {
-  const rows = await db
+async function loadRows(userId: number, { ordered = true } = {}) {
+  const query = db
     .select({
       id: groups.id,
       title: groups.title,
@@ -57,8 +57,9 @@ async function loadRows(userId: number) {
     .from(groupMembers)
     .innerJoin(groups, eq(groups.id, groupMembers.groupId))
     .innerJoin(users, eq(users.id, groupMembers.userId))
-    .where(eq(groupMembers.userId, userId))
-    .orderBy(desc(lastActivityAt), desc(groups.id));
+    .where(eq(groupMembers.userId, userId));
+  // The activity order costs a subquery per group; the bulk writes below only need the rows.
+  const rows = await (ordered ? query.orderBy(desc(lastActivityAt), desc(groups.id)) : query);
   return rows.map((r) => {
     const telegramLinked = telegramChatId(r) !== null;
     return {
@@ -82,7 +83,9 @@ export async function loadMyGroupNotifications(userId: number): Promise<MyGroupN
  * Call it before the default changes.
  */
 export async function pinTelegramGroups(userId: number) {
-  const following = (await loadRows(userId)).filter((g) => g.telegramLinked && g.followsDefault);
+  const following = (await loadRows(userId, { ordered: false })).filter(
+    (g) => g.telegramLinked && g.followsDefault,
+  );
   for (const muted of [true, false]) {
     const ids = following.filter((g) => g.muted === muted).map((g) => g.id);
     if (ids.length === 0) continue;
@@ -111,7 +114,9 @@ export async function setAllGroupsMuted(userId: number, muted: boolean) {
 
 /** 套用到現有的群組: the choice for every group the person is in that has a Telegram chat. */
 export async function setTelegramGroupsMuted(userId: number, muted: boolean) {
-  const ids = (await loadRows(userId)).filter((g) => g.telegramLinked).map((g) => g.id);
+  const ids = (await loadRows(userId, { ordered: false }))
+    .filter((g) => g.telegramLinked)
+    .map((g) => g.id);
   if (ids.length === 0) return;
   await db
     .update(groupMembers)

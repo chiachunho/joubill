@@ -46,7 +46,7 @@ export const PATCH = withAuth(async (req: Request) => {
   const parsed = patchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "格式錯誤" }, { status: 400 });
   const { types, telegramDefault, applyToExisting } = parsed.data;
-  if (applyToExisting && telegramDefault === undefined) {
+  if (applyToExisting !== undefined && telegramDefault === undefined) {
     return NextResponse.json({ error: "格式錯誤" }, { status: 400 });
   }
 
