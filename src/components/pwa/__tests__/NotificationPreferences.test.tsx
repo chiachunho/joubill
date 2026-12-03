@@ -71,9 +71,7 @@ describe("預設設定", () => {
     const toggle = await screen.findByRole("switch", { name: "推播新綁定 Telegram 群組的紀錄" });
     await screen.findByText("Telegram 群組訊息本身就會提醒你。不想同一件事收到兩次，可以關掉。");
     // wait for the groups read the question depends on
-    await waitFor(() =>
-      expect(request.mock.calls.map(([p]) => p)).toContain("/api/me/groups/notifications"),
-    );
+    await waitFor(() => expect(toggle).toBeEnabled());
     fireEvent.click(toggle);
 
     expect(await screen.findByText("也開啟現有群組的推播嗎？")).toBeInTheDocument();
@@ -96,14 +94,12 @@ describe("預設設定", () => {
       </StoreWrapper>,
     );
     const toggle = await screen.findByRole("switch", { name: "推播新綁定 Telegram 群組的紀錄" });
-    await waitFor(() =>
-      expect(request.mock.calls.map(([p]) => p)).toContain("/api/me/groups/notifications"),
-    );
+    await waitFor(() => expect(toggle).toBeEnabled());
     fireEvent.click(toggle);
     fireEvent.click(await screen.findByRole("button", { name: "只套用到之後的群組" }));
     await waitFor(() =>
       expect(patches(request)).toEqual([
-        ["/api/me/notification-settings", { telegramDefault: true }],
+        ["/api/me/notification-settings", { telegramDefault: true, applyToExisting: false }],
       ]),
     );
   });
@@ -120,9 +116,7 @@ describe("預設設定", () => {
       </StoreWrapper>,
     );
     const toggle = await screen.findByRole("switch", { name: "推播新綁定 Telegram 群組的紀錄" });
-    await waitFor(() =>
-      expect(request.mock.calls.map(([p]) => p)).toContain("/api/me/groups/notifications"),
-    );
+    await waitFor(() => expect(toggle).toBeEnabled());
     fireEvent.click(toggle);
     await waitFor(() =>
       expect(patches(request)).toEqual([

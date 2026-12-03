@@ -6,7 +6,11 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
-import { loadNotificationSettings, setTelegramGroupsMuted } from "@/lib/push-settings";
+import {
+  loadNotificationSettings,
+  pinTelegramGroups,
+  setTelegramGroupsMuted,
+} from "@/lib/push-settings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +32,11 @@ const patchSchema = z.strictObject({
     .partial()
     .optional(),
   telegramDefault: z.boolean().optional(),
-  /** With `telegramDefault`: also set every group the caller is in that has a Telegram chat. */
+  /**
+   * With `telegramDefault`: true also sets every group the caller is in that has a Telegram chat;
+   * false keeps each of them as it is now, so only groups joined or linked later follow the
+   * default. Omitted, the groups that still follow the default move with it.
+   */
   applyToExisting: z.boolean().optional(),
 });
 
@@ -49,6 +57,7 @@ export const PATCH = withAuth(async (req: Request) => {
     ...(types?.sharedChanged !== undefined && { pushOnSharedChanged: types.sharedChanged }),
     ...(telegramDefault !== undefined && { pushTelegramDefault: telegramDefault }),
   };
+  if (applyToExisting === false) await pinTelegramGroups(auth.user.id);
   if (Object.keys(set).length > 0) {
     await db.update(users).set(set).where(eq(users.id, auth.user.id));
   }

@@ -230,6 +230,22 @@ test.describe("Notification settings", () => {
     expect(after.muted).toBe(false);
   });
 
+  test("keeping existing groups pins a Telegram group that still followed the default", async ({
+    authedPage,
+    seeded,
+  }) => {
+    const group = `/api/groups/${seeded.groupId}/notifications`;
+    // Nobody chose for this group, so it follows the default (off) and is muted.
+    expect((await (await authedPage.request.get(group)).json()).muted).toBe(true);
+
+    const res = await authedPage.request.patch(SETTINGS, {
+      data: { telegramDefault: true, applyToExisting: false },
+    });
+    expect(res.status(), await res.text()).toBe(200);
+    // 只套用到之後的群組: the default is on now, but this group stays as it was.
+    expect((await (await authedPage.request.get(group)).json()).muted).toBe(true);
+  });
+
   test("lists the caller's groups only, and mutes them all at once", async ({
     authedPage,
     seeded,

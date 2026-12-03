@@ -43,8 +43,7 @@ export async function loadNotificationSettings(userId: number): Promise<Notifica
   return { types, telegramDefault };
 }
 
-/** Every group the person is in, most recently active first, with whether they are muted. */
-export async function loadMyGroupNotifications(userId: number): Promise<MyGroupNotification[]> {
+async function loadRows(userId: number) {
   const rows = await db
     .select({
       id: groups.id,
@@ -67,8 +66,31 @@ export async function loadMyGroupNotifications(userId: number): Promise<MyGroupN
       title: r.title,
       telegramLinked,
       muted: isGroupMuted(r, { telegramLinked }, r.telegramDefault),
+      followsDefault: r.pushFollowsDefault,
     };
   });
+}
+
+/** Every group the person is in, most recently active first, with whether they are muted. */
+export async function loadMyGroupNotifications(userId: number): Promise<MyGroupNotification[]> {
+  return (await loadRows(userId)).map(({ followsDefault: _followsDefault, ...group }) => group);
+}
+
+/**
+ * 只套用到之後的群組: makes each Telegram group that still follows the default keep its state as
+ * it is now, so changing the default afterwards only reaches groups joined or linked later.
+ * Call it before the default changes.
+ */
+export async function pinTelegramGroups(userId: number) {
+  const following = (await loadRows(userId)).filter((g) => g.telegramLinked && g.followsDefault);
+  for (const muted of [true, false]) {
+    const ids = following.filter((g) => g.muted === muted).map((g) => g.id);
+    if (ids.length === 0) continue;
+    await db
+      .update(groupMembers)
+      .set({ pushMuted: muted, pushFollowsDefault: false })
+      .where(and(eq(groupMembers.userId, userId), inArray(groupMembers.groupId, ids)));
+  }
 }
 
 /** One group's choice. */
@@ -89,9 +111,7 @@ export async function setAllGroupsMuted(userId: number, muted: boolean) {
 
 /** 套用到現有的群組: the choice for every group the person is in that has a Telegram chat. */
 export async function setTelegramGroupsMuted(userId: number, muted: boolean) {
-  const ids = (await loadMyGroupNotifications(userId))
-    .filter((g) => g.telegramLinked)
-    .map((g) => g.id);
+  const ids = (await loadRows(userId)).filter((g) => g.telegramLinked).map((g) => g.id);
   if (ids.length === 0) return;
   await db
     .update(groupMembers)

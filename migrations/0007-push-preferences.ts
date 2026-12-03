@@ -15,6 +15,10 @@
 import type { MigrationSql } from "../scripts/migrate";
 
 export default async function up(sql: MigrationSql) {
+  // A brand-new database has no tables yet: db:push creates them in their final shape.
+  const [{ exists }] = await sql`SELECT to_regclass('public.group_members') IS NOT NULL AS exists`;
+  if (!exists) return;
+
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS push_on_shared boolean NOT NULL DEFAULT true`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS push_on_repayment boolean NOT NULL DEFAULT true`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS push_on_mine_changed boolean NOT NULL DEFAULT true`;

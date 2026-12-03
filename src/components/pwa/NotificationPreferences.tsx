@@ -31,12 +31,14 @@ function SwitchRow({
   checked,
   onCheckedChange,
   lead,
+  disabled,
 }: {
   label: string;
   hint?: string;
   checked: boolean;
   onCheckedChange: (next: boolean) => void;
   lead?: ReactNode;
+  disabled?: boolean;
 }) {
   return (
     <label className={`flex gap-3 px-4 py-3 ${hint ? "items-start" : "items-center"}`}>
@@ -49,6 +51,7 @@ function SwitchRow({
         aria-label={label}
         className={hint ? "mt-0.5" : undefined}
         checked={checked}
+        disabled={disabled}
         onCheckedChange={onCheckedChange}
       />
     </label>
@@ -116,6 +119,8 @@ export function NotificationDefaultSection() {
           hint="Telegram 群組訊息本身就會提醒你。不想同一件事收到兩次，可以關掉。"
           checked={data.telegramDefault}
           onCheckedChange={change}
+          // The question needs to know which groups would change.
+          disabled={!groups}
           lead={<IconTile icon={TelegramGlyph} />}
         />
       </Panel>
@@ -136,7 +141,7 @@ export function NotificationDefaultSection() {
         cancelLabel="只套用到之後的群組"
         onCancel={() => {
           if (asking === null) return;
-          void update({ telegramDefault: asking });
+          void update({ telegramDefault: asking, applyToExisting: false });
           setAsking(null);
         }}
       />
