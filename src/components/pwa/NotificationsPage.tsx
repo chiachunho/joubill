@@ -17,13 +17,15 @@ import {
 } from "@/components/pwa/NotificationPreferences";
 import { NotificationSection } from "@/components/pwa/NotificationSection";
 import { describeError } from "@/lib/api-error";
+import type { PwaEnv } from "@/lib/pwa";
+import { usePushDevice } from "@/lib/use-push-device";
 import { usePwaEnv } from "@/lib/use-pwa-env";
 import { useGetPushSubscriptionsQuery } from "@/store/api";
 
 /**
  * 個人設定 → 通知 (issue #67): the one place for push. Web App only (`/app/settings/notifications`).
- * The device switch comes first; 通知類型, 預設設定 and 各群組 belong to the account and have
- * nothing to configure until some device receives push, so they appear then.
+ * The device switch comes first; 通知類型, 預設設定 and 各群組 belong to the account but show only
+ * while this device receives push: a device that is off has nothing to configure here.
  */
 export function NotificationsPage({ platform }: { platform: Platform }) {
   const back = `${platform.basePath}/settings`;
@@ -40,16 +42,7 @@ export function NotificationsPage({ platform }: { platform: Platform }) {
     <div className="space-y-6 py-4">
       <PageHeader back={<platform.BackLink href={back} />} title="通知" />
       {push.configured ? (
-        <>
-          <NotificationSection env={env} />
-          {push.count > 0 && (
-            <>
-              <NotificationTypesSection />
-              <NotificationDefaultSection />
-              <GroupNotificationsSection />
-            </>
-          )}
-        </>
+        <DevicePreferences env={env} />
       ) : (
         <Section title="這台裝置">
           <div className="rounded-2xl bg-secondary/50 px-4 py-3 text-sm text-muted-foreground">
@@ -58,6 +51,23 @@ export function NotificationsPage({ platform }: { platform: Platform }) {
         </Section>
       )}
     </div>
+  );
+}
+
+/** Owns this browser's push state, so turning the switch on or off shows or hides what follows. */
+function DevicePreferences({ env }: { env: PwaEnv }) {
+  const device = usePushDevice(env);
+  return (
+    <>
+      <NotificationSection device={device} />
+      {device.endpoint !== null && (
+        <>
+          <NotificationTypesSection />
+          <NotificationDefaultSection />
+          <GroupNotificationsSection />
+        </>
+      )}
+    </>
   );
 }
 
