@@ -75,6 +75,12 @@ export function GroupRatesPage({
   const [applyToOld, setApplyToOld] = useState<Record<string, boolean>>({});
   /** Existing records each changed currency would re-convert (undefined while loading). */
   const [counts, setCounts] = useState<Record<string, number | undefined>>({});
+  /**
+   * The default currency a save already switched to before a later step failed. The retry still
+   * belongs to that switch: every record is being re-converted, so nothing is locked (the saved
+   * settings no longer say the currency is changing, and would otherwise default to locking).
+   */
+  const [switchedTo, setSwitchedTo] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
@@ -110,7 +116,9 @@ export function GroupRatesPage({
   const { changes, invalid } = planRateChanges(rows ?? []);
 
   // 儲存 waits for the counts: they decide whether old records are locked.
-  const impactReady = currencyChanging || changes.every((c) => counts[c.base] !== undefined);
+  // True while every record is being re-converted into a new default: no old-records box, no lock.
+  const rewritingAll = currencyChanging || switchedTo === currency;
+  const impactReady = rewritingAll || changes.every((c) => counts[c.base] !== undefined);
   const dirty = currencyChanging || timezoneChanging || changes.length > 0;
   // A rate list that failed to load holds no change, and must not keep 預設貨幣 / 時區 unsaved.
   const canSave =
@@ -127,12 +135,13 @@ export function GroupRatesPage({
           ...(currencyChanging && { defaultCurrency: currency }),
           ...(timezoneChanging && { timezone }),
         }).unwrap();
+        if (currencyChanging) setSwitchedTo(currency);
       }
       for (const change of changes) {
         const lock = locksExisting({
           applyToOld: applyToOld[change.base] ?? false,
           affected: counts[change.base] ?? 0,
-          currencyChanging,
+          currencyChanging: rewritingAll,
         });
         if (change.kind === "put") {
           await putRate({
@@ -152,6 +161,7 @@ export function GroupRatesPage({
       setDraftTimezone(null);
       setRowsByCurrency({});
       setApplyToOld({});
+      setSwitchedTo(null);
     } catch (e) {
       // What did go through is idempotent to send again, so the draft stays for a retry.
       setErrMsg(apiErrorText(e, "儲存失敗，請再試一次"));
@@ -172,7 +182,10 @@ export function GroupRatesPage({
               <span className="flex-1 text-sm">預設貨幣</span>
               <Select
                 value={currency}
-                onValueChange={(c) => setDraftCurrency(c === savedCurrency ? null : c)}
+                onValueChange={(c) => {
+                  setDraftCurrency(c === savedCurrency ? null : c);
+                  setSwitchedTo(null);
+                }}
                 disabled={saving}
               >
                 <SelectTrigger aria-label="預設貨幣" className="h-8 w-24 border-0 bg-background/60">
@@ -219,7 +232,7 @@ export function GroupRatesPage({
         <CustomRatesSection
           groupId={id}
           currency={currency}
-          currencyChanging={currencyChanging}
+          currencyChanging={rewritingAll}
           rows={rows}
           onRowsChange={(next) =>
             setRowsByCurrency((prev) => ({

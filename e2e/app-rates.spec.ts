@@ -207,6 +207,40 @@ test.describe("貨幣與匯率, saved at once", () => {
     await expect.poll(() => rateOf(dbPool, seeded.groupId, "JPY")).toBeNull();
   });
 
+  test("a retry after a failed rate still applies to every record under the new currency", async ({
+    authedPage,
+    seeded,
+    dbPool,
+  }) => {
+    const expenseId = await addForeign(authedPage.request, seeded, "JPY");
+    await authedPage.goto(`/app/groups/${seeded.groupId}/settings/rates`);
+
+    await authedPage.getByRole("combobox", { name: "預設貨幣" }).click();
+    await authedPage.getByRole("option", { name: "USD", exact: true }).click();
+    await authedPage.getByRole("button", { name: "新增幣別" }).click();
+    await authedPage.getByRole("combobox", { name: "幣別" }).click();
+    await authedPage.getByRole("option", { name: "JPY", exact: true }).click();
+    await authedPage.getByRole("textbox", { name: "1 JPY 換多少 USD" }).fill("0.0067");
+
+    // The currency goes through; the rate's first PUT fails.
+    let failed = false;
+    await authedPage.route(`**/api/groups/${seeded.groupId}/rates`, async (route) => {
+      if (route.request().method() === "PUT" && !failed) {
+        failed = true;
+        return route.fulfill({ status: 500, json: { error: "E2E: failed once" } });
+      }
+      return route.fallback();
+    });
+    await authedPage.getByRole("button", { name: "儲存" }).click();
+    await expect(authedPage.getByText("E2E: failed once")).toBeVisible();
+
+    // The retry belongs to the currency switch: no old-records box, nothing locked.
+    await expect(authedPage.getByText("這些改動會碰到舊紀錄")).toHaveCount(0);
+    await save(authedPage);
+    await expect.poll(() => rateOf(dbPool, seeded.groupId, "JPY")).toBe(0.0067);
+    expect(await pinOf(dbPool, expenseId)).toBeNull();
+  });
+
   test("picking the saved currency again brings its rates back, and leaving drops the draft", async ({
     authedPage,
     seeded,
