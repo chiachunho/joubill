@@ -23,7 +23,7 @@ import {
  * are only shown.
  */
 export function GroupCard({ groupId }: { groupId: string }) {
-  const { data: info } = useGetGroupInfoQuery(groupId);
+  const { data: info, isError: infoFailed } = useGetGroupInfoQuery(groupId);
   const { data: avatars } = useGetAvatarsQuery(groupId);
   const [renameGroup] = useRenameGroupMutation();
   const [uploadGroupPhoto, { isLoading: uploading }] = useUploadGroupPhotoMutation();
@@ -31,7 +31,9 @@ export function GroupCard({ groupId }: { groupId: string }) {
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  if (!info) return <GroupCardSkeleton />;
+  // A failed read shows nothing rather than a skeleton that never resolves; the rest of
+  // 群組設定 still works without the card.
+  if (!info) return infoFailed ? null : <GroupCardSkeleton />;
 
   const editable = !info.hasTelegramChat;
   const avatar = (

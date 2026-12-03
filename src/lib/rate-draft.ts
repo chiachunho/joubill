@@ -21,9 +21,13 @@ export type DraftRow = {
   fallback?: string;
 };
 
-/** Trim a stored rate for display and for the field: 0.2200000000 → "0.22". */
+/**
+ * A rate for display, such as a market rate offered as the field's fallback: 8 significant
+ * digits, so a small rate (1 KRW ≈ 0.00054 GBP) keeps its precision instead of being cut at a
+ * fixed number of decimals. 0.2200000000 → "0.22".
+ */
 export function fmtRate(rate: number): string {
-  return String(parseFloat(rate.toFixed(6)));
+  return String(parseFloat(rate.toPrecision(8)));
 }
 
 /** A positive finite number typed in the field, else null. */
@@ -44,7 +48,9 @@ export function rowsFromRates(rates: RateRow[], currency: string): DraftRow[] {
     .map((r) => ({
       key: `saved-${r.id}`,
       base: r.base,
-      input: fmtRate(r.rate),
+      // The stored number exactly, not rounded for display: `planRateChanges` compares the
+      // field with `saved.rate`, so a rounded copy would read as a change and be saved back.
+      input: String(r.rate),
       saved: { base: r.base, rate: r.rate },
       removed: false,
     }));

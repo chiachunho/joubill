@@ -68,12 +68,21 @@ export function GroupRatesPage({
   const [draftTimezone, setDraftTimezone] = useState<string | null>(null);
   /** The rate list as edited, per default currency (switching back shows that currency's rows). */
   const [rowsByCurrency, setRowsByCurrency] = useState<Record<string, DraftRow[]>>({});
+  /** Today's market rate per `<quote>:<base>`, what an empty field stands for. Kept apart from
+   *  the rows so its arrival doesn't freeze an untouched list into a draft (which would then
+   *  ignore the rates refetched behind a cached copy). */
+  const [fallbacks, setFallbacks] = useState<Record<string, string>>({});
   const [applyToOld, setApplyToOld] = useState<Record<string, boolean>>({});
   /** Existing records each changed currency would re-convert (undefined while loading). */
   const [counts, setCounts] = useState<Record<string, number | undefined>>({});
   const [saving, setSaving] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
+  const onFallback = useCallback(
+    (key: string, value: string) =>
+      setFallbacks((prev) => (prev[key] === value ? prev : { ...prev, [key]: value })),
+    [],
+  );
   const onCount = useCallback(
     (base: string, n: number | undefined) =>
       setCounts((prev) => (prev[base] === n ? prev : { ...prev, [base]: n })),
@@ -91,15 +100,21 @@ export function GroupRatesPage({
   const timezoneChanging = timezone !== settings.timezone;
 
   const rates = ratesQuery.data?.rates;
-  const rows: DraftRow[] | null =
+  // For a new default currency, the saved rates already quoted in it (kept from before rates
+  // were deleted on a currency change) survive the save and apply again, so they are listed.
+  const draftRows: DraftRow[] | null =
     rowsByCurrency[currency] ??
-    (currencyChanging ? [] : rates ? rowsFromRates(rates, currency) : null);
+    (rates ? rowsFromRates(rates, currency) : currencyChanging ? [] : null);
+  const rows =
+    draftRows?.map((r) => ({ ...r, fallback: fallbacks[`${currency}:${r.base}`] })) ?? null;
   const { changes, invalid } = planRateChanges(rows ?? []);
 
   // 儲存 waits for the counts: they decide whether old records are locked.
   const impactReady = currencyChanging || changes.every((c) => counts[c.base] !== undefined);
   const dirty = currencyChanging || timezoneChanging || changes.length > 0;
-  const canSave = dirty && rows !== null && !invalid && impactReady && !saving;
+  // A rate list that failed to load holds no change, and must not keep 預設貨幣 / 時區 unsaved.
+  const canSave =
+    dirty && (rows !== null || ratesQuery.isError) && !invalid && impactReady && !saving;
 
   async function save() {
     if (!canSave) return;
@@ -209,9 +224,10 @@ export function GroupRatesPage({
           onRowsChange={(next) =>
             setRowsByCurrency((prev) => ({
               ...prev,
-              [currency]: next(prev[currency] ?? rows ?? []),
+              [currency]: next(prev[currency] ?? draftRows ?? []),
             }))
           }
+          onFallback={(base, value) => onFallback(`${currency}:${base}`, value)}
           changes={changes}
           applyToOld={applyToOld}
           onApplyToOldChange={(base, apply) =>

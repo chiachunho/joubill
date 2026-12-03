@@ -36,6 +36,8 @@ type Props = {
   rows: DraftRow[] | null;
   /** Takes an updater, so edits made in one tick (a typed key, a market rate arriving) all land. */
   onRowsChange: (update: (rows: DraftRow[]) => DraftRow[]) => void;
+  /** Today's market rate for a row's currency, once known: the page keeps it beside the rows. */
+  onFallback: (base: string, fallback: string) => void;
   /** What 儲存 will send, from `planRateChanges`. */
   changes: RateChange[];
   /** Ticked boxes in 「這些改動會碰到舊紀錄」, by currency. */
@@ -62,6 +64,7 @@ export function CustomRatesSection({
   currencyChanging,
   rows,
   onRowsChange,
+  onFallback,
   changes,
   applyToOld,
   onApplyToOldChange,
@@ -127,7 +130,7 @@ export function CustomRatesSection({
             disabled={disabled}
             onPick={(base) => update(row.key, { base })}
             onInput={(input) => update(row.key, { input })}
-            onFallback={(fallback) => update(row.key, { fallback })}
+            onFallback={(fallback) => onFallback(row.base, fallback)}
             onRemove={() => remove(row)}
             onRestore={() => update(row.key, { removed: false })}
           />

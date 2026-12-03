@@ -29,6 +29,15 @@ describe("rowsFromRates", () => {
     );
     expect(rows.map((r) => [r.base, r.input])).toEqual([["JPY", "0.22"]]);
   });
+
+  it("keeps a precise stored rate as it is, so an untouched row is not a change", () => {
+    const rows = rowsFromRates(
+      [{ id: 3, base: "KRW", quote: "TWD", rate: 0.0234567891, updatedAt: "" }],
+      "TWD",
+    );
+    expect(rows[0].input).toBe("0.0234567891");
+    expect(planRateChanges(rows)).toEqual({ changes: [], invalid: false });
+  });
 });
 
 describe("parseRate", () => {
