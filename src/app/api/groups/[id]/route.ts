@@ -4,13 +4,17 @@ import { and, count, eq, isNull } from "drizzle-orm";
 import { getBot } from "@/bot";
 import { db } from "@/db";
 import { groupDeleteRequests, groupMembers, groups, users } from "@/db/schema";
+import type { GroupInfoResponse } from "@/lib/api-types";
+import { telegramChatId } from "@/lib/chat";
 import { chatTargetOf, sendToGroupChat } from "@/lib/notice-thread";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { deleteRequestMessage } from "@/lib/group-delete-notice";
 import { deleteGroup } from "@/lib/group-delete";
 import { labelUser } from "@/lib/label";
+import { logGroupRenamed } from "@/lib/record-mutation";
 import { requireId } from "@/lib/route-params";
+import { groupTitleSchema } from "@/lib/zod";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +22,76 @@ export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ id: string }> };
 
 const EXPIRY_MS = 48 * 60 * 60 * 1000; // 48 hours
+
+/** The group's name and whether it lives in a Telegram chat (whose name and photo are the chat's). */
+export const GET = withAuth(async (req: Request, { params }: Params) => {
+  const auth = await getAuth(req);
+  const groupId = requireId((await params).id, "group id");
+  await assertGroupMember(auth.user.id, groupId);
+
+  const [group] = await db
+    .select({
+      id: groups.id,
+      title: groups.title,
+      chatType: groups.chatType,
+      chatId: groups.chatId,
+    })
+    .from(groups)
+    .where(eq(groups.id, groupId));
+  if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
+
+  const data: GroupInfoResponse = {
+    id: group.id,
+    title: group.title,
+    hasTelegramChat: telegramChatId(group) !== null,
+  };
+  return NextResponse.json(data);
+});
+
+/**
+ * Rename a web group. A group with a Telegram chat is refused (409): the bot overwrites its
+ * name from the chat's title on every update, so a name set here would not last.
+ */
+export const PATCH = withAuth(async (req: Request, { params }: Params) => {
+  const auth = await getAuth(req);
+  const groupId = requireId((await params).id, "group id");
+  await assertGroupMember(auth.user.id, groupId);
+
+  const body = await req.json().catch(() => null);
+  const parsed = groupTitleSchema.safeParse(
+    body && typeof body === "object" ? (body as { title?: unknown }).title : undefined,
+  );
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "invalid body" },
+      { status: 400 },
+    );
+  }
+
+  const [group] = await db
+    .select({ title: groups.title, chatType: groups.chatType, chatId: groups.chatId })
+    .from(groups)
+    .where(eq(groups.id, groupId));
+  if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
+  if (telegramChatId(group) !== null) {
+    return NextResponse.json(
+      { error: "Telegram 群組的名稱跟著 Telegram，要在 Telegram 裡改" },
+      { status: 409 },
+    );
+  }
+
+  await db
+    .update(groups)
+    .set({ title: parsed.data, updatedAt: new Date() })
+    .where(eq(groups.id, groupId));
+  await logGroupRenamed(
+    groupId,
+    { userId: auth.user.id, source: "app" },
+    { from: group.title, to: parsed.data },
+  );
+
+  return NextResponse.json({ id: groupId, title: parsed.data, hasTelegramChat: false });
+});
 
 export const DELETE = withAuth(async (req: Request, { params }: Params) => {
   const auth = await getAuth(req);

@@ -21,11 +21,14 @@ type Props = {
   description?: string;
   initialName?: string;
   confirmLabel: string;
+  /** The field's placeholder and accessible name; 名字 for a member, 群組名稱 for a group. */
+  fieldLabel?: string;
+  maxLength?: number;
   /** Resolve to an error message to show, or null on success. */
   onSubmit: (name: string) => Promise<string | null>;
 };
 
-/** Name entry for a member who has no account (add / rename). */
+/** Name entry: a member who has no account (add / rename), or a web group's name. */
 export function MemberNameDialog({
   open,
   onOpenChange,
@@ -33,6 +36,8 @@ export function MemberNameDialog({
   description,
   initialName = "",
   confirmLabel,
+  fieldLabel = "名字",
+  maxLength = PLACEHOLDER_NAME_MAX,
   onSubmit,
 }: Props) {
   const [name, setName] = useState(initialName);
@@ -75,9 +80,9 @@ export function MemberNameDialog({
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            maxLength={PLACEHOLDER_NAME_MAX}
-            placeholder="名字"
-            aria-label="名字"
+            maxLength={maxLength}
+            placeholder={fieldLabel}
+            aria-label={fieldLabel}
             autoFocus
             disabled={loading}
           />

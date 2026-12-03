@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "@/db";
-import { groups } from "@/db/schema";
+import { groupExchangeRates, groups } from "@/db/schema";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { changeGroupTimezone } from "@/lib/group-timezone";
@@ -60,11 +60,29 @@ export const PATCH = withAuth(async (req: Request, { params }: Params) => {
     }
   }
 
-  if (body.data.defaultCurrency !== undefined) {
-    await db
-      .update(groups)
-      .set({ defaultCurrency: body.data.defaultCurrency, updatedAt: new Date() })
-      .where(eq(groups.id, groupId));
+  const newCurrency = body.data.defaultCurrency;
+  if (newCurrency !== undefined) {
+    await db.transaction(async (tx) => {
+      const [before] = await tx
+        .select({ defaultCurrency: groups.defaultCurrency })
+        .from(groups)
+        .where(eq(groups.id, groupId))
+        .for("update");
+      if (!before || before.defaultCurrency === newCurrency) return;
+      await tx
+        .update(groups)
+        .set({ defaultCurrency: newCurrency, updatedAt: new Date() })
+        .where(eq(groups.id, groupId));
+      // A group custom rate converts into the default currency, so a new default leaves every
+      // rate quoted in another currency with nothing to do: they are deleted rather than kept
+      // dormant (issue #195). Per-record pins are a different thing and are left alone; they go
+      // dormant and come back if the old default is chosen again (`pinnedRate`).
+      await tx
+        .delete(groupExchangeRates)
+        .where(
+          and(eq(groupExchangeRates.groupId, groupId), ne(groupExchangeRates.quote, newCurrency)),
+        );
+    });
   }
 
   const [updated] = await db

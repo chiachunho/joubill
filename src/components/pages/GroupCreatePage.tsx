@@ -23,7 +23,7 @@ import {
   TIMEZONE_PURPOSE,
   timeZoneOrDefault,
 } from "@/lib/timezone";
-import { SUPPORTED_CURRENCIES } from "@/lib/zod";
+import { GROUP_TITLE_MAX, SUPPORTED_CURRENCIES } from "@/lib/zod";
 import { useCreateGroupMutation } from "@/store/api";
 
 /** The device zone never changes while the page is open, so there is nothing to subscribe to. */
@@ -76,7 +76,7 @@ export function GroupCreatePage({ platform }: { platform: Platform }) {
         <Input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          maxLength={50}
+          maxLength={GROUP_TITLE_MAX}
           placeholder="例如：東京旅行"
           autoFocus
         />

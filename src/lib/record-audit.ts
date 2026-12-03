@@ -27,6 +27,8 @@ export type AuditAction =
   | "chat_unlinked"
   | "timezone_changed"
   | "notice_thread_changed"
+  | "group_renamed"
+  | "group_photo_changed"
   | "member_claimed"
   | "account_merged";
 /**
@@ -96,7 +98,8 @@ export function isRateLockPayload(value: unknown): value is RateLockPayload {
  * detached from (the title as it was then, since the group no longer has the chat to ask);
  * `timezoneChanged` records the group's time zone before and after; `noticeThreadChanged` the
  * chat topic records made in the App are posted to (a topic's name, or null for General), names
- * as they were then; `memberClaimed` records a placeholder being merged into a real account. Its
+ * as they were then; `groupRenamed` a web group's name before and after, and `groupPhotoChanged`
+ * its picture being replaced (no payload: the old picture is not kept); `memberClaimed` records a placeholder being merged into a real account. Its
  * `recordIds` are the records that were rewritten, so a single record's history
  * can explain why a name on it changed (`loadRecordHistory` matches them with `@>`).
  */
@@ -107,6 +110,8 @@ export type GroupEventPayload =
   | { kind: "chatUnlinked"; chatTitle: string }
   | { kind: "timezoneChanged"; from: string; to: string }
   | { kind: "noticeThreadChanged"; from: string | null; to: string | null }
+  | { kind: "groupRenamed"; from: string; to: string }
+  | { kind: "groupPhotoChanged" }
   | {
       kind: "memberClaimed";
       placeholderId: number;
@@ -134,6 +139,8 @@ export function isGroupEventPayload(value: unknown): value is GroupEventPayload 
     kind === "chatUnlinked" ||
     kind === "timezoneChanged" ||
     kind === "noticeThreadChanged" ||
+    kind === "groupRenamed" ||
+    kind === "groupPhotoChanged" ||
     kind === "memberClaimed" ||
     kind === "accountMerged"
   );
@@ -372,6 +379,9 @@ export type HeadingInput = {
     timezoneTo?: string;
     /** 'notice_thread_changed': the topic's name after the change; null for General. */
     noticeThreadTo?: string | null;
+    /** 'group_renamed': the group's name before and after. */
+    titleFrom?: string;
+    titleTo?: string;
   } | null;
 };
 
@@ -418,6 +428,12 @@ export function changeHeading(entry: HeadingInput, withRecordName: boolean): str
       if (to === null) return "把記帳通知發送位置改回 General";
       return to ? `把記帳通知發送位置改成「${to}」主題` : "改了記帳通知發送位置";
     }
+    case "group_renamed":
+      return entry.groupEvent?.titleFrom && entry.groupEvent.titleTo
+        ? `把群組名稱從「${entry.groupEvent.titleFrom}」改成「${entry.groupEvent.titleTo}」`
+        : "改了群組名稱";
+    case "group_photo_changed":
+      return "換了群組頭貼";
     case "member_claimed":
       if (!entry.groupEvent?.claimedName) return "認領了無帳號成員";
       return entry.groupEvent.claimerName

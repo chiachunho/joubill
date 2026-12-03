@@ -313,20 +313,28 @@ describe("optimistic edits", () => {
     expect(reads(server.request, "/api/groups/7/members")).toBe(2);
   });
 
-  it("puts the default currency back when the server refuses", async () => {
+  it("re-reads the settings and the custom rates once a default currency is saved", async () => {
+    // A new default currency deletes the rates quoted in the old one, server-side.
+    let saved = false;
     const request = fakeRequest({
-      "/api/groups/7/settings": (init) =>
-        init?.method === "PATCH" ? new Failure(500) : { defaultCurrency: "TWD" },
+      "/api/groups/7/settings": (init) => {
+        if (init?.method === "PATCH") saved = true;
+        return { defaultCurrency: saved ? "JPY" : "TWD", timezone: "Asia/Taipei" };
+      },
+      "/api/groups/7/rates": { defaultCurrency: "TWD", rates: [] },
     });
     const store = makeStore(request);
     store.dispatch(api.endpoints.getSettings.initiate(7));
+    store.dispatch(api.endpoints.getRates.initiate(7));
     await settle();
 
     await store.dispatch(
-      api.endpoints.updateGroupCurrency.initiate({ groupId: 7, defaultCurrency: "JPY" }),
+      api.endpoints.updateGroupSettings.initiate({ groupId: 7, defaultCurrency: "JPY" }),
     );
+    await settle();
 
-    expect(api.endpoints.getSettings.select(7)(store.getState()).data?.defaultCurrency).toBe("TWD");
+    expect(api.endpoints.getSettings.select(7)(store.getState()).data?.defaultCurrency).toBe("JPY");
+    expect(reads(request, "/api/groups/7/rates")).toBe(2);
   });
 });
 

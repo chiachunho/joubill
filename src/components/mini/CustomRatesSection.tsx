@@ -1,22 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
-import { ArrowRightLeft, Loader2, Trash2 } from "lucide-react";
+import { History, Plus, Trash2 } from "lucide-react";
 
-import { Panel } from "@/components/mini/Panel";
-import { IconTile } from "@/components/mini/IconTile";
+import { Panel, Section } from "@/components/mini/Panel";
 import { RateRowsSkeleton } from "@/components/mini/skeletons";
-import { ErrorNote } from "@/components/mini/ErrorNote";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -25,343 +15,313 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { apiErrorText } from "@/lib/api-error";
-import type { RateRow } from "@/lib/api-types";
-import { affectedCurrencyFor } from "@/lib/fx-shared";
-import { SUPPORTED_CURRENCIES } from "@/lib/zod";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  useDeleteRateMutation,
-  useGetEffectiveRateQuery,
-  useGetRatesQuery,
-  usePutRateMutation,
-} from "@/store/api";
+  type DraftRow,
+  fmtRate,
+  impactLabel,
+  pickableCurrencies,
+  type RateChange,
+} from "@/lib/rate-draft";
+import { SUPPORTED_CURRENCIES } from "@/lib/zod";
+import { useGetEffectiveRateQuery } from "@/store/api";
 
 type Props = {
   groupId: string;
-  /** Group default currency from the page's settings query (stays in sync with the 預設貨幣 select). */
-  defaultCurrency: string;
+  /** The default currency as it will be saved: every rate here converts into it. */
+  currency: string;
+  /** True while the page holds a new default currency not saved yet: no old record keeps its rate. */
+  currencyChanging: boolean;
+  /** null while the saved rates are loading. */
+  rows: DraftRow[] | null;
+  /** Takes an updater, so edits made in one tick (a typed key, a market rate arriving) all land. */
+  onRowsChange: (update: (rows: DraftRow[]) => DraftRow[]) => void;
+  /** What 儲存 will send, from `planRateChanges`. */
+  changes: RateChange[];
+  /** Ticked boxes in 「這些改動會碰到舊紀錄」, by currency. */
+  applyToOld: Record<string, boolean>;
+  onApplyToOldChange: (base: string, apply: boolean) => void;
+  /** Existing records each changed currency would re-convert; undefined while loading. */
+  counts: Record<string, number | undefined>;
+  onCount: (base: string, count: number | undefined) => void;
+  disabled?: boolean;
 };
 
-/** Trim a stored rate for display: 0.2200000000 → "0.22". */
-function fmtRate(rate: number): string {
-  return String(parseFloat(rate.toFixed(6)));
-}
+let nextKey = 0;
 
-/** "3 筆支出、1 筆還款" (settlements omitted when zero). */
-function fmtAffected(expenses: number, settlements: number): string {
-  return settlements > 0 ? `${expenses} 筆支出、${settlements} 筆還款` : `${expenses} 筆支出`;
+/**
+ * 自訂匯率 on the 貨幣與匯率 page (issue #196): one line per currency, 「1 JPY =」, the rate field
+ * and 刪除, edited in place and saved by the page's one 儲存 (issue #195). A group custom rate
+ * overrides the market rate for ALL of the group's records in that currency, past and future,
+ * so a change that would re-convert existing records lists them in a box with a checkbox each
+ * instead of asking in a dialog.
+ */
+export function CustomRatesSection({
+  groupId,
+  currency,
+  currencyChanging,
+  rows,
+  onRowsChange,
+  changes,
+  applyToOld,
+  onApplyToOldChange,
+  counts,
+  onCount,
+  disabled,
+}: Props) {
+  // With a new default currency every record is re-converted anyway, so nothing is asked.
+  const probed = currencyChanging ? [] : changes;
+  const affected = probed.filter((c) => (counts[c.base] ?? 0) > 0);
+
+  function update(key: string, patch: Partial<DraftRow>) {
+    onRowsChange((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  }
+
+  function remove(row: DraftRow) {
+    // A row added on this page has nothing to delete on the server: it simply goes.
+    if (!row.saved) onRowsChange((current) => current.filter((r) => r.key !== row.key));
+    else update(row.key, { removed: true });
+  }
+
+  function add() {
+    nextKey += 1;
+    const key = `new-${nextKey}`;
+    onRowsChange((current) => [
+      ...current,
+      { key, base: "", input: "", saved: null, removed: false },
+    ]);
+  }
+
+  return (
+    <Section
+      title={`自訂匯率（換成 ${currency}）`}
+      action={
+        <button
+          type="button"
+          onClick={add}
+          disabled={!rows || disabled}
+          className="-my-2 flex items-center gap-1 rounded-lg px-1 py-2 text-xs font-medium text-primary disabled:opacity-50"
+        >
+          <Plus className="size-3.5" />
+          新增幣別
+        </button>
+      }
+    >
+      <Panel>
+        {rows === null && <RateRowsSkeleton />}
+        {rows?.length === 0 && (
+          <div className="space-y-1 px-4 py-3">
+            <p className="text-sm text-muted-foreground">
+              未設定：每筆紀錄依它的日期，用當天市場匯率換算
+            </p>
+            <p className="text-xs text-muted-foreground/80">有自己填匯率的紀錄，照填的匯率換算</p>
+          </div>
+        )}
+        {rows?.map((row) => (
+          <RateLine
+            key={row.key}
+            groupId={groupId}
+            currency={currency}
+            row={row}
+            choices={pickableCurrencies(SUPPORTED_CURRENCIES, rows, currency, row.base)}
+            disabled={disabled}
+            onPick={(base) => update(row.key, { base })}
+            onInput={(input) => update(row.key, { input })}
+            onFallback={(fallback) => update(row.key, { fallback })}
+            onRemove={() => remove(row)}
+            onRestore={() => update(row.key, { removed: false })}
+          />
+        ))}
+      </Panel>
+
+      {probed.map((c) => (
+        <ImpactProbe key={c.base} groupId={groupId} base={c.base} onCount={onCount} />
+      ))}
+
+      {affected.length > 0 && (
+        <div className="mt-3 rounded-2xl border border-border bg-secondary/30 px-4 py-3">
+          <div className="flex gap-3">
+            <History className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <div className="space-y-2 min-w-0 flex-1">
+              <div>
+                <p className="text-sm font-semibold">這些改動會碰到舊紀錄</p>
+                <p className="text-xs text-muted-foreground">沒勾的，舊紀錄維持原本的匯率</p>
+              </div>
+              {affected.map((c) => {
+                const id = `apply-old-${c.base}`;
+                return (
+                  <div key={c.base} className="flex items-center gap-2">
+                    <Checkbox
+                      id={id}
+                      checked={applyToOld[c.base] ?? false}
+                      disabled={disabled}
+                      onCheckedChange={(v) => onApplyToOldChange(c.base, v === true)}
+                    />
+                    <label htmlFor={id} className="text-sm num">
+                      {impactLabel(c, counts[c.base] ?? 0)}
+                    </label>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </Section>
+  );
 }
 
 /**
- * Group-wide custom FX rates. A rate set here overrides the market rate for
- * ALL expenses of the group in that currency (past and future). Renders as
- * the 自訂匯率 block of the 貨幣與匯率 settings sub-page (shared by the Mini App and
- * Web App) — no internal heading, the page owns its `<h1>` and the block title.
+ * Asks how many existing records a change to `base` would re-convert (those without a pin of
+ * their own) and reports it. Waits on `currentData`, not the previous currency's `data`, or the
+ * box could show another currency's count.
  */
-export function CustomRatesSection({ groupId, defaultCurrency }: Props) {
-  const { data, error } = useGetRatesQuery(groupId);
-  const [putRate] = usePutRateMutation();
-  const [deleteRate] = useDeleteRateMutation();
+function ImpactProbe({
+  groupId,
+  base,
+  onCount,
+}: {
+  groupId: string;
+  base: string;
+  /** Stable (the page's `useCallback`), so the effects below don't re-run on every render. */
+  onCount: (base: string, count: number | undefined) => void;
+}) {
+  const { currentData } = useGetEffectiveRateQuery({ groupId, base, counts: true });
+  const count =
+    currentData === undefined
+      ? undefined
+      : (currentData.affectedExpenses ?? 0) + (currentData.affectedSettlements ?? 0);
+  useEffect(() => {
+    onCount(base, count);
+  }, [base, count, onCount]);
+  // Gone (the change was undone or saved): forget the count, so a later change waits for a fresh one.
+  useEffect(() => () => onCount(base, undefined), [base, onCount]);
+  return null;
+}
 
-  const [base, setBase] = useState<string>("");
-  const [rateInput, setRateInput] = useState("");
-  /** Which confirm-dialog choice is in flight (null = not saving). */
-  const [savingMode, setSavingMode] = useState<"all" | "lock" | null>(null);
-  const saving = savingMode !== null;
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<RateRow | null>(null);
-  /** Which delete-dialog choice is in flight (null = not deleting). */
-  const [deleteMode, setDeleteMode] = useState<"plain" | "lock" | null>(null);
-  const deleting = deleteMode !== null;
-  const [errMsg, setErrMsg] = useState<string | null>(null);
-
-  // Market reference + counts of existing records the new rate would re-convert.
-  // Saving must wait for the counts of the CURRENT currency (`currentData`, not the
-  // previous currency's `data` that stays on screen while a new one loads), or the
-  // scope dialog could be skipped / show another currency's numbers.
+function RateLine({
+  groupId,
+  currency,
+  row,
+  choices,
+  disabled,
+  onPick,
+  onInput,
+  onFallback,
+  onRemove,
+  onRestore,
+}: {
+  groupId: string;
+  currency: string;
+  row: DraftRow;
+  choices: string[];
+  disabled?: boolean;
+  onPick: (base: string) => void;
+  onInput: (input: string) => void;
+  onFallback: (fallback: string) => void;
+  onRemove: () => void;
+  onRestore: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  /** Set by a pick, so the menu hands the focus to the rate field instead of back to itself. */
+  const picked = useRef(false);
+  // Today's market rate is the field's placeholder, and what an empty field is filled back with.
   const { currentData: reference } = useGetEffectiveRateQuery(
-    base && base !== defaultCurrency ? { groupId, base, counts: true } : skipToken,
+    row.base && row.base !== currency ? { groupId, base: row.base, quote: currency } : skipToken,
   );
-  const countsReady = reference !== undefined;
-  const affectedExpenses = reference?.affectedExpenses ?? 0;
-  const affectedSettlements = reference?.affectedSettlements ?? 0;
-  const affectedTotal = affectedExpenses + affectedSettlements;
+  const market = reference?.marketRate ?? null;
+  const marketLoading = row.base !== "" && reference === undefined;
+  const fallback = market != null ? fmtRate(market) : undefined;
 
-  // Same counts for the rate being deleted (its records fall back to market rates).
-  const deleteCurrency = deleteTarget ? affectedCurrencyFor(deleteTarget, defaultCurrency) : null;
-  const { currentData: deleteCounts } = useGetEffectiveRateQuery(
-    deleteCurrency ? { groupId, base: deleteCurrency, counts: true } : skipToken,
-  );
-  const deleteCountsReady = !deleteCurrency || deleteCounts !== undefined;
-  const deleteAffectedTotal = deleteCurrency
-    ? (deleteCounts?.affectedExpenses ?? 0) + (deleteCounts?.affectedSettlements ?? 0)
-    : 0;
+  // The page saves an empty field as this number, as if it had been left (see planRateChanges).
+  useEffect(() => {
+    if (fallback !== undefined && fallback !== row.fallback) onFallback(fallback);
+  }, [fallback, row.fallback, onFallback]);
 
-  const parsedRate = parseFloat(rateInput);
-  // Waits for the list too: a PUT replaces any rate for the same currency, so saving
-  // before the list is on screen could overwrite one the user hasn't seen.
-  const canSave =
-    !!data &&
-    base !== "" &&
-    Number.isFinite(parsedRate) &&
-    parsedRate > 0 &&
-    !saving &&
-    countsReady;
-
-  async function save(mode: "all" | "lock") {
-    if (saving) return;
-    setSavingMode(mode);
-    setErrMsg(null);
-    try {
-      // Saving invalidates the rates, the balances, the stats and every record's converted amount.
-      await putRate({
-        groupId,
-        base,
-        quote: defaultCurrency,
-        rate: parsedRate,
-        lockExisting: mode === "lock",
-      }).unwrap();
-      setBase("");
-      setRateInput("");
-      setConfirmOpen(false);
-    } catch (e) {
-      setErrMsg(apiErrorText(e, "儲存失敗，請再試一次"));
-    } finally {
-      setSavingMode(null);
-    }
+  if (row.removed) {
+    return (
+      <div className="flex items-center gap-2 px-4 py-2.5 text-muted-foreground">
+        <span className="w-24 shrink-0 text-sm num">1 {row.base} =</span>
+        <span className="flex-1 px-3 text-right text-sm num line-through">{row.input}</span>
+        <button
+          type="button"
+          onClick={onRestore}
+          disabled={disabled}
+          className="shrink-0 rounded-lg px-1.5 py-1 text-sm font-medium text-primary disabled:opacity-50"
+        >
+          復原
+        </button>
+      </div>
+    );
   }
-
-  /** Existing records would be re-converted — let the user pick the scope first. */
-  function requestSave() {
-    if (!canSave) return;
-    if (affectedTotal > 0) setConfirmOpen(true);
-    else void save("all");
-  }
-
-  async function remove(mode: "plain" | "lock") {
-    if (!deleteTarget || deleting) return;
-    setDeleteMode(mode);
-    setErrMsg(null);
-    try {
-      await deleteRate({
-        groupId,
-        base: deleteTarget.base,
-        quote: deleteTarget.quote,
-        lock: mode === "lock",
-      }).unwrap();
-      setDeleteTarget(null);
-    } catch (e) {
-      setErrMsg(apiErrorText(e, "刪除失敗，請再試一次"));
-    } finally {
-      setDeleteMode(null);
-    }
-  }
-
-  const rates = data?.rates ?? [];
 
   return (
-    <section className="px-4">
-      <Panel>
-        {rates.map((row) => {
-          const dormant = row.quote !== defaultCurrency;
-          return (
-            <div key={row.id} className="flex items-center gap-3 px-4 py-3">
-              <IconTile icon={ArrowRightLeft} />
-              <div className={`min-w-0 flex-1 ${dormant ? "opacity-40" : ""}`}>
-                <p className="text-sm num">
-                  1 {row.base} = {fmtRate(row.rate)} {row.quote}
-                </p>
-                {dormant && (
-                  <p className="text-xs text-muted-foreground">
-                    未生效（預設貨幣已改為 {defaultCurrency}）
-                  </p>
-                )}
-              </div>
-              <button
-                onClick={() => setDeleteTarget(row)}
-                disabled={deleting}
-                className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
-                aria-label={`刪除 ${row.base} 自訂匯率`}
-              >
-                {deleting && deleteTarget?.id === row.id ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Trash2 className="size-3.5" />
-                )}
-              </button>
-            </div>
-          );
-        })}
-        {!data && !error && <RateRowsSkeleton />}
-        {data && rates.length === 0 && (
-          <p className="px-4 py-3 text-sm text-muted-foreground">未設定，使用市場匯率換算</p>
-        )}
-        {error && <p className="px-4 py-3 text-sm text-muted-foreground">無法載入自訂匯率</p>}
-
-        {/* Add / update row */}
-        <div className="space-y-2 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-muted-foreground">1</span>
-            <Select value={base} onValueChange={setBase}>
-              <SelectTrigger className="h-8 w-24 border-0 bg-background/60">
-                <SelectValue placeholder="幣別" />
-              </SelectTrigger>
-              <SelectContent>
-                {SUPPORTED_CURRENCIES.filter((c) => c !== defaultCurrency).map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <span className="text-sm text-muted-foreground">=</span>
-            <Input
-              type="number"
-              step="any"
-              min="0"
-              inputMode="decimal"
-              className="h-8 flex-1 rounded-lg border-0 bg-background/60 text-sm num"
-              placeholder={reference?.marketRate != null ? fmtRate(reference.marketRate) : "匯率"}
-              value={rateInput}
-              onChange={(e) => setRateInput(e.target.value)}
-            />
-            <span className="text-sm text-muted-foreground">{defaultCurrency}</span>
-            <Button
-              loading={saving}
-              type="button"
-              size="sm"
-              className="h-8 rounded-lg"
-              disabled={!canSave}
-              onClick={requestSave}
-            >
-              儲存
-            </Button>
-          </div>
-          {base && reference?.marketRate != null && (
-            <p className="text-xs num text-muted-foreground">
-              市場參考：1 {base} ≈ {fmtRate(reference.marketRate)} {defaultCurrency}
-            </p>
-          )}
-          {base && affectedTotal > 0 && (
-            <p className="text-xs text-muted-foreground">
-              帳本中已有 {fmtAffected(affectedExpenses, affectedSettlements)}（{base}
-              ），儲存時可選擇是否套用到這些舊紀錄。
-            </p>
-          )}
-          <p className="text-xs text-muted-foreground">
-            設定後，此幣別的所有支出（含過去）都會以這個匯率換算。
-          </p>
-        </div>
-      </Panel>
-      {errMsg && (
-        <ErrorNote className="mt-2" onDismiss={() => setErrMsg(null)}>
-          {errMsg}
-        </ErrorNote>
+    <div className="flex items-center gap-2 px-4 py-2.5">
+      {row.saved ? (
+        <span className="w-24 shrink-0 text-sm num">1 {row.base} =</span>
+      ) : (
+        <Select
+          value={row.base}
+          onValueChange={(base) => {
+            picked.current = true;
+            onPick(base);
+          }}
+          disabled={disabled}
+        >
+          <SelectTrigger
+            aria-label="幣別"
+            className="h-8 w-24 shrink-0 gap-1 border-0 bg-background/60 text-sm"
+          >
+            <span className="text-muted-foreground">1</span>
+            <SelectValue placeholder="幣別" />
+          </SelectTrigger>
+          <SelectContent
+            onCloseAutoFocus={(e) => {
+              if (!picked.current) return;
+              picked.current = false;
+              // The field is enabled by the re-render the pick causes, so focus it after that.
+              e.preventDefault();
+              setTimeout(() => inputRef.current?.focus(), 0);
+            }}
+          >
+            {choices.map((c) => (
+              <SelectItem key={c} value={c}>
+                {c}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       )}
-
-      <Dialog open={confirmOpen} onOpenChange={saving ? undefined : setConfirmOpen}>
-        <DialogContent className="max-w-sm rounded-2xl">
-          <DialogHeader>
-            <DialogTitle>套用範圍</DialogTitle>
-            <DialogDescription>
-              帳本中已有 {fmtAffected(affectedExpenses, affectedSettlements)} 使用 {base}
-              （不含已自訂單筆匯率者）。新匯率 1 {base} = {rateInput} {defaultCurrency}{" "}
-              要套用到哪些紀錄？「只套用到之後」會把既有紀錄鎖定在目前使用的匯率，餘額不變。
-            </DialogDescription>
-          </DialogHeader>
-          {errMsg && <p className="text-sm text-destructive">{errMsg}</p>}
-          {/* DialogFooter flips to flex-row at sm: — keep the stacked layout on all widths. */}
-          <DialogFooter className="flex-col gap-2 sm:flex-col sm:justify-start sm:space-x-0">
-            <Button
-              loading={savingMode === "lock"}
-              className="w-full rounded-lg"
-              disabled={saving}
-              onClick={() => void save("lock")}
-            >
-              只套用到之後的紀錄
-            </Button>
-            <Button
-              loading={savingMode === "all"}
-              variant="secondary"
-              className="w-full rounded-lg"
-              disabled={saving}
-              onClick={() => void save("all")}
-            >
-              套用到全部（重算舊紀錄）
-            </Button>
-            <Button
-              variant="outline"
-              className="w-full rounded-lg"
-              disabled={saving}
-              onClick={() => setConfirmOpen(false)}
-            >
-              取消
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={deleteTarget !== null}
-        onOpenChange={deleting ? undefined : (open) => !open && setDeleteTarget(null)}
+      <div className="relative min-w-0 flex-1">
+        <Input
+          ref={inputRef}
+          type="text"
+          inputMode="decimal"
+          aria-label={row.base ? `1 ${row.base} 換多少 ${currency}` : "匯率"}
+          className="h-8 rounded-lg border-0 bg-background/60 text-right text-sm num"
+          placeholder={fallback}
+          value={row.input}
+          disabled={disabled || row.base === ""}
+          onChange={(e) => onInput(e.target.value)}
+          onBlur={() => {
+            // Out of the field it is never empty: an empty one becomes today's market rate,
+            // saved as a fixed rate (a change like any other).
+            if (row.input.trim() === "" && fallback !== undefined) onInput(fallback);
+          }}
+        />
+        {marketLoading && row.input === "" && (
+          <Skeleton className="pointer-events-none absolute top-1/2 right-3 h-3.5 w-14 -translate-y-1/2" />
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={onRemove}
+        disabled={disabled}
+        className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
+        aria-label={row.base ? `刪除 ${row.base} 自訂匯率` : "刪除這一列"}
       >
-        <DialogContent className="max-w-sm rounded-2xl">
-          <DialogHeader>
-            <DialogTitle>刪除自訂匯率</DialogTitle>
-            <DialogDescription>
-              {!deleteCountsReady ? (
-                "正在確認受影響的紀錄…"
-              ) : deleteTarget && deleteCurrency && deleteAffectedTotal > 0 ? (
-                <>
-                  帳本中有{" "}
-                  {fmtAffected(
-                    deleteCounts?.affectedExpenses ?? 0,
-                    deleteCounts?.affectedSettlements ?? 0,
-                  )}{" "}
-                  正使用 1 {deleteTarget.base} = {fmtRate(deleteTarget.rate)} {deleteTarget.quote}
-                  。直接刪除後，這些紀錄會改用市場匯率重新換算；
-                  「鎖定舊紀錄」會讓它們維持在這個匯率，只有之後的新紀錄改用市場匯率。
-                </>
-              ) : deleteTarget && !deleteCurrency ? (
-                "此設定目前未生效，刪除不會影響任何紀錄。"
-              ) : (
-                "沒有紀錄使用此匯率，可以直接刪除。"
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          {errMsg && <p className="text-sm text-destructive">{errMsg}</p>}
-          {/* DialogFooter flips to flex-row at sm: — keep the stacked layout on all widths. */}
-          <DialogFooter className="flex-col gap-2 sm:flex-col sm:justify-start sm:space-x-0">
-            {deleteCountsReady && deleteCurrency && deleteAffectedTotal > 0 && (
-              <Button
-                loading={deleteMode === "lock"}
-                className="w-full rounded-lg"
-                disabled={deleting}
-                onClick={() => void remove("lock")}
-              >
-                刪除並鎖定舊紀錄
-              </Button>
-            )}
-            <Button
-              loading={deleteMode === "plain" || !deleteCountsReady}
-              variant={deleteCurrency && deleteAffectedTotal > 0 ? "destructive" : "default"}
-              className="w-full rounded-lg"
-              disabled={deleting || !deleteCountsReady}
-              onClick={() => void remove("plain")}
-            >
-              {deleteCurrency && deleteAffectedTotal > 0 ? "直接刪除（改用市場匯率）" : "刪除"}
-            </Button>
-            <Button
-              variant="outline"
-              className="w-full rounded-lg"
-              disabled={deleting}
-              onClick={() => setDeleteTarget(null)}
-            >
-              取消
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </section>
+        <Trash2 className="size-3.5" />
+      </button>
+    </div>
   );
 }

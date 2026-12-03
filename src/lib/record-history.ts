@@ -67,6 +67,9 @@ export type ActivityEntry = {
     timezoneTo?: string;
     /** 'notice_thread_changed': the topic's name after the change; null for General. */
     noticeThreadTo?: string | null;
+    /** 'group_renamed': the group's name before and after. */
+    titleFrom?: string;
+    titleTo?: string;
   };
 };
 
@@ -156,6 +159,8 @@ function toEntry(row: Row): ActivityEntry {
       entry.groupEvent = { timezoneFrom: row.after.from, timezoneTo: row.after.to };
     } else if (row.after.kind === "noticeThreadChanged") {
       entry.groupEvent = { noticeThreadTo: row.after.to };
+    } else if (row.after.kind === "groupRenamed") {
+      entry.groupEvent = { titleFrom: row.after.from, titleTo: row.after.to };
     } else if (row.after.kind === "memberClaimed") {
       entry.groupEvent = {
         claimedName: row.after.placeholderName,

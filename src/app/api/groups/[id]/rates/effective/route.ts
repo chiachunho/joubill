@@ -19,14 +19,18 @@ type Params = { params: Promise<{ id: string }> };
 
 const querySchema = z.object({
   base: z.enum(SUPPORTED_CURRENCIES),
+  /** Omitted = the group's default currency. The 貨幣與匯率 page passes the default it is about
+   *  to save, so a rate typed for a new default currency gets that currency's market rate. */
+  quote: z.enum(SUPPORTED_CURRENCIES).optional(),
   date: daySchema.optional(),
 });
 
 /**
- * Effective rate to convert `base` into the group's default currency:
+ * Effective rate to convert `base` into the group's default currency (or `quote`):
  * the group custom rate when one is set, otherwise the market rate as of
- * `date` (default today). `marketRate` is always included as a reference
- * (null when the FX API is unreachable and the cache is empty).
+ * `date` (default today). `marketRate` is always included as a reference: the
+ * market's own rate, never the group's custom one (null when the FX API is
+ * unreachable and the cache is empty).
  *
  * With `?counts=1`, the response also includes `affectedExpenses` /
  * `affectedSettlements` — the group's existing records in `base` that a group
@@ -42,12 +46,13 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   const url = new URL(req.url);
   const parsed = querySchema.safeParse({
     base: url.searchParams.get("base"),
+    quote: url.searchParams.get("quote") ?? undefined,
     date: url.searchParams.get("date") ?? undefined,
   });
   if (!parsed.success) {
     return NextResponse.json({ error: "invalid base/date" }, { status: 400 });
   }
-  const { base, date } = parsed.data;
+  const { base, date, quote: quoteParam } = parsed.data;
   const wantCounts = url.searchParams.get("counts") === "1";
 
   const [group] = await db
@@ -56,7 +61,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
     .where(eq(groups.id, groupId));
   if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
 
-  const quote = group.defaultCurrency;
+  const quote = quoteParam ?? group.defaultCurrency;
   if (base === quote) {
     return NextResponse.json({
       base,
@@ -106,7 +111,11 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
 
   let marketRate: number | null = null;
   try {
-    marketRate = await getRate(base, quote, date ?? todayIn(rateCtx.timeZone), rateCtx);
+    // Without the group's overrides: `getRate` would otherwise answer with the custom rate.
+    marketRate = await getRate(base, quote, date ?? todayIn(rateCtx.timeZone), {
+      ...rateCtx,
+      overrides: new Map(),
+    });
   } catch {
     // FX API unreachable and no cached rate — leave marketRate null.
   }

@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  type DraftRow,
+  impactLabel,
+  locksExisting,
+  parseRate,
+  pickableCurrencies,
+  planRateChanges,
+  rowsFromRates,
+} from "@/lib/rate-draft";
+
+const saved = (base: string, rate: number, input = String(rate)): DraftRow => ({
+  key: `saved-${base}`,
+  base,
+  input,
+  saved: { base, rate },
+  removed: false,
+});
+
+describe("rowsFromRates", () => {
+  it("lists only the rates that convert into the given currency", () => {
+    const rows = rowsFromRates(
+      [
+        { id: 1, base: "JPY", quote: "TWD", rate: 0.22, updatedAt: "" },
+        { id: 2, base: "JPY", quote: "USD", rate: 0.0067, updatedAt: "" },
+      ],
+      "TWD",
+    );
+    expect(rows.map((r) => [r.base, r.input])).toEqual([["JPY", "0.22"]]);
+  });
+});
+
+describe("parseRate", () => {
+  it("accepts only a positive number", () => {
+    expect(parseRate(" 0.22 ")).toBe(0.22);
+    expect(parseRate("")).toBeNull();
+    expect(parseRate("0")).toBeNull();
+    expect(parseRate("-1")).toBeNull();
+    expect(parseRate("abc")).toBeNull();
+  });
+});
+
+describe("planRateChanges", () => {
+  it("sends nothing for rows left as they were, however the number is written", () => {
+    expect(planRateChanges([saved("JPY", 0.22, "0.220")])).toEqual({ changes: [], invalid: false });
+  });
+
+  it("puts a changed rate and deletes a removed one", () => {
+    const { changes } = planRateChanges([
+      saved("JPY", 0.22, "0.23"),
+      { ...saved("KRW", 0.024), removed: true },
+    ]);
+    expect(changes).toEqual([
+      { kind: "put", base: "JPY", rate: 0.23 },
+      { kind: "delete", base: "KRW", savedRate: 0.024 },
+    ]);
+  });
+
+  it("puts an added row once a currency is picked, and ignores one without", () => {
+    const added = (base: string, input: string): DraftRow => ({
+      key: `new-${base}`,
+      base,
+      input,
+      saved: null,
+      removed: false,
+    });
+    expect(planRateChanges([added("", ""), added("EUR", "35")]).changes).toEqual([
+      { kind: "put", base: "EUR", rate: 35 },
+    ]);
+  });
+
+  it("marks the plan invalid while a rate field holds no positive number", () => {
+    expect(planRateChanges([saved("JPY", 0.22, "")]).invalid).toBe(true);
+    expect(planRateChanges([saved("JPY", 0.22, "abc")]).invalid).toBe(true);
+  });
+
+  it("saves an empty field as today's market rate, as leaving it would", () => {
+    expect(planRateChanges([{ ...saved("JPY", 0.22, ""), fallback: "0.2087" }])).toEqual({
+      changes: [{ kind: "put", base: "JPY", rate: 0.2087 }],
+      invalid: false,
+    });
+  });
+});
+
+describe("pickableCurrencies", () => {
+  it("leaves out the default currency and the ones already listed", () => {
+    const rows = [saved("JPY", 0.22)];
+    expect(pickableCurrencies(["TWD", "JPY", "EUR"], rows, "TWD", "")).toEqual(["EUR"]);
+    // A row's own pick stays offered to it.
+    expect(pickableCurrencies(["TWD", "JPY", "EUR"], rows, "TWD", "JPY")).toEqual(["JPY", "EUR"]);
+  });
+});
+
+describe("impactLabel", () => {
+  it("says what the old records would do", () => {
+    expect(impactLabel({ kind: "put", base: "JPY", rate: 0.22 }, 9)).toBe("JPY 的 9 筆也改用 0.22");
+    expect(impactLabel({ kind: "delete", base: "KRW", savedRate: 0.024 }, 2)).toBe(
+      "KRW 的 2 筆也改回市場匯率",
+    );
+  });
+});
+
+describe("locksExisting", () => {
+  it("locks old records unless the box is ticked", () => {
+    expect(locksExisting({ applyToOld: false, affected: 9, currencyChanging: false })).toBe(true);
+    expect(locksExisting({ applyToOld: true, affected: 9, currencyChanging: false })).toBe(false);
+  });
+
+  it("locks nothing when no record is affected, or the default currency is changing", () => {
+    expect(locksExisting({ applyToOld: false, affected: 0, currencyChanging: false })).toBe(false);
+    expect(locksExisting({ applyToOld: false, affected: 9, currencyChanging: true })).toBe(false);
+  });
+});

@@ -1,0 +1,148 @@
+import "@testing-library/jest-dom/vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { GroupRatesPage } from "@/components/pages/GroupRatesPage";
+import type { Platform } from "@/components/pages/platform";
+import { fakeRequest, StoreWrapper } from "@/store/test-utils";
+
+afterEach(cleanup);
+
+const platform = {
+  basePath: "/app",
+  useBack: () => {},
+  BackLink: ({ href }: { href: string }) => <a href={href}>返回</a>,
+} as unknown as Platform;
+
+const params = Object.assign(Promise.resolve({ id: "7" }), {
+  status: "fulfilled" as const,
+  value: { id: "7" },
+});
+
+const SETTINGS = { defaultCurrency: "TWD", timezone: "Asia/Taipei" };
+const JPY = { id: 1, base: "JPY", quote: "TWD", rate: 0.22, updatedAt: "2026-01-01T00:00:00Z" };
+const KRW = { id: 2, base: "KRW", quote: "TWD", rate: 0.024, updatedAt: "2026-01-01T00:00:00Z" };
+
+function effective(marketRate: number, affected = 0) {
+  return {
+    rate: marketRate,
+    source: "market",
+    marketRate,
+    affectedExpenses: affected,
+    affectedSettlements: 0,
+  };
+}
+
+function renderPage(
+  rates: object[],
+  extra: Record<string, unknown> = {},
+): ReturnType<typeof fakeRequest> {
+  const request = fakeRequest({
+    "/api/groups/7/settings": SETTINGS,
+    "/api/groups/7/rates": (init: RequestInit | undefined) =>
+      init?.method && init.method !== "GET" ? { ok: true } : { defaultCurrency: "TWD", rates },
+    "/api/groups/7/rates/effective?base=JPY&quote=TWD": effective(0.2087),
+    "/api/groups/7/rates/effective?base=KRW&quote=TWD": effective(0.023),
+    "/api/groups/7/rates/effective?base=JPY&counts=1": effective(0.2087),
+    "/api/groups/7/rates/effective?base=KRW&counts=1": effective(0.023),
+    ...extra,
+  });
+  render(
+    <StoreWrapper request={request}>
+      <GroupRatesPage params={params} platform={platform} />
+    </StoreWrapper>,
+  );
+  return request;
+}
+
+const writes = (request: ReturnType<typeof fakeRequest>) =>
+  request.mock.calls
+    .filter(([, init]) => init?.method && init.method !== "GET")
+    .map(([path, init]) => [init?.method, path, init?.body ? JSON.parse(String(init.body)) : null]);
+
+describe("GroupRatesPage", () => {
+  it("explains the market-rate fallback when the group has no custom rate", async () => {
+    renderPage([]);
+    expect(
+      await screen.findByText("未設定：每筆紀錄依它的日期，用當天市場匯率換算"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("自訂匯率（換成 TWD）")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "儲存" })).toBeDisabled();
+  });
+
+  it("saves an edited rate in place, without a box when no old record is affected", async () => {
+    const request = renderPage([JPY]);
+    const field = await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" });
+    expect(field).toHaveValue("0.22");
+
+    fireEvent.change(field, { target: { value: "0.23" } });
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(screen.queryByText("這些改動會碰到舊紀錄")).not.toBeInTheDocument();
+
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(writes(request)).toEqual([
+        [
+          "PUT",
+          "/api/groups/7/rates",
+          { base: "JPY", quote: "TWD", rate: 0.23, lockExisting: false },
+        ],
+      ]),
+    );
+  });
+
+  it("fills an emptied field back with today's market rate when it is left", async () => {
+    renderPage([JPY]);
+    const field = await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" });
+    fireEvent.change(field, { target: { value: "" } });
+    await waitFor(() => expect(field).toHaveAttribute("placeholder", "0.2087"));
+
+    fireEvent.blur(field);
+    expect(field).toHaveValue("0.2087");
+    // Filling it back is a change like any other.
+    await waitFor(() => expect(screen.getByRole("button", { name: "儲存" })).toBeEnabled());
+  });
+
+  it("keeps old records at their rate unless the currency's box is ticked", async () => {
+    const request = renderPage([JPY, KRW], {
+      "/api/groups/7/rates/effective?base=JPY&counts=1": effective(0.2087, 9),
+      "/api/groups/7/rates/effective?base=KRW&counts=1": effective(0.023, 2),
+    });
+    fireEvent.change(await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" }), {
+      target: { value: "0.23" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "刪除 KRW 自訂匯率" }));
+
+    expect(await screen.findByText("這些改動會碰到舊紀錄")).toBeInTheDocument();
+    const jpy = await screen.findByRole("checkbox", { name: "JPY 的 9 筆也改用 0.23" });
+    const krw = screen.getByRole("checkbox", { name: "KRW 的 2 筆也改回市場匯率" });
+    expect(jpy).not.toBeChecked();
+    expect(krw).not.toBeChecked();
+    fireEvent.click(jpy);
+
+    fireEvent.click(screen.getByRole("button", { name: "儲存" }));
+    await waitFor(() =>
+      expect(writes(request)).toEqual([
+        [
+          "PUT",
+          "/api/groups/7/rates",
+          { base: "JPY", quote: "TWD", rate: 0.23, lockExisting: false },
+        ],
+        ["DELETE", "/api/groups/7/rates?base=KRW&quote=TWD&lock=1", null],
+      ]),
+    );
+  });
+
+  it("strikes a deleted rate through until saved, and 復原 brings it back", async () => {
+    const request = renderPage([JPY]);
+    fireEvent.click(await screen.findByRole("button", { name: "刪除 JPY 自訂匯率" }));
+
+    expect(screen.queryByRole("textbox", { name: "1 JPY 換多少 TWD" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "復原" }));
+
+    expect(screen.getByRole("textbox", { name: "1 JPY 換多少 TWD" })).toHaveValue("0.22");
+    expect(screen.getByRole("button", { name: "儲存" })).toBeDisabled();
+    expect(writes(request)).toEqual([]);
+  });
+});
