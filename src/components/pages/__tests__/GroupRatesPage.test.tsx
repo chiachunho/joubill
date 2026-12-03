@@ -138,9 +138,13 @@ describe("GroupRatesPage", () => {
     const request = renderPage([JPY]);
     fireEvent.click(await screen.findByRole("button", { name: "刪除 JPY 自訂匯率" }));
 
-    expect(screen.queryByRole("textbox", { name: "1 JPY 換多少 TWD" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "復原" }));
+    // The rate stays on screen, struck through and not editable.
+    expect(screen.getByRole("textbox", { name: "1 JPY 換多少 TWD" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "1 JPY 換多少 TWD" })).toHaveValue("0.22");
+    expect(screen.queryByRole("button", { name: "刪除 JPY 自訂匯率" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "復原 JPY 自訂匯率" }));
 
+    expect(screen.getByRole("textbox", { name: "1 JPY 換多少 TWD" })).toBeEnabled();
     expect(screen.getByRole("textbox", { name: "1 JPY 換多少 TWD" })).toHaveValue("0.22");
     expect(screen.getByRole("button", { name: "儲存" })).toBeDisabled();
     expect(writes(request)).toEqual([]);

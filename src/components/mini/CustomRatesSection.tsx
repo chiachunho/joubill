@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
-import { History, Plus, Trash2 } from "lucide-react";
+import { History, Plus, Trash2, Undo2 } from "lucide-react";
 
 import { Panel, Section } from "@/components/mini/Panel";
 import { RateRowsSkeleton } from "@/components/mini/skeletons";
@@ -239,17 +239,26 @@ function RateLine({
   }, [fallback, row.fallback, onFallback]);
 
   if (row.removed) {
+    // Struck through in place, the field kept but disabled, until 儲存 deletes it.
     return (
-      <div className="flex items-center gap-2 px-4 py-2.5 text-muted-foreground">
-        <span className="w-24 shrink-0 text-sm num">1 {row.base} =</span>
-        <span className="flex-1 px-3 text-right text-sm num line-through">{row.input}</span>
+      <div className="flex items-center gap-2 px-4 py-2.5">
+        <span className="w-24 shrink-0 text-sm num text-muted-foreground">1 {row.base} =</span>
+        <Input
+          type="text"
+          aria-label={`1 ${row.base} 換多少 ${currency}`}
+          className="h-8 min-w-0 flex-1 rounded-lg border-0 bg-background/60 text-right text-sm num line-through"
+          value={row.input}
+          disabled
+          readOnly
+        />
         <button
           type="button"
           onClick={onRestore}
           disabled={disabled}
-          className="shrink-0 rounded-lg px-1.5 py-1 text-sm font-medium text-primary disabled:opacity-50"
+          className="shrink-0 rounded-lg p-1.5 text-primary transition-colors hover:bg-primary/10 disabled:opacity-30"
+          aria-label={`復原 ${row.base} 自訂匯率`}
         >
-          復原
+          <Undo2 className="size-3.5" />
         </button>
       </div>
     );

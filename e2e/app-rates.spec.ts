@@ -136,9 +136,11 @@ test.describe("Custom rates, edited in the list", () => {
     await authedPage.goto(`/app/groups/${seeded.groupId}/settings/rates`);
 
     await authedPage.getByRole("button", { name: "刪除 JPY 自訂匯率" }).click();
-    await expect(rateField(authedPage, "JPY")).toHaveCount(0);
-    await authedPage.getByRole("button", { name: "復原" }).click();
+    await expect(rateField(authedPage, "JPY")).toBeDisabled();
+    await expect(rateField(authedPage, "JPY")).toHaveValue("0.2");
+    await authedPage.getByRole("button", { name: "復原 JPY 自訂匯率" }).click();
 
+    await expect(rateField(authedPage, "JPY")).toBeEnabled();
     await expect(rateField(authedPage, "JPY")).toHaveValue("0.2");
     await expect(authedPage.getByRole("button", { name: "儲存" })).toBeDisabled();
     await expect.poll(() => rateOf(dbPool, seeded.groupId, "JPY")).toBe(0.2);
