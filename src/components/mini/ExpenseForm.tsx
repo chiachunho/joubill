@@ -812,13 +812,23 @@ export function ExpenseForm(props: Props) {
               <FormItem>
                 <div className="flex items-center justify-between">
                   <FormLabel>付款人</FormLabel>
-                  {multiPayerMode && (
+                  {multiPayerMode ? (
                     <button
                       type="button"
                       onClick={leaveMultiPayerMode}
                       className="text-sm text-primary transition-opacity hover:underline"
                     >
                       改回一人付款
+                    </button>
+                  ) : (
+                    // Same look as ＋ 備註 in the 說明 row (NoteToggle). The ＋ is hidden from
+                    // the accessible name so the button stays 新增付款人.
+                    <button
+                      type="button"
+                      onClick={enterMultiPayerMode}
+                      className="-my-2 rounded-lg px-1 py-2 text-xs font-medium text-primary"
+                    >
+                      <span aria-hidden>＋ </span>新增付款人
                     </button>
                   )}
                 </div>
@@ -905,14 +915,6 @@ export function ExpenseForm(props: Props) {
                         </FormItem>
                       )}
                     />
-                    <button
-                      type="button"
-                      onClick={enterMultiPayerMode}
-                      className="flex items-center gap-1.5 text-sm text-primary transition-opacity hover:underline"
-                    >
-                      <Plus className="size-3.5" />
-                      新增付款人
-                    </button>
                   </>
                 )}
                 <FormMessage />
