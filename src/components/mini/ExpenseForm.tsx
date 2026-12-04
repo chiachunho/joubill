@@ -816,7 +816,7 @@ export function ExpenseForm(props: Props) {
                     <button
                       type="button"
                       onClick={leaveMultiPayerMode}
-                      className="text-sm text-primary transition-opacity hover:underline"
+                      className="-my-2 rounded-lg px-1 py-2 text-xs font-medium text-primary"
                     >
                       改回一人付款
                     </button>
