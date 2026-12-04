@@ -10,6 +10,7 @@ import { describeUnresolved, resolveMember } from "@/lib/mcp-names";
 import { buildExpenseInput, type McpPayer, type McpSplit } from "@/lib/mcp-split";
 import type { McpAuth } from "@/lib/auth/mcp";
 import { todayIn } from "@/lib/day";
+import { plannedGroupRate } from "@/lib/group-rate-auto";
 import { createExpense, createRefund, createSettlement, loadRefundParent } from "@/lib/records";
 import { defaultRefundDescription, ratioShares } from "@/lib/refund";
 import {
@@ -23,6 +24,7 @@ import {
 } from "@/lib/zod";
 
 import { openGroup, type McpMember } from "../context";
+import { NEW_RATES_TEXT, newRatesNote, withNewRates } from "../new-rates";
 import {
   imagesSchema,
   imageWarnings,
@@ -166,7 +168,8 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
     {
       title: "Add expense",
       description:
-        "Record a new expense the user paid for (not a repayment between members: use add_settlement). Call with dryRun: true first, show the user the preview, and only write after they confirm. amount is a number or text such as '1,200', '$300', '3k' or '150+200'. Defaults: payer is the user (paidBy / payers to change it), split is equal among all active members (split to change it), currency is the group's default, date is today in the group's time zone. People are given as memberId (preferred) or an exact name; a name that matches nobody or several members writes nothing and returns the candidates, so ask the user. If an identical expense (same amount, currency and payer) was recorded in the last 10 minutes, nothing is written and possibleDuplicateOf is returned: ask the user, and resend with allowDuplicate: true only if it is intended. Send an idempotencyKey so a retry does not record it twice. Receipt photos: by default leave images out and give the user uploadUrl from the result (also telegramUrl when present), where they upload the original in the app and save. Send images (up to 5, base64 or https urls) only when you have the original file itself, such as a temporary download url or a file's bytes, never a photo you cropped, shrank or turned grayscale to fit. warnings: low_resolution means an image looked shrunk; give the user the link.",
+        "Record a new expense the user paid for (not a repayment between members: use add_settlement). Call with dryRun: true first, show the user the preview, and only write after they confirm. amount is a number or text such as '1,200', '$300', '3k' or '150+200'. Defaults: payer is the user (paidBy / payers to change it), split is equal among all active members (split to change it), currency is the group's settlement currency, date is today in the group's time zone. People are given as memberId (preferred) or an exact name; a name that matches nobody or several members writes nothing and returns the candidates, so ask the user. If an identical expense (same amount, currency and payer) was recorded in the last 10 minutes, nothing is written and possibleDuplicateOf is returned: ask the user, and resend with allowDuplicate: true only if it is intended. Send an idempotencyKey so a retry does not record it twice. Receipt photos: by default leave images out and give the user uploadUrl from the result (also telegramUrl when present), where they upload the original in the app and save. Send images (up to 5, base64 or https urls) only when you have the original file itself, such as a temporary download url or a file's bytes, never a photo you cropped, shrank or turned grayscale to fit. warnings: low_resolution means an image looked shrunk; give the user the link. " +
+        NEW_RATES_TEXT,
       inputSchema: {
         groupId: idSchema,
         amount: z.union([z.number().positive().max(10_000_000), z.string().min(1).max(60)]),
@@ -256,11 +259,16 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
           // Images are checked too, so a bad one is found before the user confirms.
           const checked = args.images ? await loadImages(args.images) : [];
           const warnings = imageWarnings(checked);
-          return ok(`dry run: nothing written${warningNote(warnings)}`, {
-            status: "dry_run",
-            preview: { ...preview, receipts: checked.length },
-            ...withWarnings(warnings, false),
-          });
+          const planned = [await plannedGroupRate(args.groupId, currency)];
+          return ok(
+            `dry run: nothing written${warningNote(warnings)}${newRatesNote(planned, true)}`,
+            {
+              status: "dry_run",
+              preview: { ...preview, receipts: checked.length },
+              ...withNewRates(planned),
+              ...withWarnings(warnings, false),
+            },
+          );
         }
 
         const held = await reserve(auth, args.idempotencyKey);
@@ -297,7 +305,7 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
           // before the record exists: a bad or unstorable image records nothing.
           const images = args.images ? await loadImages(args.images) : [];
           const receiptFileIds = args.images ? await uploadImages(auth, images) : undefined;
-          const { id } = await createExpense(
+          const { id, newRate } = await createExpense(
             args.groupId,
             { ...built.input, note, ...(receiptFileIds && { receiptFileIds }) },
             { actor: mcpActor(auth) },
@@ -306,14 +314,18 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
           // book it twice.
           await reservation?.bind(id).catch((err) => console.error("[mcp] bindKey failed", err));
           const warnings = imageWarnings(images);
-          return ok(`created expense ${id}${warningNote(warnings)}`, {
-            status: "created",
-            recordId: id,
-            receiptCount: receiptFileIds?.length ?? 0,
-            ...(await receiptLinks(group, id)),
-            preview,
-            ...withWarnings(warnings, true),
-          });
+          return ok(
+            `created expense ${id}${warningNote(warnings)}${newRatesNote([newRate], false)}`,
+            {
+              status: "created",
+              recordId: id,
+              receiptCount: receiptFileIds?.length ?? 0,
+              ...(await receiptLinks(group, id)),
+              preview,
+              ...withNewRates([newRate]),
+              ...withWarnings(warnings, true),
+            },
+          );
         } catch (err) {
           await reservation?.release().catch(() => {});
           throw err;
@@ -326,7 +338,8 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
     {
       title: "Add settlement",
       description:
-        "Record that one member paid another back (from must differ from to), for example 'I paid Hua back 3,000'. Not for shared costs: use add_expense. Call with dryRun: true first and confirm with the user. from defaults to the user. amount accepts the same forms as add_expense ('1,200', '150+200'); currency defaults to the group's. People are given as memberId (preferred) or an exact name; on a miss or tie nothing is written and you get the candidates, so ask the user.",
+        "Record that one member paid another back (from must differ from to), for example 'I paid Hua back 3,000'. Not for shared costs: use add_expense. Call with dryRun: true first and confirm with the user. from defaults to the user. amount accepts the same forms as add_expense ('1,200', '150+200'); currency defaults to the group's settlement currency. People are given as memberId (preferred) or an exact name; on a miss or tie nothing is written and you get the candidates, so ask the user. " +
+        NEW_RATES_TEXT,
       inputSchema: {
         groupId: idSchema,
         from: memberRef.optional().describe("Who paid; default me."),
@@ -364,8 +377,10 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
 
         if (args.dryRun) {
           const label = (id: number) => labels.get(id) ?? "?";
-          return ok("dry run: nothing written", {
+          const planned = [await plannedGroupRate(args.groupId, currency)];
+          return ok(`dry run: nothing written${newRatesNote(planned, true)}`, {
             status: "dry_run",
+            ...withNewRates(planned),
             preview: {
               from: { memberId: fromId, label: label(fromId) },
               to: { memberId: toId, label: label(toId) },
@@ -396,14 +411,15 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
         }
 
         try {
-          const { id } = await createSettlement(args.groupId, input.data, {
+          const { id, newRate } = await createSettlement(args.groupId, input.data, {
             actor: mcpActor(auth),
           });
           await reservation?.bind(id).catch((err) => console.error("[mcp] bindKey failed", err));
-          return ok(`created settlement ${id}`, {
+          return ok(`created settlement ${id}${newRatesNote([newRate], false)}`, {
             status: "created",
             recordId: id,
             settlement: { fromMemberId: fromId, toMemberId: toId, amount: parsed.amount, currency },
+            ...withNewRates([newRate]),
           });
         } catch (err) {
           await reservation?.release().catch(() => {});
@@ -417,7 +433,8 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
     {
       title: "Add refund",
       description:
-        "Record money that came back on an existing expense, for example a tax refund (退稅) at the airport or a partial refund from a shop. Use this instead of add_expense with swapped payers: the refund stays linked to its expense. By default it is shared back in the expense's split proportions (split: 'ratio'), recomputed if that split changes later; with split: 'custom' give shares that sum to the amount. amount and currency are what actually arrived (any currency; default the expense's). receivedBy is who the money landed with (default whoever paid the expense). Call with dryRun: true first and confirm with the user.",
+        "Record money that came back on an existing expense, for example a tax refund (退稅) at the airport or a partial refund from a shop. Use this instead of add_expense with swapped payers: the refund stays linked to its expense. By default it is shared back in the expense's split proportions (split: 'ratio'), recomputed if that split changes later; with split: 'custom' give shares that sum to the amount. amount and currency are what actually arrived (any currency; default the expense's). receivedBy is who the money landed with (default whoever paid the expense). Call with dryRun: true first and confirm with the user. " +
+        NEW_RATES_TEXT,
       inputSchema: {
         groupId: idSchema,
         expenseId: idSchema.describe("The expense it came back on (list_records / get_record)."),
@@ -487,8 +504,10 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
         if (!input.success) throw new ToolError("bad_request", input.error.issues[0].message);
 
         if (args.dryRun) {
-          return ok("dry run: nothing written", {
+          const planned = [await plannedGroupRate(args.groupId, currency)];
+          return ok(`dry run: nothing written${newRatesNote(planned, true)}`, {
             status: "dry_run",
+            ...withNewRates(planned),
             preview: {
               expense: { recordId: parent.id, description: parent.description },
               amount: parsed.amount,
@@ -509,16 +528,20 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
         if (held.early) return held.early;
         const reservation = held.reservation;
         try {
-          const { id } = await createRefund(args.groupId, parent.id, input.data, {
+          const { id, newRate } = await createRefund(args.groupId, parent.id, input.data, {
             actor: mcpActor(auth),
           });
           await reservation?.bind(id).catch((err) => console.error("[mcp] bindKey failed", err));
-          return ok(`created refund ${id} on expense ${parent.id}`, {
-            status: "created",
-            recordId: id,
-            expenseId: parent.id,
-            refund: { receivedByMemberId: receivedBy, amount: parsed.amount, currency, split },
-          });
+          return ok(
+            `created refund ${id} on expense ${parent.id}${newRatesNote([newRate], false)}`,
+            {
+              status: "created",
+              recordId: id,
+              expenseId: parent.id,
+              refund: { receivedByMemberId: receivedBy, amount: parsed.amount, currency, split },
+              ...withNewRates([newRate]),
+            },
+          );
         } catch (err) {
           await reservation?.release().catch(() => {});
           throw err;

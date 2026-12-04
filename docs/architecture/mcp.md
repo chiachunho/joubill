@@ -90,6 +90,16 @@ Read: `list_groups`, `get_group`, `get_balance`, `list_records`, `get_record`. W
   `refundOfRecordId` and `refundSplit` and an expense's `refundRecordIds`; `update_record` takes
   `receivedBy` / `refundSplit` / `shares` for a refund (a custom refund rescales when only the
   amount changes); `delete_record` on an expense lists the refunds that go with it.
+- **結算方式** (issue #201): `list_groups`, `get_group` and `get_balance` return `settlementMode`
+  (`merged` / `per_currency`); under `per_currency` `get_group` adds `groupRates` (`{ base, rate,
+quote }`, quote = the settlement currency) and `get_balance` adds each balance's `byCurrency`
+  (`suggestedTransfers` is unchanged). The write tools report the group rate a write in a new
+  currency brings (`ensureGroupRate`) as `newRates: [{ base, quote, rate }]`: a dry run asks
+  `plannedGroupRate` (`src/lib/group-rate-auto.ts`, the same check without the insert), a real
+  write reports what `createExpense` / `createSettlement` / `createRefund` / the `update*`
+  functions return as `newRate`. `rate: null` means the rate was needed but today's market rate
+  could not be fetched. The key is absent when nothing is involved, so 合併換算 results are as
+  before. The sentence (`newRatesNote`, `src/lib/mcp/new-rates.ts`) holds only codes and numbers.
 - **Agent-facing text** (issue #151): the server `instructions` live in `src/lib/mcp/instructions.ts`,
   every tool has a description saying when to use it and its defaults, and every write tool takes
   `dryRun` (counted against the read bucket). A name error's `message` lists the candidates and the

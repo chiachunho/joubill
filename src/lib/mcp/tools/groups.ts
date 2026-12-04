@@ -1,13 +1,14 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { db } from "@/db";
-import { groupMembers, groups } from "@/db/schema";
+import { groupExchangeRates, groupMembers, groups } from "@/db/schema";
 import { grantCovers } from "@/lib/mcp-grant";
 import type { McpAuth } from "@/lib/auth/mcp";
 import { enforceMcpRateLimit } from "@/lib/rate-limit";
 import { idSchema, SUPPORTED_CURRENCIES } from "@/lib/zod";
 import { computeGroupBalances, minimizeTransfers } from "@/lib/settlement";
+import { n } from "@/lib/money";
 
 import { openGroup } from "../context";
 import { guarded, ok } from "../result";
@@ -15,13 +16,37 @@ import { withLegacyCurrency } from "@/lib/legacy-currency";
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
 
+/**
+ * The two 結算方式 (issue #201), as every tool that returns settlementMode explains them. Only
+ * fixed text: nothing a user typed.
+ */
+export const SETTLEMENT_MODE_TEXT =
+  "settlementMode is 'merged' (合併換算, the default: each foreign-currency record converts at its own rate, the market rate on its day unless the group set one) or 'per_currency' (保留各幣別, for trips: each foreign currency has exactly one group rate, listed in get_group's groupRates, used for every record in it, past and future; there are no per-record rates; the first record in a new currency creates its rate at today's market rate, and write tools report it as newRates).";
+
+/** A group's rates into its settlement currency, as `get_group` lists them under 保留各幣別. */
+async function loadGroupRates(groupId: number, settlementCurrency: string) {
+  const rows = await db
+    .select({ base: groupExchangeRates.base, rate: groupExchangeRates.rate })
+    .from(groupExchangeRates)
+    .where(
+      and(
+        eq(groupExchangeRates.groupId, groupId),
+        eq(groupExchangeRates.quote, settlementCurrency),
+      ),
+    )
+    .orderBy(asc(groupExchangeRates.base));
+  return rows.map((r) => ({ base: r.base, rate: n(r.rate), quote: settlementCurrency }));
+}
+
 export function registerGroupTools(server: McpServer, auth: McpAuth) {
   server.registerTool(
     "list_groups",
     {
       title: "List groups",
       description:
-        "Start here. Lists the groups this connection may use, with groupId, settlement currency, member count and the user's own net balance (positive = others owe the user), in the group's settlement currency (the currency balances and repayments are reckoned in). Then call get_group for the members. defaultCurrency is a deprecated copy of settlementCurrency (its old name), kept for older clients and removed three months after the rename ships, not before 2027-03: read settlementCurrency.",
+        "Start here. Lists the groups this connection may use, with groupId, settlement currency, settlementMode, member count and the user's own net balance (positive = others owe the user), in the group's settlement currency (the currency balances and repayments are reckoned in). Then call get_group for the members. " +
+        SETTLEMENT_MODE_TEXT +
+        " defaultCurrency is a deprecated copy of settlementCurrency (its old name), kept for older clients and removed three months after the rename ships, not before 2027-03: read settlementCurrency.",
       inputSchema: {},
       annotations: READ,
     },
@@ -33,6 +58,7 @@ export function registerGroupTools(server: McpServer, auth: McpAuth) {
             id: groups.id,
             title: groups.title,
             settlementCurrency: groups.settlementCurrency,
+            settlementMode: groups.settlementMode,
           })
           .from(groupMembers)
           .innerJoin(groups, eq(groups.id, groupMembers.groupId))
@@ -55,6 +81,7 @@ export function registerGroupTools(server: McpServer, auth: McpAuth) {
               groupId: g.id,
               title: g.title,
               settlementCurrency: g.settlementCurrency,
+              settlementMode: g.settlementMode,
               memberCount: countOf.get(g.id) ?? 0,
               myNet: balances.find((b) => b.userId === auth.user.id)?.amount ?? 0,
             });
@@ -69,18 +96,25 @@ export function registerGroupTools(server: McpServer, auth: McpAuth) {
     {
       title: "Get group",
       description:
-        "A group's members (memberId, display name, username, placeholder and active flags, isMe), the supported currencies, the group's settlement currency and its time zone. Call this before any write and use memberId to name people unambiguously; dates you send are read in this time zone. defaultCurrency is a deprecated copy of settlementCurrency (its old name), kept for older clients and removed three months after the rename ships, not before 2027-03: read settlementCurrency.",
+        "A group's members (memberId, display name, username, placeholder and active flags, isMe), the supported currencies, the group's settlement currency, settlementMode and its time zone. Call this before any write and use memberId to name people unambiguously; dates you send are read in this time zone. " +
+        SETTLEMENT_MODE_TEXT +
+        " Under 'per_currency', groupRates lists each foreign currency's rate (1 base = rate quote, quote being the settlement currency); before recording in a currency missing from it, tell the user a rate will be created at today's market rate. defaultCurrency is a deprecated copy of settlementCurrency (its old name), kept for older clients and removed three months after the rename ships, not before 2027-03: read settlementCurrency.",
       inputSchema: { groupId: idSchema },
       annotations: READ,
     },
     ({ groupId }) =>
       guarded(async () => {
         const { group, members, labels } = await openGroup(auth, groupId, "read");
+        const perCurrency = group.settlementMode === "per_currency";
         return ok(`group ${group.id}: ${members.length} member(s)`, {
           ...withLegacyCurrency({
             groupId: group.id,
             title: group.title,
             settlementCurrency: group.settlementCurrency,
+          }),
+          settlementMode: group.settlementMode,
+          ...(perCurrency && {
+            groupRates: await loadGroupRates(group.id, group.settlementCurrency),
           }),
           timeZone: group.timezone,
           supportedCurrencies: [...SUPPORTED_CURRENCIES],
@@ -104,7 +138,7 @@ export function registerGroupTools(server: McpServer, auth: McpAuth) {
     {
       title: "Get balance",
       description:
-        "Use for 'who owes whom' questions. Net balance per member (positive = is owed) and the suggested minimum repayments, in the group's settlement currency.",
+        "Use for 'who owes whom' questions. Net balance per member (positive = is owed) and the suggested minimum repayments, in the group's settlement currency. When settlementMode is 'per_currency' (保留各幣別), each balance also has byCurrency: what it is made of in each original currency, not converted (settlement currency first), which adds up to amount at the group's rates; the repayments are still in the settlement currency. Under 'merged' there is no byCurrency.",
       inputSchema: { groupId: idSchema },
       annotations: READ,
     },
@@ -113,12 +147,15 @@ export function registerGroupTools(server: McpServer, auth: McpAuth) {
         const { group, labels } = await openGroup(auth, groupId, "read");
         const balances = await computeGroupBalances(groupId, group.settlementCurrency);
         const label = (id: number) => labels.get(id) ?? "?";
+        const perCurrency = group.settlementMode === "per_currency";
         return ok(`${balances.length} balance(s) in ${group.settlementCurrency}`, {
           currency: group.settlementCurrency,
+          settlementMode: group.settlementMode,
           balances: balances.map((b) => ({
             memberId: b.userId,
             label: label(b.userId),
             amount: b.amount,
+            ...(perCurrency && { byCurrency: b.byCurrency }),
           })),
           suggestedTransfers: minimizeTransfers(balances).map((t) => ({
             fromMemberId: t.fromUserId,

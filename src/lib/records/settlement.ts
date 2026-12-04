@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { expensePayers, expenseSplits, expenses } from "@/db/schema";
 import { BadRequestError, NotFoundError } from "@/lib/auth/errors";
 import { groupTimeZone, resolveRecordFx, spentAtForNow } from "@/lib/fx";
-import { ensureGroupRate } from "@/lib/group-rate-auto";
+import { ensureGroupRate, type NewGroupRate } from "@/lib/group-rate-auto";
 import { logCreated, logUpdated } from "@/lib/record-mutation";
 import type { SettlementInput } from "@/lib/zod";
 
@@ -41,7 +41,7 @@ export async function createSettlement(
   groupId: number,
   input: SettlementInput,
   ctx: RecordContext,
-): Promise<{ id: number }> {
+): Promise<{ id: number; newRate: NewGroupRate | null }> {
   await assertValid(groupId, input);
 
   // Independent lookups of the same group row; run them together.
@@ -77,9 +77,9 @@ export async function createSettlement(
     return row.id;
   });
 
-  await ensureGroupRate(groupId, input.currency, ctx.actor);
+  const newRate = await ensureGroupRate(groupId, input.currency, ctx.actor);
   await logCreated(apiOf(ctx), id, ctx.actor);
-  return { id };
+  return { id, newRate };
 }
 
 /** Replaces a settlement's amount, currency, date and parties. */
@@ -89,7 +89,7 @@ export async function updateSettlement(
   input: SettlementInput,
   ctx: RecordContext,
   opts: UpdateOptions = {},
-): Promise<void> {
+): Promise<{ newRate: NewGroupRate | null }> {
   await assertValid(groupId, input);
 
   const [existing] = await db
@@ -127,7 +127,9 @@ export async function updateSettlement(
   });
 
   // After the write, so a refused edit creates no rate.
-  if (input.currency !== existing.currency) {
-    await ensureGroupRate(groupId, input.currency, ctx.actor);
-  }
+  const newRate =
+    input.currency !== existing.currency
+      ? await ensureGroupRate(groupId, input.currency, ctx.actor)
+      : null;
+  return { newRate };
 }

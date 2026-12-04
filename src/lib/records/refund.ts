@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { expensePayers, expenseReceipts, expenseSplits, expenses, type User } from "@/db/schema";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/auth/errors";
 import { groupTimeZone, resolveRecordFx, spentAtForNow } from "@/lib/fx";
-import { ensureGroupRate } from "@/lib/group-rate-auto";
+import { ensureGroupRate, type NewGroupRate } from "@/lib/group-rate-auto";
 import { n } from "@/lib/money";
 import { logCreated, logDeleted, logUpdated, type Tx } from "@/lib/record-mutation";
 import {
@@ -160,7 +160,7 @@ export async function createRefund(
   expenseId: number,
   input: RefundInput,
   ctx: RecordContext,
-): Promise<{ id: number }> {
+): Promise<{ id: number; newRate: NewGroupRate | null }> {
   assertAmount(input.amount);
   const parent = await loadParent(db, groupId, expenseId);
   if (!parent) throw new NotFoundError("expense not found");
@@ -216,9 +216,9 @@ export async function createRefund(
     return row.id;
   });
 
-  await ensureGroupRate(groupId, input.currency, ctx.actor);
+  const newRate = await ensureGroupRate(groupId, input.currency, ctx.actor);
   await logCreated(apiOf(ctx), id, ctx.actor);
-  return { id };
+  return { id, newRate };
 }
 
 /** The parent expense id of a refund in this group, or a 404. */
@@ -240,7 +240,7 @@ export async function updateRefund(
   input: RefundInput,
   ctx: RecordContext,
   opts: UpdateOptions = {},
-): Promise<void> {
+): Promise<{ newRate: NewGroupRate | null }> {
   assertAmount(input.amount);
   const parentId = await refundParentId(groupId, refundId);
   const parent = await loadParent(db, groupId, parentId);
@@ -290,9 +290,11 @@ export async function updateRefund(
   });
 
   // After the write, so a refused edit creates no rate.
-  if (input.currency !== existing.currency) {
-    await ensureGroupRate(groupId, input.currency, ctx.actor);
-  }
+  const newRate =
+    input.currency !== existing.currency
+      ? await ensureGroupRate(groupId, input.currency, ctx.actor)
+      : null;
+  return { newRate };
 }
 
 /** The refunds recorded on an expense, oldest first. */

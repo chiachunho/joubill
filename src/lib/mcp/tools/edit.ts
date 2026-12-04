@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { expenses } from "@/db/schema";
 import type { McpAuth } from "@/lib/auth/mcp";
 import { HttpError } from "@/lib/auth/errors";
+import { plannedGroupRate, type NewGroupRate } from "@/lib/group-rate-auto";
 import { carryOverPayers, carryOverSplit, sameInstantIso } from "@/lib/mcp-edit";
 import { parseMcpAmount } from "@/lib/mcp-amount";
 import { buildExpenseInput, type McpPayer } from "@/lib/mcp-split";
@@ -21,6 +22,7 @@ import {
 } from "@/lib/zod";
 
 import { openGroup } from "../context";
+import { NEW_RATES_TEXT, newRatesNote, withNewRates } from "../new-rates";
 import { guarded, ok, ToolError } from "../result";
 import { loadMcpRecords } from "./records";
 import {
@@ -70,7 +72,8 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
     {
       title: "Update record",
       description:
-        "Change an existing expense, settlement or refund. Only the fields you send change; everything else is kept (an unchanged split follows a new amount). Read the record with get_record first and send its updatedAt as expectedUpdatedAt: if someone changed the record since, nothing is written and you get conflict with the current record, so ask the user before retrying. Call with dryRun: true first and confirm with the user. Expense fields: amount ('1,200', '150+200'), currency, description, note, spentAt (YYYY-MM-DD in the group's time zone), paidBy or payers, split. Settlement fields: amount, currency, spentAt, note, from, to. Refund fields: amount, currency, spentAt (the day it arrived), description, note, receivedBy, refundSplit, shares (a custom refund keeps its people and rescales when only the amount changes). People are memberId (preferred) or an exact name; a miss or tie writes nothing and returns the candidates. If the amount changes on a record with several payers or a per-person split, send payers / split too.",
+        "Change an existing expense, settlement or refund. Only the fields you send change; everything else is kept (an unchanged split follows a new amount). Read the record with get_record first and send its updatedAt as expectedUpdatedAt: if someone changed the record since, nothing is written and you get conflict with the current record, so ask the user before retrying. Call with dryRun: true first and confirm with the user. Expense fields: amount ('1,200', '150+200'), currency, description, note, spentAt (YYYY-MM-DD in the group's time zone), paidBy or payers, split. Settlement fields: amount, currency, spentAt, note, from, to. Refund fields: amount, currency, spentAt (the day it arrived), description, note, receivedBy, refundSplit, shares (a custom refund keeps its people and rescales when only the amount changes). People are memberId (preferred) or an exact name; a miss or tie writes nothing and returns the candidates. If the amount changes on a record with several payers or a per-person split, send payers / split too. When currency changes: " +
+        NEW_RATES_TEXT,
       inputSchema: {
         groupId: idSchema,
         recordId: idSchema,
@@ -163,6 +166,18 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
 
         const label = (id: number) => labels.get(id) ?? "?";
         const actor = mcpActor(auth);
+        // 保留各幣別: a new currency may bring a group rate with it (`ensureGroupRate`).
+        const dryRunResult = async (after: Record<string, unknown>) => {
+          const planned =
+            currency !== cur.currency ? [await plannedGroupRate(args.groupId, currency)] : [];
+          return ok(`dry run: nothing written${newRatesNote(planned, true)}`, {
+            status: "dry_run",
+            before: cur,
+            after,
+            ...withNewRates(planned),
+          });
+        };
+        let newRate: NewGroupRate | null = null;
 
         if (cur.type === "refund") {
           // A refund (issue #178): its payers are the people it is shared back to, its one
@@ -229,16 +244,15 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
                 .map((x) => ({ memberId: x.userId, label: label(x.userId), amount: x.amount })),
             }),
           };
-          if (args.dryRun)
-            return ok("dry run: nothing written", { status: "dry_run", before: cur, after });
+          if (args.dryRun) return dryRunResult(after);
           try {
-            await updateRefund(
+            ({ newRate } = await updateRefund(
               args.groupId,
               args.recordId,
               input.data,
               { actor },
               { expectedUpdatedAt: expected },
-            );
+            ));
           } catch (err) {
             await asConflict(err, args.groupId, args.recordId, labels);
           }
@@ -275,10 +289,9 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
             spentAt,
             note,
           };
-          if (args.dryRun)
-            return ok("dry run: nothing written", { status: "dry_run", before: cur, after });
+          if (args.dryRun) return dryRunResult(after);
           try {
-            await updateSettlement(
+            ({ newRate } = await updateSettlement(
               args.groupId,
               args.recordId,
               input.data,
@@ -286,7 +299,7 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
               {
                 expectedUpdatedAt: expected,
               },
-            );
+            ));
           } catch (err) {
             await asConflict(err, args.groupId, args.recordId, labels);
           }
@@ -358,10 +371,9 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
               amount: s.amount,
             })),
           };
-          if (args.dryRun)
-            return ok("dry run: nothing written", { status: "dry_run", before: cur, after });
+          if (args.dryRun) return dryRunResult(after);
           try {
-            await updateExpense(
+            ({ newRate } = await updateExpense(
               args.groupId,
               args.recordId,
               { ...built.input, note },
@@ -369,17 +381,18 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
               {
                 expectedUpdatedAt: expected,
               },
-            );
+            ));
           } catch (err) {
             await asConflict(err, args.groupId, args.recordId, labels);
           }
         }
 
         const record: Stored = await loadOne(args.groupId, args.recordId, labels);
-        return ok(`updated record ${args.recordId}`, {
+        return ok(`updated record ${args.recordId}${newRatesNote([newRate], false)}`, {
           status: "updated",
           recordId: args.recordId,
           record,
+          ...withNewRates([newRate]),
         });
       }),
   );

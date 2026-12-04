@@ -19,7 +19,8 @@ Use it when the user:
   itself, never a cropped, shrunk or grayscale copy;
 - wants to fix or remove a record they or you made.
 
-Always preview a write with `dryRun: true` and wait for the user's yes before saving.
+Always preview a write with `dryRun: true` and wait for the user's yes before saving. If the preview
+lists `newRates`, tell the user the exchange rate the group will start using for that currency.
 
 If the tools are missing or answer 401, the connection is not set up: the user needs `SPLITBILL_URL`
 (their deployment's address, no trailing slash) and `SPLITBILL_TOKEN` (a personal access token from
