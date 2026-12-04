@@ -414,7 +414,7 @@ test.describe("結算方式 in the App", () => {
       await expect(page.getByRole("button", { name: "刪除 HKD 自訂匯率" })).toHaveCount(0);
 
       await page.goto(`/app/groups/${seeded.groupId}`);
-      await expect(page.getByText("150 TWD ＋ 100 HKD")).toBeVisible();
+      await expect(page.getByText("150 TWD + 100 HKD", { exact: true })).toBeVisible();
     });
   });
 

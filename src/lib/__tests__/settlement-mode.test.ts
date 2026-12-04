@@ -122,7 +122,7 @@ describe("pairBalances", () => {
 
 describe("byCurrencyLine", () => {
   const f = (n: number) => n.toLocaleString("en-US");
-  it("joins the parts with ＋, each with its currency", () => {
+  it("joins the parts with +, each with its currency", () => {
     expect(
       byCurrencyLine(
         [
@@ -131,10 +131,10 @@ describe("byCurrencyLine", () => {
         ],
         f,
       ),
-    ).toBe("1,220 TWD ＋ 5,500 JPY");
+    ).toBe("1,220 TWD + 5,500 JPY");
   });
 
-  it("joins a negative part with － and keeps the first part's sign", () => {
+  it("joins a negative part with - and keeps the first part's sign", () => {
     expect(
       byCurrencyLine(
         [
@@ -143,7 +143,7 @@ describe("byCurrencyLine", () => {
         ],
         f,
       ),
-    ).toBe("-1,220 TWD － 5,500 JPY");
+    ).toBe("-1,220 TWD - 5,500 JPY");
   });
 });
 

@@ -159,9 +159,9 @@ export const SETTLEMENT_MODE_HELP: readonly string[] = [
 ];
 
 /**
- * One line of a balance's make-up under 保留各幣別: 「1,220 TWD ＋ 5,500 JPY」. A negative part
- * after the first is joined with 「－」 rather than reading 「＋ -5,500」; the first keeps its
- * own sign. `format` gets the absolute value.
+ * One line of a balance's make-up under 保留各幣別: 「1,220 TWD + 5,500 JPY」. A negative part
+ * after the first is joined with 「-」 rather than reading 「+ -5,500」; the first keeps its own
+ * sign. All half-width, so the joiners match the leading minus (full-width ＋ / － render wider). `format` gets the absolute value.
  */
 export function byCurrencyLine(
   parts: CurrencyAmount[],
@@ -171,7 +171,7 @@ export function byCurrencyLine(
     .map((p, i) => {
       const text = `${format(Math.abs(p.amount))} ${p.currency}`;
       if (i === 0) return p.amount < 0 ? `-${text}` : text;
-      return `${p.amount < 0 ? "－" : "＋"} ${text}`;
+      return `${p.amount < 0 ? "-" : "+"} ${text}`;
     })
     .join(" ");
 }

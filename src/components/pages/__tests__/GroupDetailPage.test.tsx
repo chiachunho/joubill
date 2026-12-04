@@ -130,8 +130,8 @@ describe("GroupDetailPage: 保留各幣別", () => {
       fakePlatform("/app"),
       pageRequest({ "/api/groups/7/balance": withParts("per_currency") }),
     );
-    expect(screen.getByText("-1,220 TWD ＋ 5,500 JPY")).toBeInTheDocument();
-    expect(screen.getByText("1,220 TWD － 5,500 JPY")).toBeInTheDocument();
+    expect(screen.getByText("-1,220 TWD + 5,500 JPY")).toBeInTheDocument();
+    expect(screen.getByText("1,220 TWD - 5,500 JPY")).toBeInTheDocument();
   });
 
   it("lists nothing under 合併換算", async () => {
@@ -139,7 +139,7 @@ describe("GroupDetailPage: 保留各幣別", () => {
       fakePlatform("/app"),
       pageRequest({ "/api/groups/7/balance": withParts("merged") }),
     );
-    expect(screen.queryByText(/＋/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/JPY/)).not.toBeInTheDocument();
   });
 });
 

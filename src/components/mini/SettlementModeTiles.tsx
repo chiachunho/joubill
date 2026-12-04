@@ -32,49 +32,60 @@ export function SettlementModeTiles({
 }) {
   const foreign = exampleForeignCurrency(currency);
   return (
-    <div role="radiogroup" aria-label="結算方式" className="grid grid-cols-2 gap-2">
-      {SETTLEMENT_MODES.map((mode) => {
-        const selected = mode === value;
-        return (
-          <button
-            key={mode}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            disabled={disabled}
-            onClick={() => onChange(mode)}
-            className={cn(
-              "relative flex flex-col gap-2 rounded-2xl border bg-background/60 p-3 text-left transition-colors disabled:opacity-50",
-              selected ? "border-primary ring-1 ring-primary" : "border-border hover:bg-accent/30",
-            )}
-          >
-            <span
-              aria-hidden
+    // Side by side only where each tile fits its example on one line (1,220 TWD + 5,500 JPY
+    // needs ~116px, plus the paddings: ~162px a tile); narrower, they stack. A container query,
+    // since 貨幣與匯率 puts them inside a panel row and 建立群組 doesn't.
+    <div className="@container">
+      <div
+        role="radiogroup"
+        aria-label="結算方式"
+        className="grid grid-cols-1 gap-2 @min-[21rem]:grid-cols-2"
+      >
+        {SETTLEMENT_MODES.map((mode) => {
+          const selected = mode === value;
+          return (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              disabled={disabled}
+              onClick={() => onChange(mode)}
               className={cn(
-                "absolute top-2.5 right-2.5 flex size-4 items-center justify-center rounded-full",
-                selected ? "bg-primary text-primary-foreground" : "border border-border",
+                "relative flex flex-col gap-2 rounded-2xl border bg-background/60 p-3 text-left transition-colors disabled:opacity-50",
+                selected
+                  ? "border-primary ring-1 ring-primary"
+                  : "border-border hover:bg-accent/30",
               )}
             >
-              {selected && <Check className="size-3" strokeWidth={3} />}
-            </span>
-            <span className="pr-5 text-sm font-semibold">{SETTLEMENT_MODE_LABEL[mode]}</span>
-            <span aria-hidden className="rounded-lg bg-secondary/60 px-2.5 py-1.5">
-              <span className="block text-sm font-semibold num text-emerald-500">
-                +2,368 {currency}
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute top-2.5 right-2.5 flex size-4 items-center justify-center rounded-full",
+                  selected ? "bg-primary text-primary-foreground" : "border border-border",
+                )}
+              >
+                {selected && <Check className="size-3" strokeWidth={3} />}
               </span>
-              {mode === "per_currency" && (
-                <span className="block text-2xs num text-muted-foreground">
-                  {/* Breaks at ＋ on a narrow tile, never inside an amount. */}
-                  <span className="whitespace-nowrap">1,220 {currency}</span>{" "}
-                  <span className="whitespace-nowrap">＋ 5,500 {foreign}</span>
+              <span className="pr-5 text-sm font-semibold">{SETTLEMENT_MODE_LABEL[mode]}</span>
+              <span aria-hidden className="rounded-lg bg-secondary/60 px-2.5 py-1.5">
+                <span className="block text-sm font-semibold num text-emerald-500">
+                  +2,368 {currency}
                 </span>
-              )}
-            </span>
-            <span className="text-xs font-medium">{SETTLEMENT_MODE_TILE[mode].rate}</span>
-            <span className="text-xs text-muted-foreground">{SETTLEMENT_MODE_TILE[mode].fit}</span>
-          </button>
-        );
-      })}
+                {mode === "per_currency" && (
+                  <span className="block text-2xs num whitespace-nowrap text-muted-foreground">
+                    1,220 {currency} + 5,500 {foreign}
+                  </span>
+                )}
+              </span>
+              <span className="text-xs font-medium">{SETTLEMENT_MODE_TILE[mode].rate}</span>
+              <span className="text-xs text-muted-foreground">
+                {SETTLEMENT_MODE_TILE[mode].fit}
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
