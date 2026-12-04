@@ -25,7 +25,11 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
 
   const balances = await computeGroupBalances(groupId, group.settlementCurrency);
   if (balances.length === 0) {
-    return NextResponse.json({ currency: group.settlementCurrency, balances: [] });
+    return NextResponse.json({
+      currency: group.settlementCurrency,
+      settlementMode: group.settlementMode,
+      balances: [],
+    });
   }
 
   const profileRows = await db
@@ -47,11 +51,13 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
 
   return NextResponse.json({
     currency: group.settlementCurrency,
+    settlementMode: group.settlementMode,
     balances: balances
       .sort((a, b) => b.amount - a.amount)
       .map((b) => ({
         userId: b.userId,
         amount: b.amount,
+        byCurrency: b.byCurrency,
         displayName: profiles.get(b.userId)?.displayName ?? null,
         firstName: profiles.get(b.userId)?.firstName ?? null,
         lastName: profiles.get(b.userId)?.lastName ?? null,

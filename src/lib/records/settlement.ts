@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { expensePayers, expenseSplits, expenses } from "@/db/schema";
 import { BadRequestError, NotFoundError } from "@/lib/auth/errors";
 import { groupTimeZone, resolveRecordFx, spentAtForNow } from "@/lib/fx";
+import { ensureGroupRate } from "@/lib/group-rate-auto";
 import { logCreated, logUpdated } from "@/lib/record-mutation";
 import type { SettlementInput } from "@/lib/zod";
 
@@ -76,6 +77,7 @@ export async function createSettlement(
     return row.id;
   });
 
+  await ensureGroupRate(groupId, input.currency, ctx.actor);
   await logCreated(apiOf(ctx), id, ctx.actor);
   return { id };
 }
@@ -104,6 +106,9 @@ export async function updateSettlement(
 
   const fx = await resolveUpdateFx(groupId, input, existing);
   const amount = input.amount.toFixed(2);
+  if (input.currency !== existing.currency) {
+    await ensureGroupRate(groupId, input.currency, ctx.actor);
+  }
 
   await logUpdated(apiOf(ctx), settlementId, ctx.actor, async (tx) => {
     await assertUnchangedSince(tx, settlementId, opts.expectedUpdatedAt);

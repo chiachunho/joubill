@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { isDay } from "./day";
+import { MAX_RATE } from "./rate-draft";
+import { SETTLEMENT_MODES } from "./settlement-mode";
 import { isValidTimeZone } from "./timezone";
 
 /** A record's date in a request body: a real calendar day, `YYYY-MM-DD`. */
@@ -361,6 +363,8 @@ export const groupCreateSchema = z
     defaultCurrency: z.enum(SUPPORTED_CURRENCIES).optional(),
     /** Omitted = the default zone. Checked against `Intl.supportedValuesOf("timeZone")`. */
     timezone: z.string().refine(isValidTimeZone, "invalid timezone").optional(),
+    /** 結算方式 (issue #201). Omitted = 合併換算. */
+    settlementMode: z.enum(SETTLEMENT_MODES).optional(),
   })
   .transform(({ settlementCurrency, defaultCurrency, ...rest }, ctx) => {
     const currency = settlementCurrency ?? defaultCurrency;
@@ -370,6 +374,19 @@ export const groupCreateSchema = z
     }
     return { ...rest, settlementCurrency: currency };
   });
+
+/**
+ * Group rates sent with a 結算貨幣 / 結算方式 change (`PATCH …/settings` and its preview): each
+ * `base` → the (new) settlement currency. A currency given twice keeps the last rate.
+ */
+export const draftRatesSchema = z
+  .array(
+    z.object({
+      base: z.enum(SUPPORTED_CURRENCIES),
+      rate: z.number().positive().max(MAX_RATE),
+    }),
+  )
+  .max(SUPPORTED_CURRENCIES.length);
 
 export type GroupCreateInput = z.infer<typeof groupCreateSchema>;
 

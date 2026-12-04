@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { expensePayers, expenseReceipts, expenseSplits, expenses } from "@/db/schema";
 import { NotFoundError } from "@/lib/auth/errors";
 import { resolveRecordFx } from "@/lib/fx";
+import { ensureGroupRate } from "@/lib/group-rate-auto";
 import { logCreated, logUpdated } from "@/lib/record-mutation";
 import type { ExpenseInput } from "@/lib/zod";
 
@@ -75,6 +76,8 @@ export async function createExpense(
     return row;
   });
 
+  // Before the card is posted, so its ≈ line already uses the group rate it creates.
+  await ensureGroupRate(groupId, input.currency, ctx.actor);
   await logCreated(apiOf(ctx), expense.id, ctx.actor);
   return { id: expense.id };
 }
@@ -100,6 +103,9 @@ export async function updateExpense(
     ...input.splits.map((s) => s.debtorId),
   ]);
   const fx = await resolveUpdateFx(groupId, input, existing);
+  if (input.currency !== existing.currency) {
+    await ensureGroupRate(groupId, input.currency, ctx.actor);
+  }
 
   // logUpdated snapshots the record either side of the write, logs the diff and
   // refreshes the group message. Anything that edits a record goes through it.

@@ -1,14 +1,20 @@
 import { NextResponse } from "next/server";
-import { and, eq, ne } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "@/db";
-import { groupExchangeRates, groups } from "@/db/schema";
+import { groups } from "@/db/schema";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
+import {
+  applySettlementChange,
+  InvalidDraftError,
+  planSettlementChange,
+} from "@/lib/group-settlement-settings";
 import { changeGroupTimezone } from "@/lib/group-timezone";
+import { SETTLEMENT_MODES } from "@/lib/settlement-mode";
 import { isValidTimeZone } from "@/lib/timezone";
-import { SUPPORTED_CURRENCIES } from "@/lib/zod";
+import { draftRatesSchema, SUPPORTED_CURRENCIES } from "@/lib/zod";
 import { requestedSettlementCurrency, withLegacyCurrency } from "@/lib/legacy-currency";
 import { requireId } from "@/lib/route-params";
 
@@ -17,20 +23,21 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
+const SELECT_SETTINGS = {
+  settlementCurrency: groups.settlementCurrency,
+  settlementMode: groups.settlementMode,
+  timezone: groups.timezone,
+};
+
 export const GET = withAuth(async (req: Request, { params }: Params) => {
   const auth = await getAuth(req);
   const groupId = requireId((await params).id, "group id");
   await assertGroupMember(auth.user.id, groupId);
 
-  const [group] = await db
-    .select({ settlementCurrency: groups.settlementCurrency, timezone: groups.timezone })
-    .from(groups)
-    .where(eq(groups.id, groupId));
+  const [group] = await db.select(SELECT_SETTINGS).from(groups).where(eq(groups.id, groupId));
   if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
 
-  return NextResponse.json(
-    withLegacyCurrency({ settlementCurrency: group.settlementCurrency, timezone: group.timezone }),
-  );
+  return NextResponse.json(withLegacyCurrency(group));
 });
 
 const patchSchema = z
@@ -40,9 +47,18 @@ const patchSchema = z
     defaultCurrency: z.enum(SUPPORTED_CURRENCIES).optional(),
     // Checked against Intl.supportedValuesOf("timeZone"): an arbitrary string is refused.
     timezone: z.string().refine(isValidTimeZone, "invalid timezone").optional(),
+    /** 結算方式 (issue #201). */
+    settlementMode: z.enum(SETTLEMENT_MODES).optional(),
+    /** Group rates into the (new) settlement currency saved with the change; only with
+     *  保留各幣別. A foreign currency in use that has none gets today's market rate. */
+    rates: draftRatesSchema.optional(),
   })
   .refine(
-    (b) => requestedSettlementCurrency(b) !== undefined || b.timezone !== undefined,
+    (b) =>
+      requestedSettlementCurrency(b) !== undefined ||
+      b.timezone !== undefined ||
+      b.settlementMode !== undefined ||
+      b.rates !== undefined,
     "nothing to change",
   );
 
@@ -55,12 +71,10 @@ export const PATCH = withAuth(async (req: Request, { params }: Params) => {
   if (!body.success) {
     return NextResponse.json({ error: "invalid body" }, { status: 400 });
   }
+  const actor = { userId: auth.user.id, source: "app" } as const;
 
   if (body.data.timezone !== undefined) {
-    const result = await changeGroupTimezone(groupId, body.data.timezone, {
-      userId: auth.user.id,
-      source: "app",
-    });
+    const result = await changeGroupTimezone(groupId, body.data.timezone, actor);
     if (!result.ok) {
       return result.reason === "not_found"
         ? NextResponse.json({ error: "group not found" }, { status: 404 })
@@ -69,40 +83,26 @@ export const PATCH = withAuth(async (req: Request, { params }: Params) => {
   }
 
   const newCurrency = requestedSettlementCurrency(body.data);
-  if (newCurrency !== undefined) {
-    await db.transaction(async (tx) => {
-      const [before] = await tx
-        .select({ settlementCurrency: groups.settlementCurrency })
-        .from(groups)
-        .where(eq(groups.id, groupId))
-        .for("update");
-      if (!before || before.settlementCurrency === newCurrency) return;
-      await tx
-        .update(groups)
-        .set({ settlementCurrency: newCurrency, updatedAt: new Date() })
-        .where(eq(groups.id, groupId));
-      // A group custom rate converts into the settlement currency, so a new one leaves every
-      // rate quoted in another currency with nothing to do: they are deleted rather than kept
-      // dormant (issue #195). Per-record pins are a different thing and are left alone; they go
-      // dormant and come back if the old one is chosen again (`pinnedRate`).
-      await tx
-        .delete(groupExchangeRates)
-        .where(
-          and(eq(groupExchangeRates.groupId, groupId), ne(groupExchangeRates.quote, newCurrency)),
-        );
-    });
+  if (newCurrency !== undefined || body.data.settlementMode !== undefined || body.data.rates) {
+    let plan;
+    try {
+      plan = await planSettlementChange(groupId, {
+        settlementCurrency: newCurrency,
+        settlementMode: body.data.settlementMode,
+        draftRates: body.data.rates,
+      });
+    } catch (err) {
+      if (err instanceof InvalidDraftError) {
+        return NextResponse.json({ error: err.message }, { status: 400 });
+      }
+      throw err;
+    }
+    if (!plan) return NextResponse.json({ error: "group not found" }, { status: 404 });
+    await applySettlementChange(groupId, plan, actor);
   }
 
-  const [updated] = await db
-    .select({ settlementCurrency: groups.settlementCurrency, timezone: groups.timezone })
-    .from(groups)
-    .where(eq(groups.id, groupId));
+  const [updated] = await db.select(SELECT_SETTINGS).from(groups).where(eq(groups.id, groupId));
   if (!updated) return NextResponse.json({ error: "group not found" }, { status: 404 });
 
-  return NextResponse.json(
-    withLegacyCurrency({
-      settlementCurrency: updated.settlementCurrency,
-      timezone: updated.timezone,
-    }),
-  );
+  return NextResponse.json(withLegacyCurrency(updated));
 });

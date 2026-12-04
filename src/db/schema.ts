@@ -19,6 +19,8 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 
+import type { SettlementMode } from "../lib/settlement-mode";
+
 /** Internal user. telegramId is nullable so non-Telegram OAuth providers (Phase 4) can create users too. */
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -77,6 +79,15 @@ export const groups = pgTable(
      *  records and the day a market rate is looked up for. It never reinterprets a record's
      *  own date (`expenses.spent_date`). Validate with `isValidTimeZone`. */
     timezone: text("timezone").notNull().default("Asia/Taipei"),
+    /** 結算方式 (issue #201): `'merged'` (合併換算) converts each record at its own rate (a
+     *  per-record pin, else the group rate, else that day's market rate); `'per_currency'`
+     *  (保留各幣別) gives every foreign currency one group rate for all its records, ignores
+     *  per-record pins (kept, they come back on switching back) and creates a missing rate on
+     *  first use (`ensureGroupRate`). See `src/lib/settlement-mode.ts`. */
+    settlementMode: varchar("settlement_mode", { length: 16 })
+      .$type<SettlementMode>()
+      .notNull()
+      .default("merged"),
     /** 記帳通知發送位置: the forum topic (`message_thread_id`) of the chat that messages with no
      *  conversation to answer go to — cards for records made in the App, exports sent from it.
      *  NULL is the chat's General. Belongs to the chat, so `noChatColumns` / `telegramChatColumns`
@@ -90,6 +101,7 @@ export const groups = pgTable(
   (t) => [
     unique("groups_chat").on(t.chatType, t.chatId),
     check("groups_chat_pair", sql`(${t.chatType} IS NULL) = (${t.chatId} IS NULL)`),
+    check("groups_settlement_mode", sql`${t.settlementMode} IN ('merged', 'per_currency')`),
   ],
 );
 
@@ -459,7 +471,7 @@ export const recordAuditLog = pgTable(
     recordId: integer("record_id"),
     /** 'expense' | 'settlement' | 'refund' | 'group' */
     recordType: varchar("record_type", { length: 16 }).notNull(),
-    /** 'created' | 'updated' | 'deleted' | 'rate_locked' | 'member_joined' | 'invite_reset' | 'chat_linked' | 'chat_unlinked' | 'timezone_changed' | 'notice_thread_changed' | 'group_renamed' | 'group_photo_changed' | 'member_claimed' | 'account_merged' */
+    /** 'created' | 'updated' | 'deleted' | 'rate_locked' | 'member_joined' | 'invite_reset' | 'chat_linked' | 'chat_unlinked' | 'timezone_changed' | 'notice_thread_changed' | 'group_renamed' | 'group_photo_changed' | 'member_claimed' | 'account_merged' | 'settlement_mode_changed' | 'group_rate_created' */
     action: varchar("action", { length: 24 }).notNull(),
     actorId: integer("actor_id")
       .notNull()

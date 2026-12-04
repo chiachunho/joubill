@@ -3,14 +3,13 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { expensePayers, expenseSplits, expenses } from "@/db/schema";
 
-import { loadGroupRateContext, resolveRate } from "./fx";
+import { type GroupRateContext, loadGroupRateContext, resolveRate } from "./fx";
 import { n } from "./money";
-import type { NetBalance } from "./settlement-core";
+import { type BalanceLeg, foldBalances, type GroupBalance } from "./settlement-mode";
 
 export type { NetBalance, Transfer } from "./settlement-core";
+export type { CurrencyAmount, GroupBalance } from "./settlement-mode";
 export { minimizeTransfers } from "./settlement-core";
-
-const EPSILON = 0.005;
 
 /**
  * Compute net balances for every user in the group, normalised to `quoteCurrency`.
@@ -24,15 +23,22 @@ const EPSILON = 0.005;
  * Each leg is multiplied by the FX rate from its own currency to `quoteCurrency`,
  * using the FX rate as of `spent_date` (so historical expenses don't silently
  * rewrite history when rates move). Rate priority per leg:
- * pinned per-expense rate > group custom rate > cached market rate.
+ * pinned per-expense rate > group custom rate > cached market rate; under 保留各幣別
+ * the pin is skipped (`resolveRate`).
+ *
+ * Each balance also carries `byCurrency`, the same legs summed in their own currency.
+ *
+ * `opts.rateCtx` replaces the group's stored rate context: the settings preview passes a
+ * draft mode and draft rates through here, so the preview and the real balance are the same
+ * computation and can't disagree.
  */
 export async function computeGroupBalances(
   groupId: number,
   quoteCurrency: string,
-): Promise<NetBalance[]> {
-  const balances = new Map<number, number>();
-  const bump = (uid: number, delta: number) => balances.set(uid, (balances.get(uid) ?? 0) + delta);
-  const rateCtx = await loadGroupRateContext(groupId);
+  opts: { rateCtx?: GroupRateContext } = {},
+): Promise<GroupBalance[]> {
+  const rateCtx = opts.rateCtx ?? (await loadGroupRateContext(groupId));
+  const legs: BalanceLeg[] = [];
 
   const paidRows = await db
     .select({
@@ -48,7 +54,7 @@ export async function computeGroupBalances(
     .where(eq(expenses.groupId, groupId));
   for (const r of paidRows) {
     const rate = await resolveRate(r, quoteCurrency, r.spentAt, rateCtx);
-    bump(r.payerId, n(r.amount) * rate);
+    legs.push({ userId: r.payerId, currency: r.currency, amount: n(r.amount), rate });
   }
 
   const owedRows = await db
@@ -65,10 +71,8 @@ export async function computeGroupBalances(
     .where(eq(expenses.groupId, groupId));
   for (const r of owedRows) {
     const rate = await resolveRate(r, quoteCurrency, r.spentAt, rateCtx);
-    bump(r.debtorId, -n(r.amount) * rate);
+    legs.push({ userId: r.debtorId, currency: r.currency, amount: -n(r.amount), rate });
   }
 
-  return Array.from(balances.entries())
-    .map(([userId, amount]) => ({ userId, amount: Math.round(amount * 100) / 100 }))
-    .filter((b) => Math.abs(b.amount) >= EPSILON);
+  return foldBalances(legs, quoteCurrency);
 }

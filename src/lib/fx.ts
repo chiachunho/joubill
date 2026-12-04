@@ -6,6 +6,7 @@ import { exchangeRates, groupExchangeRates, groups } from "@/db/schema";
 import { todayIn } from "./day";
 import { FX_TIME_ZONE } from "./fx-shared";
 import { n } from "./money";
+import { DEFAULT_SETTLEMENT_MODE, type SettlementMode, usesRecordPins } from "./settlement-mode";
 
 export { FX_TIME_ZONE } from "./fx-shared";
 
@@ -74,23 +75,35 @@ export function buildOverrideMap(
 }
 
 /**
- * Everything a rate lookup needs to know about the group: its custom rates and the zone
- * that decides which day "now" is. They travel together so a caller cannot pass the rates
- * and forget the zone, which would quietly fall back to the wrong day.
+ * Everything a rate lookup needs to know about the group: its custom rates, the zone that
+ * decides which day "now" is, and its 結算方式 (whether a record's own pinned rate applies).
+ * They travel together so a caller cannot pass the rates and forget the zone or the mode,
+ * which would quietly fall back to the wrong day or the wrong rate.
  */
-export type GroupRateContext = { overrides: RateOverrides; timeZone: string };
+export type GroupRateContext = {
+  overrides: RateOverrides;
+  timeZone: string;
+  mode: SettlementMode;
+};
 
 /** Load a group's rate context (two small queries per request). */
 export async function loadGroupRateContext(groupId: number): Promise<GroupRateContext> {
   const [overrides, [group]] = await Promise.all([
     loadGroupRateOverrides(groupId),
-    db.select({ timeZone: groups.timezone }).from(groups).where(eq(groups.id, groupId)),
+    db
+      .select({ timeZone: groups.timezone, mode: groups.settlementMode })
+      .from(groups)
+      .where(eq(groups.id, groupId)),
   ]);
-  return { overrides, timeZone: group?.timeZone ?? FX_TIME_ZONE };
+  return {
+    overrides,
+    timeZone: group?.timeZone ?? FX_TIME_ZONE,
+    mode: group?.mode ?? DEFAULT_SETTLEMENT_MODE,
+  };
 }
 
 /** Load a group's custom rates as a RateOverrides map (one query per request). */
-async function loadGroupRateOverrides(groupId: number): Promise<RateOverrides> {
+export async function loadGroupRateOverrides(groupId: number): Promise<RateOverrides> {
   const rows = await db
     .select({
       base: groupExchangeRates.base,
@@ -235,10 +248,32 @@ export async function getRate(
 }
 
 /**
+ * The market's own rate for `base` → `quote` on `day` (default: today in `timeZone`), never a
+ * group's custom one. Throws when the API is unreachable and nothing is cached.
+ */
+export function marketRate(
+  base: string,
+  quote: string,
+  timeZone: string,
+  day: string = todayIn(timeZone),
+): Promise<number> {
+  return getRate(base, quote, day, {
+    overrides: new Map(),
+    timeZone,
+    mode: DEFAULT_SETTLEMENT_MODE,
+  });
+}
+
+/**
  * The full rate-resolution priority chain for one record (expense or
  * settlement leg): per-record pinned rate > group custom rate (overrides) >
  * cached market rate as of the record's own date. All balance/stats
  * conversions must go through this so the priority order lives in one place.
+ *
+ * Under 保留各幣別 (`ctx.mode === "per_currency"`) the pin is skipped: every record in a
+ * currency converts at the group's one rate for it. The pin stays in the row and applies
+ * again once the group is back on 合併換算. A currency whose group rate could not be created
+ * yet (market API down) falls through to that day's market rate, like any rate-less pair.
  */
 export async function resolveRate(
   record: { currency: string; fxRate: string | number | null; fxQuote: string | null },
@@ -246,5 +281,6 @@ export async function resolveRate(
   day: string,
   ctx: GroupRateContext,
 ): Promise<number> {
-  return pinnedRate(record, quote) ?? getRate(record.currency, quote, day, ctx);
+  const pin = usesRecordPins(ctx.mode) ? pinnedRate(record, quote) : null;
+  return pin ?? getRate(record.currency, quote, day, ctx);
 }

@@ -6,7 +6,9 @@
  *
  * Types only, so a client bundle can import it without pulling in the routes.
  */
+import type { SettlementPreview } from "@/lib/group-settlement-settings";
 import type { ActivityEntry } from "@/lib/record-history";
+import type { CurrencyAmount, SettlementMode } from "@/lib/settlement-mode";
 import type { BeancountConfigInput } from "@/lib/zod";
 
 export type ActivityResponse = { entries: ActivityEntry[]; nextCursor: number | null };
@@ -105,7 +107,15 @@ export type Member = {
 
 export type MembersResponse = { members: Member[] };
 
-export type SettingsResponse = { settlementCurrency: string; timezone: string };
+export type SettingsResponse = {
+  settlementCurrency: string;
+  /** 結算方式 (issue #201). */
+  settlementMode: SettlementMode;
+  timezone: string;
+};
+
+/** POST /api/groups/[id]/settings/preview: what saving a 貨幣與匯率 draft would do. */
+export type SettlementPreviewResponse = SettlementPreview;
 
 /** GET /api/groups/[id]: what the 群組設定 card shows besides the picture (from `/avatars`). */
 export type GroupInfoResponse = {
@@ -161,9 +171,12 @@ export type ExpensesResponse = {
 
 export type BalanceResponse = {
   currency: string;
+  settlementMode: SettlementMode;
   balances: Array<{
     userId: number;
     amount: number;
+    /** The balance in each original currency (not converted), settlement currency first. */
+    byCurrency: CurrencyAmount[];
     displayName: string | null;
     firstName: string | null;
     lastName: string | null;
@@ -276,8 +289,23 @@ export type StatsResponse = {
   }>;
 };
 
-export type RateRow = { id: number; base: string; quote: string; rate: number; updatedAt: string };
-export type RatesResponse = { settlementCurrency: string; rates: RateRow[] };
+export type RateRow = {
+  id: number;
+  base: string;
+  quote: string;
+  rate: number;
+  updatedAt: string;
+  /** Records in the currency this rate converts (0 for a pair that converts nothing). Under
+   *  保留各幣別 a rate with records can't be deleted. */
+  recordCount: number;
+};
+export type RatesResponse = {
+  settlementCurrency: string;
+  settlementMode: SettlementMode;
+  /** Records per currency, for every currency the group has records in. */
+  recordCounts: Record<string, number>;
+  rates: RateRow[];
+};
 
 export type EffectiveRateResponse = {
   rate: number | null;

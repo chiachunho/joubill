@@ -56,7 +56,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   const wantCounts = url.searchParams.get("counts") === "1";
 
   const [group] = await db
-    .select({ settlementCurrency: groups.settlementCurrency })
+    .select({ settlementCurrency: groups.settlementCurrency, mode: groups.settlementMode })
     .from(groups)
     .where(eq(groups.id, groupId));
   if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
@@ -85,7 +85,8 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
             // Refunds are converted like the expenses they came back on.
             inArray(expenses.type, ["expense", "refund"]),
             eq(expenses.currency, base),
-            noApplicablePin(expenses, quote),
+            // 保留各幣別 ignores pins: a group rate re-converts every record in `base`.
+            group.mode === "per_currency" ? undefined : noApplicablePin(expenses, quote),
           ),
         ),
       db
@@ -96,7 +97,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
             eq(expenses.groupId, groupId),
             eq(expenses.type, "settlement"),
             eq(expenses.currency, base),
-            noApplicablePin(expenses, quote),
+            group.mode === "per_currency" ? undefined : noApplicablePin(expenses, quote),
           ),
         ),
     ]);

@@ -5,6 +5,7 @@ import { groupMembers, groups } from "@/db/schema";
 import { getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { rotateInvite } from "@/lib/invites";
+import { DEFAULT_SETTLEMENT_MODE } from "@/lib/settlement-mode";
 import { DEFAULT_TIME_ZONE } from "@/lib/timezone";
 import { groupCreateSchema } from "@/lib/zod";
 
@@ -30,6 +31,7 @@ export const POST = withAuth(async (req: Request) => {
         title: parsed.data.title,
         settlementCurrency: parsed.data.settlementCurrency,
         timezone: parsed.data.timezone ?? DEFAULT_TIME_ZONE,
+        settlementMode: parsed.data.settlementMode ?? DEFAULT_SETTLEMENT_MODE,
       })
       .returning();
     await tx.insert(groupMembers).values({ groupId: created.id, userId: auth.user.id });

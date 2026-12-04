@@ -38,6 +38,7 @@ import type {
   IdentitiesResponse,
   RatesResponse,
   SettingsResponse,
+  SettlementPreviewResponse,
   RefundDetail,
   RefundParent,
   SettlementDetail,
@@ -47,6 +48,7 @@ import type { ActivitySource } from "@/lib/activity-source";
 import { apiErrorStatus } from "@/lib/api-error";
 import type { CallFilter } from "@/lib/mcp-call-log";
 import type { CreateConnectionInput, UpdateConnectionInput } from "@/lib/mcp-connection-input";
+import type { SettlementMode } from "@/lib/settlement-mode";
 import type { BeancountConfigInput } from "@/lib/zod";
 
 import { apiBaseQuery } from "./base-query";
@@ -119,7 +121,9 @@ const peopleTags = [
 
 /**
  * What any create / edit / delete of an expense or settlement changes. `Me` is in it because the
- * group list sorts by, and shows, when each group last changed.
+ * group list sorts by, and shows, when each group last changed. `Rates` / `EffectiveRate`
+ * because under 保留各幣別 a record in a currency new to the group creates its group rate
+ * (`ensureGroupRate`), and the rates list counts records per currency.
  */
 function ledgerTags(groupId: GroupId): Tag[] {
   return [
@@ -129,6 +133,8 @@ function ledgerTags(groupId: GroupId): Tag[] {
     tag("Stats", g(groupId)),
     tag("Activity", g(groupId)),
     tag("BeancountExport", g(groupId)),
+    tag("Rates", g(groupId)),
+    tag("EffectiveRate", g(groupId)),
   ];
 }
 
@@ -322,6 +328,32 @@ const baseApi = createApi({
         return { url: `/api/groups/${groupId}/stats?${qs.toString()}` };
       },
       providesTags: (_r, _e, { groupId }) => [tag("Stats", g(groupId))],
+    }),
+    /**
+     * 儲存後，餘額會這樣變 (issue #201): what saving a draft 結算貨幣 / 結算方式 / rates would do to
+     * each member's balance, plus the rates it would add at today's market rate. A POST that
+     * writes nothing; it refreshes with whatever the balances or rates depend on.
+     */
+    getSettlementPreview: build.query<
+      SettlementPreviewResponse,
+      {
+        groupId: GroupId;
+        settlementCurrency?: string;
+        settlementMode?: SettlementMode;
+        /** Rates into the (draft) settlement currency; only with 保留各幣別. */
+        rates?: Array<{ base: string; rate: number }>;
+      }
+    >({
+      query: ({ groupId, ...body }) => ({
+        url: `/api/groups/${groupId}/settings/preview`,
+        method: "POST",
+        body,
+      }),
+      providesTags: (_r, _e, { groupId }) => [
+        tag("Balance", g(groupId)),
+        tag("Rates", g(groupId)),
+        tag("Settings", g(groupId)),
+      ],
     }),
     getRates: build.query<RatesResponse, GroupId>({
       query: (groupId) => ({ url: `/api/groups/${groupId}/rates` }),
@@ -698,7 +730,13 @@ const baseApi = createApi({
     // ---- creating and joining a group ------------------------------------------------
     createGroup: build.mutation<
       CreateGroupResponse,
-      { title: string; settlementCurrency: string; timezone: string }
+      {
+        title: string;
+        settlementCurrency: string;
+        timezone: string;
+        /** 結算方式; 合併換算 when omitted. */
+        settlementMode?: SettlementMode;
+      }
     >({
       query: (body) => ({ url: "/api/groups", method: "POST", body }),
       invalidatesTags: [tag("Me", "LIST"), tag("GroupPhotos", "LIST")],
@@ -976,14 +1014,21 @@ export const api = baseApi.injectEndpoints({
           : [tag("MyGroupNotifications", "ME"), "GroupNotifications"],
     }),
     /**
-     * The 貨幣與匯率 page's one 儲存 (issue #195): settlement currency and time zone in one PATCH,
-     * whichever changed. A new settlement currency re-converts everything and deletes the custom
-     * rates quoted in the old one, so the derived tags refresh. No optimistic edit: the page
+     * The 貨幣與匯率 page's one 儲存 (issue #195): settlement currency, time zone and 結算方式
+     * (issue #201) in one PATCH, whichever changed, with `rates` (only with 保留各幣別) saved
+     * in the same transaction. A new settlement currency or mode re-converts everything and may
+     * delete or add group rates, so the derived tags refresh. No optimistic edit: the page
      * keeps its own unsaved copy until this answers.
      */
     updateGroupSettings: build.mutation<
       SettingsResponse,
-      { groupId: GroupId; settlementCurrency?: string; timezone?: string }
+      {
+        groupId: GroupId;
+        settlementCurrency?: string;
+        timezone?: string;
+        settlementMode?: SettlementMode;
+        rates?: Array<{ base: string; rate: number }>;
+      }
     >({
       query: ({ groupId, ...body }) => ({
         url: `/api/groups/${groupId}/settings`,
@@ -1028,6 +1073,7 @@ export const api = baseApi.injectEndpoints({
 
 export const {
   useGetMeQuery,
+  useGetSettlementPreviewQuery,
   useUpdateGroupTimezoneMutation,
   useUpdateGroupSettingsMutation,
   useRenameGroupMutation,
