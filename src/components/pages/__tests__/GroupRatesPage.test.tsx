@@ -1,11 +1,15 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GroupRatesPage } from "@/components/pages/GroupRatesPage";
 import type { Platform } from "@/components/pages/platform";
 import { Failure, fakeRequest, StoreWrapper } from "@/store/test-utils";
 
+const replace = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn() }) }));
+
+beforeEach(() => replace.mockClear());
 afterEach(cleanup);
 
 const platform = {
@@ -99,20 +103,34 @@ describe("GroupRatesPage", () => {
     );
   });
 
-  it("says 已儲存 once the save went through, until the next change", async () => {
-    renderPage([JPY]);
+  it("stays on the page with the draft when the save fails", async () => {
+    renderPage([JPY], {
+      "/api/groups/7/rates": (init: RequestInit | undefined) => {
+        if (init?.method === "PUT") return new Failure(500);
+        return { settlementCurrency: "TWD", rates: [JPY] };
+      },
+    });
     const field = await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" });
     fireEvent.change(field, { target: { value: "0.23" } });
-    expect(screen.queryByText("已儲存")).not.toBeInTheDocument();
     const save = screen.getByRole("button", { name: "儲存" });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
 
-    expect(await screen.findByRole("status")).toHaveTextContent("已儲存");
-    fireEvent.change(screen.getByRole("textbox", { name: "1 JPY 換多少 TWD" }), {
-      target: { value: "0.24" },
+    // A failed save keeps the draft on screen for a retry.
+    expect(await screen.findByText(/儲存失敗|500/)).toBeInTheDocument();
+    expect(field).toHaveValue("0.23");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("goes to the group page after a successful save", async () => {
+    renderPage([JPY]);
+    fireEvent.change(await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" }), {
+      target: { value: "0.23" },
     });
-    expect(screen.queryByText("已儲存")).not.toBeInTheDocument();
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/app/groups/7"));
   });
 
   it("fills an emptied field back with today's market rate when it is left", async () => {

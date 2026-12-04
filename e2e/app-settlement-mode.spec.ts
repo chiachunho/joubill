@@ -467,16 +467,17 @@ test.describe("結算方式 in the App", () => {
       const save = page.getByRole("button", { name: "儲存" });
       await expect(save).toBeEnabled();
       await save.click();
-      await expect(save).toBeDisabled();
+      // Saved: straight to the group page, which lists each balance's make-up.
+      await expect(page).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}$`));
+      await expect(page.getByText("150 TWD + 100 HKD", { exact: true })).toBeVisible();
       await expect
         .poll(async () => (await groupRates(dbPool, seeded.groupId)).map((r) => r.base))
         .toEqual(["HKD"]);
+
       // A rate with records can't be deleted: its count stands where 刪除 was.
+      await page.goto(`/app/groups/${seeded.groupId}/settings/rates`);
       await expect(page.getByText("1 筆", { exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "刪除 HKD 自訂匯率" })).toHaveCount(0);
-
-      await page.goto(`/app/groups/${seeded.groupId}`);
-      await expect(page.getByText("150 TWD + 100 HKD", { exact: true })).toBeVisible();
     });
   });
 

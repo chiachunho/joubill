@@ -61,9 +61,8 @@ async function save(page: Page) {
   const button = page.getByRole("button", { name: "儲存" });
   await expect(button).toBeEnabled();
   await button.click();
-  // Saved and read back: nothing left to save. (Callers poll the rows, since the button is
-  // also disabled while the requests are in flight.)
-  await expect(button).toBeDisabled();
+  // A save that went through leaves for the group page, where the new balances show.
+  await expect(page).toHaveURL(/\/app\/groups\/\d+$/);
 }
 
 test.describe("Custom rates, edited in the list", () => {

@@ -2,7 +2,8 @@
 
 import { use, useCallback, useEffect, useState } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
-import { Check, Clock, Coins, Scale } from "lucide-react";
+import { Clock, Coins, Scale } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 import { PageHeader } from "@/components/mini/PageHeader";
 import { Panel } from "@/components/mini/Panel";
@@ -80,6 +81,7 @@ export function GroupRatesPage({
   const backHref = `${platform.basePath}/groups/${id}/settings`;
   platform.useBack(backHref);
 
+  const router = useRouter();
   const settingsQuery = useGetSettingsQuery(id);
   const ratesQuery = useGetRatesQuery(id);
   const settings = settingsQuery.data;
@@ -108,8 +110,6 @@ export function GroupRatesPage({
   const [switchedTo, setSwitchedTo] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
-  /** A save went through. 已儲存 shows until the draft changes again, so it is always true. */
-  const [savedOnce, setSavedOnce] = useState(false);
 
   const onFallback = useCallback(
     (key: string, value: string) =>
@@ -267,7 +267,6 @@ export function GroupRatesPage({
     if (!canSave) return;
     setSaving(true);
     setErrMsg(null);
-    setSavedOnce(false);
     try {
       // A switch to 保留各幣別 saves its rates in the same PATCH, so the mode never applies
       // without them; deletions (only of unused currencies there) still go one by one.
@@ -301,15 +300,9 @@ export function GroupRatesPage({
           await deleteRate({ groupId: id, base: change.base, quote: currency, lock }).unwrap();
         }
       }
-      // Read back what was saved before dropping the draft, so the page never shows the old values.
-      await Promise.all([settingsQuery.refetch(), ratesQuery.refetch()]);
-      setDraftCurrency(null);
-      setDraftTimezone(null);
-      setDraftMode(null);
-      setRowsByCurrency({});
-      setApplyToOld({});
-      setSwitchedTo(null);
-      setSavedOnce(true);
+      // Saved: the group page is where the new balances show, which says it went through better
+      // than a greyed-out button. `replace`, so 返回 there doesn't lead back to this form.
+      router.replace(`${platform.basePath}/groups/${id}`);
     } catch (e) {
       // What did go through is idempotent to send again, so the draft stays for a retry.
       setErrMsg(apiErrorText(e, "儲存失敗，請再試一次"));
@@ -464,15 +457,6 @@ export function GroupRatesPage({
         >
           儲存
         </Button>
-        {savedOnce && !dirty && !saving && (
-          <p
-            role="status"
-            className="flex items-center justify-center gap-1 text-sm font-medium text-primary"
-          >
-            <Check className="size-3.5" />
-            已儲存
-          </p>
-        )}
       </section>
     </div>
   );
