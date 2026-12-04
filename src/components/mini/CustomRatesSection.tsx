@@ -82,6 +82,8 @@ export function CustomRatesSection({
   onCount,
   disabled,
 }: Props) {
+  // Records in a currency other than the settlement currency, which under 保留各幣別 need a rate.
+  const hasForeign = Object.entries(recordCounts).some(([c, n]) => c !== currency && n > 0);
   // When every record is re-converted anyway, nothing is asked.
   const probed = rewritesAll ? [] : changes;
   const affected = probed.filter((c) => (counts[c.base] ?? 0) > 0);
@@ -122,11 +124,19 @@ export function CustomRatesSection({
     >
       <Panel>
         {rows === null && <RateRowsSkeleton />}
-        {rows?.length === 0 && perCurrency && (
+        {rows?.length === 0 && perCurrency && !hasForeign && (
           <div className="space-y-1 px-4 py-3">
             <p className="text-sm text-muted-foreground">還沒有外幣紀錄</p>
             <p className="text-xs text-muted-foreground/80">
               第一次記某個外幣時，會用當天的市場匯率自動建立它的匯率
+            </p>
+          </div>
+        )}
+        {rows?.length === 0 && perCurrency && hasForeign && (
+          <div className="space-y-1 px-4 py-3">
+            <p className="text-sm text-muted-foreground">外幣還沒有匯率</p>
+            <p className="text-xs text-muted-foreground/80">
+              先照每筆紀錄當天的市場匯率換算，下次記這個幣別時會自動建立；也可以按「新增幣別」自己填
             </p>
           </div>
         )}

@@ -35,7 +35,12 @@ export function SettlementPreviewBox({
   names: (userId: number) => string;
   /** Under 保留各幣別: the one rate each foreign currency will use, as the list shows it. */
   rates: Array<{ base: string; rate: string }>;
-  HelpAction: ComponentType<{ path: string; className: string; children: ReactNode }>;
+  HelpAction: ComponentType<{
+    path: string;
+    className: string;
+    children: ReactNode;
+    newTab?: boolean;
+  }>;
 }) {
   const toPerCurrency = preview?.to.settlementMode === "per_currency";
   const pins = toPerCurrency ? (preview?.pins.before ?? 0) : (preview?.pins.after ?? 0);

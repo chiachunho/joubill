@@ -48,6 +48,7 @@ import {
 import { SUPPORTED_CURRENCIES } from "@/lib/zod";
 import {
   useDeleteRateMutation,
+  useGetMeQuery,
   useGetMembersQuery,
   useGetRatesQuery,
   useGetSettingsQuery,
@@ -134,7 +135,8 @@ export function GroupRatesPage({
           return rate === null ? [] : [{ base: r.base, rate }];
         })
       : [];
-  const debouncedRates = useDebounced(JSON.stringify(typedRates), 400);
+  const typedRatesJson = JSON.stringify(typedRates);
+  const debouncedRates = useDebounced(typedRatesJson, 400);
   const preview = useGetSettlementPreviewQuery(
     s && pMode !== pSavedMode
       ? {
@@ -146,6 +148,7 @@ export function GroupRatesPage({
       : skipToken,
   );
   const membersQuery = useGetMembersQuery(id, { skip: draftMode === null });
+  const { data: me } = useGetMeQuery(undefined, { skip: draftMode === null });
 
   const error = settingsQuery.error;
   if (error) return <LoadError detail={describeError(error)} />;
@@ -182,6 +185,9 @@ export function GroupRatesPage({
     draftRows?.map((r) => ({
       ...r,
       fallback: fallbacks[`${currency}:${r.base}`] ?? r.fallback,
+      // Under 保留各幣別 a currency with records can't lose its rate (the DELETE would answer
+      // 409 after the mode was already saved), so a row struck before the switch comes back.
+      removed: r.removed && !(perCurrency && r.saved && (recordCounts[r.base] ?? 0) > 0),
     })) ?? null;
   const { changes, invalid } = planRateChanges(rows ?? []);
 
@@ -190,8 +196,14 @@ export function GroupRatesPage({
   // 保留各幣別 where a rate always applies to every record: no old-records box, no lock.
   const rewritingAll = currencyChanging || switchedTo === currency || modeChanging || perCurrency;
   const impactReady = rewritingAll || changes.every((c) => counts[c.base] !== undefined);
-  // The preview's numbers are what the save will do, so 儲存 waits for the current one.
-  const previewReady = !modeChanging || (preview.currentData !== undefined && !preview.isFetching);
+  // The preview's numbers are what the save will do, so 儲存 waits for the current one, typed
+  // rates included. A preview that failed (no market rate for some day) doesn't block the save,
+  // which needs no such rate; the box says it couldn't preview.
+  const previewReady =
+    !modeChanging ||
+    (!preview.isFetching &&
+      (preview.isError ||
+        (preview.currentData !== undefined && debouncedRates === typedRatesJson)));
   const dirty = currencyChanging || timezoneChanging || modeChanging || changes.length > 0;
   // A rate list that failed to load holds no change, and must not keep 結算貨幣 / 時區 unsaved.
   const canSave =
@@ -290,7 +302,7 @@ export function GroupRatesPage({
             </p>
             {currencyChanging && (
               <p className="text-xs leading-relaxed text-muted-foreground">
-                {settlementCurrencyChangeHint(savedCurrency, currency)}
+                {settlementCurrencyChangeHint(savedCurrency, currency, mode)}
               </p>
             )}
           </div>
@@ -368,14 +380,19 @@ export function GroupRatesPage({
           <SettlementPreviewBox
             currency={currency}
             preview={preview.data}
-            loading={preview.isFetching}
+            loading={preview.isFetching || membersQuery.isLoading}
             failed={preview.isError}
             onRetry={() => void preview.refetch()}
             names={(userId) => {
               const m = membersQuery.data?.members.find((x) => x.id === userId);
-              return m ? labelUser({ ...m, userId }) : FORMER_MEMBER;
+              return m ? labelUser({ ...m, userId }, me?.userId) : FORMER_MEMBER;
             }}
-            rates={perCurrency ? listedRates(rows ?? []) : []}
+            // Only currencies with records: the others have no past record to re-convert.
+            rates={
+              perCurrency
+                ? listedRates(rows ?? []).filter((r) => (recordCounts[r.base] ?? 0) > 0)
+                : []
+            }
             HelpAction={platform.HelpAction}
           />
         )}

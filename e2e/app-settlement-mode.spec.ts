@@ -5,7 +5,7 @@ import { todayIn } from "../src/lib/day";
 import { formatMoney } from "../src/lib/money";
 import { fmtRate } from "../src/lib/rate-draft";
 import { expect, test, type Seeded } from "./fixtures";
-import { addExpense, auditActions, balances } from "./helpers";
+import { addExpense, auditActions, balances, editExpense } from "./helpers";
 
 // Issue #201, the backend of 結算方式: 合併換算 converts each record at its own rate, 保留各幣別
 // gives each foreign currency one group rate for all its records (pins paused, not deleted)
@@ -328,16 +328,13 @@ test.describe("結算方式: rates sent by old clients, and the 結算貨幣 eve
     expect(await pin(dbPool, fresh)).toEqual({ fxRate: null, fxQuote: null });
 
     // An edit sending another rate keeps the paused pin as it was.
-    const edit = await request.patch(`/api/groups/${groupId}/expenses/${pinned}`, {
-      data: {
-        amount: 100,
-        currency: "GBP",
-        fxRate: 35,
-        shareType: "exact",
-        spentAt: todayIn(TZ),
-        payers: [{ payerId: seeded.userId, amount: 100 }],
-        splits: [{ debtorId: seeded.partnerId, amount: 100 }],
-      },
+    const edit = await editExpense(request, groupId, pinned, {
+      amount: 100,
+      currency: "GBP",
+      fxRate: 35,
+      shareType: "exact",
+      payers: [{ payerId: seeded.userId, amount: 100 }],
+      splits: [{ debtorId: seeded.partnerId, amount: 100 }],
     });
     expect(edit.ok(), await edit.text()).toBe(true);
     expect(await pin(dbPool, pinned)).toEqual({ fxRate: 30, fxQuote: "TWD" });
@@ -434,7 +431,8 @@ test.describe("結算方式 in the App", () => {
     await patchSettings(request, seeded.groupId, { settlementMode: "per_currency" });
 
     await page.goto(`/app/groups/${seeded.groupId}/expenses/${id}/edit`);
-    await expect(page.getByText("≈ 4000.00 TWD")).toBeVisible();
+    // The partner's line under the exact split reads the same, so take the first.
+    await expect(page.getByText("≈ 4000.00 TWD", { exact: true }).first()).toBeVisible();
     await expect(page.getByText(/匯率（1 GBP/)).toHaveCount(0);
     await page.getByRole("link", { name: "修改匯率" }).click();
     await expect(page).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}/settings/rates$`));
@@ -455,6 +453,11 @@ test.describe("結算方式 in the App", () => {
       ]);
       expect(rows[0].settlement_mode).toBe("per_currency");
     } finally {
+      // Records first, as `e2e/fixtures.ts` does (`src/lib/group-delete.ts` needs the app's env).
+      await dbPool.query(
+        "DELETE FROM expenses WHERE group_id IN (SELECT id FROM groups WHERE title = $1)",
+        [title],
+      );
       await dbPool.query("DELETE FROM groups WHERE title = $1", [title]);
     }
   });

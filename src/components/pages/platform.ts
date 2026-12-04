@@ -44,7 +44,14 @@ export type Platform = {
    * A row in 關於 that opens a page of the public help site (使用說明, 隱私權政策, 服務條款).
    * The Mini App opens it in Telegram's browser; the Web App navigates.
    */
-  HelpAction: ComponentType<{ path: string; className: string; children: ReactNode }>;
+  HelpAction: ComponentType<{
+    path: string;
+    className: string;
+    children: ReactNode;
+    /** Opened from the middle of an unsaved form (a `?` popover): keep the page, open a new
+     *  tab on the web. The Mini App always opens the help site outside its own webview. */
+    newTab?: boolean;
+  }>;
   /**
    * Whether the browser can save the CSV itself. The Web App can; Telegram's webview
    * cannot be handed an authenticated download, so the Mini App only offers sending

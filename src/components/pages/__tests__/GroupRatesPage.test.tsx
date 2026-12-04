@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { GroupRatesPage } from "@/components/pages/GroupRatesPage";
 import type { Platform } from "@/components/pages/platform";
-import { fakeRequest, StoreWrapper } from "@/store/test-utils";
+import { Failure, fakeRequest, StoreWrapper } from "@/store/test-utils";
 
 afterEach(cleanup);
 
@@ -240,6 +240,49 @@ describe("GroupRatesPage: 結算方式", () => {
       ]),
     );
     expect(writes(request).filter(([m]) => m === "PUT")).toEqual([]);
+  });
+
+  it("still lets the switch be saved when the preview fails", async () => {
+    const request = renderPage([], {
+      "/api/groups/7/settings/preview": new Failure(502),
+      "/api/groups/7/members": MEMBERS,
+    });
+    fireEvent.click(await screen.findByRole("radio", { name: /保留各幣別/ }));
+    expect(await screen.findByText(/無法預覽餘額變化/)).toBeInTheDocument();
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(writes(request)).toContainEqual([
+        "PATCH",
+        "/api/groups/7/settings",
+        { settlementMode: "per_currency" },
+      ]),
+    );
+  });
+
+  it("brings back a struck rate whose currency has records when 保留各幣別 is picked", async () => {
+    renderPage([JPY], {
+      "/api/groups/7/rates": (init: RequestInit | undefined) =>
+        init?.method && init.method !== "GET"
+          ? { ok: true }
+          : {
+              settlementCurrency: "TWD",
+              settlementMode: "merged",
+              recordCounts: { JPY: 9 },
+              rates: [{ ...JPY, recordCount: 9 }],
+            },
+      "/api/groups/7/settings/preview": { ...PREVIEW, newRates: [] },
+      "/api/groups/7/members": MEMBERS,
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "刪除 JPY 自訂匯率" }));
+    expect(screen.getByRole("button", { name: "復原 JPY 自訂匯率" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: /保留各幣別/ }));
+    // It can't be deleted there: the count stands where 刪除 was, and the field is editable.
+    expect(await screen.findByText("9 筆")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "1 JPY 換多少 TWD" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "復原 JPY 自訂匯率" })).not.toBeInTheDocument();
   });
 
   it("sends a typed rate with the switch", async () => {

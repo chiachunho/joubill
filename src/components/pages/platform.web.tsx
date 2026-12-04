@@ -64,11 +64,21 @@ function WebHelpAction({
   path,
   className,
   children,
+  newTab,
 }: {
   path: string;
   className: string;
   children: ReactNode;
+  newTab?: boolean;
 }) {
+  // A same-tab link would drop the unsaved form the `?` was opened from.
+  if (newTab) {
+    return (
+      <a href={path} target="_blank" rel="noopener noreferrer" className={className}>
+        {children}
+      </a>
+    );
+  }
   return (
     <Link href={path} className={className}>
       {children}

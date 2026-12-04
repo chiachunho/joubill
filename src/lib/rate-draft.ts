@@ -190,7 +190,16 @@ export function locksExisting(opts: {
  * The grey line under 結算貨幣 once another currency is picked, in place of the confirmation
  * dialog that used to ask (issue #195): what saving a new settlement currency does to the ledger.
  */
-export function settlementCurrencyChangeHint(from: string, to: string): string {
+export function settlementCurrencyChangeHint(
+  from: string,
+  to: string,
+  mode: "merged" | "per_currency" = "merged",
+): string {
+  // Under 保留各幣別 the save resets every foreign currency in use to one group rate at today's
+  // market rate (`planSettlementChange`), instead of leaving records on per-day market rates.
+  if (mode === "per_currency") {
+    return `儲存後整本帳改換算成 ${to}：換成 ${from} 的自訂匯率會刪除，用過的外幣都改用今天的市場匯率當新的匯率（存了之後可以在下面改）。`;
+  }
   return `儲存後整本帳改換算成 ${to}：換成 ${from} 的自訂匯率會刪除，紀錄上自己填的匯率暫停使用（改回 ${from} 時恢復），都改用紀錄當天的市場匯率。`;
 }
 

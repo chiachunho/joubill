@@ -10,6 +10,7 @@ import {
   pickableCurrencies,
   planRateChanges,
   rowsFromRates,
+  settlementCurrencyChangeHint,
   switchRates,
 } from "@/lib/rate-draft";
 
@@ -161,5 +162,17 @@ describe("switching to 保留各幣別", () => {
       { base: "KRW", rate: "0.024" },
       { base: "JPY", rate: "0.20871234" },
     ]);
+  });
+});
+
+describe("settlementCurrencyChangeHint", () => {
+  it("says records fall back to each day's market rate under 合併換算", () => {
+    expect(settlementCurrencyChangeHint("TWD", "USD")).toContain("紀錄當天的市場匯率");
+  });
+
+  it("says each foreign currency gets today's market rate under 保留各幣別", () => {
+    const hint = settlementCurrencyChangeHint("TWD", "USD", "per_currency");
+    expect(hint).toContain("今天的市場匯率");
+    expect(hint).not.toContain("紀錄當天");
   });
 });
