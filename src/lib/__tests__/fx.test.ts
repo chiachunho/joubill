@@ -7,6 +7,7 @@ import {
   overrideKey,
   parseFxResponse,
   pinnedRate,
+  resolveRate,
   spentAtForNow,
   type GroupRateContext,
   type RateOverrides,
@@ -38,9 +39,36 @@ describe("parseFxResponse", () => {
 });
 
 /** A rate context with no custom rates unless given, in the default zone. */
-function ctx(overrides: RateOverrides = new Map()): GroupRateContext {
-  return { overrides, timeZone: "Asia/Taipei" };
+function ctx(
+  overrides: RateOverrides = new Map(),
+  mode: GroupRateContext["mode"] = "merged",
+): GroupRateContext {
+  return { overrides, timeZone: "Asia/Taipei", mode };
 }
+
+describe("resolveRate", () => {
+  const pinned = { currency: "JPY", fxRate: "0.25", fxQuote: "TWD" };
+  const overrides = buildOverrideMap([{ base: "JPY", quote: "TWD", rate: "0.2" }]);
+
+  it("uses a record's own rate under 合併換算", async () => {
+    await expect(resolveRate(pinned, "TWD", "2026-03-01", ctx(overrides))).resolves.toBe(0.25);
+  });
+
+  it("ignores the record's own rate under 保留各幣別 and uses the group's", async () => {
+    await expect(
+      resolveRate(pinned, "TWD", "2026-03-01", ctx(overrides, "per_currency")),
+    ).resolves.toBe(0.2);
+  });
+
+  it("uses the group rate for an unpinned record in either mode", async () => {
+    const plain = { currency: "JPY", fxRate: null, fxQuote: null };
+    for (const mode of ["merged", "per_currency"] as const) {
+      await expect(resolveRate(plain, "TWD", "2026-03-01", ctx(overrides, mode))).resolves.toBe(
+        0.2,
+      );
+    }
+  });
+});
 
 describe("getRate", () => {
   it("short-circuits to 1 when base === quote (no db / network)", async () => {

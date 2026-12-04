@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "@/db";
-import { groupExchangeRates, groups } from "@/db/schema";
+import { expenses, groupExchangeRates, groups } from "@/db/schema";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { loadGroupRateContext } from "@/lib/fx";
@@ -64,36 +64,77 @@ async function planLockForPair(
   }
 }
 
+/** How many records (expenses, settlements and refunds) the group has in each currency. */
+async function recordCountsByCurrency(groupId: number): Promise<Record<string, number>> {
+  const rows = await db
+    .select({ currency: expenses.currency, n: count() })
+    .from(expenses)
+    .where(eq(expenses.groupId, groupId))
+    .groupBy(expenses.currency);
+  return Object.fromEntries(rows.map((r) => [r.currency, r.n]));
+}
+
+async function loadGroupMode(groupId: number) {
+  const [group] = await db
+    .select({
+      settlementCurrency: groups.settlementCurrency,
+      settlementMode: groups.settlementMode,
+    })
+    .from(groups)
+    .where(eq(groups.id, groupId));
+  return group ?? null;
+}
+
+/**
+ * The group's rates, its 結算方式 and `recordCounts` (records per currency, every currency the
+ * group has records in). Each rate also carries `recordCount`, the records in the currency it
+ * converts (its side that isn't the settlement currency; 0 for a dormant pair): under
+ * 保留各幣別 a rate with records can't be deleted, and the page shows the count in its place.
+ */
 export const GET = withAuth(async (req: Request, { params }: Params) => {
   const auth = await getAuth(req);
   const groupId = requireId((await params).id, "group id");
   await assertGroupMember(auth.user.id, groupId);
 
-  const [group] = await db
-    .select({ settlementCurrency: groups.settlementCurrency })
-    .from(groups)
-    .where(eq(groups.id, groupId));
+  const group = await loadGroupMode(groupId);
   if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
 
-  const rows = await db
-    .select()
-    .from(groupExchangeRates)
-    .where(eq(groupExchangeRates.groupId, groupId))
-    .orderBy(asc(groupExchangeRates.base), asc(groupExchangeRates.quote));
+  const [rows, recordCounts] = await Promise.all([
+    db
+      .select()
+      .from(groupExchangeRates)
+      .where(eq(groupExchangeRates.groupId, groupId))
+      .orderBy(asc(groupExchangeRates.base), asc(groupExchangeRates.quote)),
+    recordCountsByCurrency(groupId),
+  ]);
 
   return NextResponse.json(
     withLegacyCurrency({
       settlementCurrency: group.settlementCurrency,
-      rates: rows.map((r) => ({
-        id: r.id,
-        base: r.base,
-        quote: r.quote,
-        rate: n(r.rate),
-        updatedAt: r.updatedAt,
-      })),
+      settlementMode: group.settlementMode,
+      recordCounts,
+      rates: rows.map((r) => {
+        const affected = affectedCurrencyFor(r, group.settlementCurrency);
+        return {
+          id: r.id,
+          base: r.base,
+          quote: r.quote,
+          rate: n(r.rate),
+          updatedAt: r.updatedAt,
+          recordCount: affected ? (recordCounts[affected] ?? 0) : 0,
+        };
+      }),
     }),
   );
 });
+
+/** 保留各幣別 applies a rate to every record, so locking existing ones means nothing there. */
+function lockRefused(): NextResponse {
+  return NextResponse.json(
+    { error: "lockExisting is not available with settlementMode per_currency" },
+    { status: 400 },
+  );
+}
 
 const putSchema = z
   .object({
@@ -116,6 +157,12 @@ export const PUT = withAuth(async (req: Request, { params }: Params) => {
     return NextResponse.json({ error: "invalid body" }, { status: 400 });
   }
   const { base, quote, rate, lockExisting } = body.data;
+
+  if (lockExisting) {
+    const group = await loadGroupMode(groupId);
+    if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
+    if (group.settlementMode === "per_currency") return lockRefused();
+  }
 
   let plan: RateLockPlan | null = null;
   if (lockExisting) {
@@ -214,6 +261,19 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
   const { base, quote } = parsed.data;
   const lock = url.searchParams.get("lock") === "1";
 
+  // 保留各幣別: every record in a currency converts at its one group rate, so the rate of a
+  // currency the group has records in can't go (its field can be changed instead).
+  const group = await loadGroupMode(groupId);
+  if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
+  if (group.settlementMode === "per_currency") {
+    if (lock) return lockRefused();
+  }
+  // Checked again inside the delete's transaction, below, so a record written meanwhile counts.
+  const guardedCurrency =
+    group.settlementMode === "per_currency"
+      ? affectedCurrencyFor({ base, quote }, group.settlementCurrency)
+      : null;
+
   // Planning runs while the rate still exists, so locked records get frozen
   // at the rate being deleted — that's the point.
   let plan: RateLockPlan | null = null;
@@ -223,7 +283,14 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
     plan = result.plan;
   }
 
-  await db.transaction(async (tx) => {
+  const refused = await db.transaction(async (tx) => {
+    if (guardedCurrency) {
+      const [used] = await tx
+        .select({ n: count() })
+        .from(expenses)
+        .where(and(eq(expenses.groupId, groupId), eq(expenses.currency, guardedCurrency)));
+      if ((used?.n ?? 0) > 0) return true;
+    }
     if (plan) await applyRateLock(tx, plan);
     await tx
       .delete(groupExchangeRates)
@@ -234,7 +301,14 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
           eq(groupExchangeRates.quote, quote),
         ),
       );
+    return false;
   });
+  if (refused) {
+    return NextResponse.json(
+      { error: `${guardedCurrency} has records; its rate can be changed but not deleted` },
+      { status: 409 },
+    );
+  }
 
   if (plan) {
     // rate null: the agreed rate is gone, and the pins now hold what it was.

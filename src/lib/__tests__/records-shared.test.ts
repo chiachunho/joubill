@@ -26,6 +26,21 @@ describe("keepsDormantPin", () => {
     expect(keepsDormantPin({ ...base, settlementCurrency: "USD" })).toBe(false);
   });
 
+  it("keeps even an applicable pin under 保留各幣別, so switching back revives it", () => {
+    expect(
+      keepsDormantPin({ ...base, settlementCurrency: "USD", settlementMode: "per_currency" }),
+    ).toBe(true);
+    // A new currency still drops it: the pin was for the old one.
+    expect(
+      keepsDormantPin({
+        ...base,
+        settlementCurrency: "USD",
+        settlementMode: "per_currency",
+        inputCurrency: "EUR",
+      }),
+    ).toBe(false);
+  });
+
   it("has nothing to keep without a pin", () => {
     expect(keepsDormantPin({ ...base, existing: { currency: "JPY", fxQuote: null } })).toBe(false);
   });

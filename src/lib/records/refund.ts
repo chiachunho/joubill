@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { expensePayers, expenseReceipts, expenseSplits, expenses, type User } from "@/db/schema";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/auth/errors";
 import { groupTimeZone, resolveRecordFx, spentAtForNow } from "@/lib/fx";
+import { ensureGroupRate } from "@/lib/group-rate-auto";
 import { n } from "@/lib/money";
 import { logCreated, logDeleted, logUpdated, type Tx } from "@/lib/record-mutation";
 import {
@@ -215,6 +216,7 @@ export async function createRefund(
     return row.id;
   });
 
+  await ensureGroupRate(groupId, input.currency, ctx.actor);
   await logCreated(apiOf(ctx), id, ctx.actor);
   return { id };
 }
@@ -286,6 +288,11 @@ export async function updateRefund(
       }
     }
   });
+
+  // After the write, so a refused edit creates no rate.
+  if (input.currency !== existing.currency) {
+    await ensureGroupRate(groupId, input.currency, ctx.actor);
+  }
 }
 
 /** The refunds recorded on an expense, oldest first. */

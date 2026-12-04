@@ -7,6 +7,7 @@ import { BadRequestError, ConflictError, NotFoundError } from "@/lib/auth/errors
 import { fxColumnsFor } from "@/lib/fx";
 import { sameInstant } from "@/lib/instant";
 import type { Tx } from "@/lib/record-mutation";
+import type { SettlementMode } from "@/lib/settlement-mode";
 
 /** Throws a 400 naming every user that is not a member of the group. */
 export async function assertUsersInGroup(groupId: number, userIds: number[]): Promise<void> {
@@ -20,17 +21,21 @@ export async function assertUsersInGroup(groupId: number, userIds: number[]): Pr
  * A blank rate means "automatic", which a dormant pin (stamped for a different
  * settlement currency) doesn't interfere with, so it is kept and can revive if the
  * default reverts, instead of being wiped by an unrelated edit.
+ *
+ * Under 保留各幣別 every pin is dormant (the form has no rate field there), so an edit that
+ * keeps the currency keeps the pin too, and switching back to 合併換算 brings it back.
  */
 export function keepsDormantPin(args: {
   inputFxRate: number | null | undefined;
   inputCurrency: string;
   existing: { currency: string; fxQuote: string | null };
   settlementCurrency: string;
+  settlementMode?: SettlementMode;
 }): boolean {
   return (
     args.inputFxRate == null &&
     args.existing.fxQuote != null &&
-    args.existing.fxQuote !== args.settlementCurrency &&
+    (args.existing.fxQuote !== args.settlementCurrency || args.settlementMode === "per_currency") &&
     args.inputCurrency === args.existing.currency
   );
 }
@@ -42,7 +47,7 @@ export async function resolveUpdateFx(
   existing: { currency: string; fxQuote: string | null },
 ): Promise<{ fxRate: string | null; fxQuote: string | null } | null> {
   const [group] = await db
-    .select({ settlementCurrency: groups.settlementCurrency })
+    .select({ settlementCurrency: groups.settlementCurrency, mode: groups.settlementMode })
     .from(groups)
     .where(eq(groups.id, groupId));
   if (!group) throw new NotFoundError("group not found");
@@ -51,6 +56,7 @@ export async function resolveUpdateFx(
     inputCurrency: input.currency,
     existing,
     settlementCurrency: group.settlementCurrency,
+    settlementMode: group.mode,
   });
   return keep ? null : fxColumnsFor(group.settlementCurrency, input.currency, input.fxRate);
 }

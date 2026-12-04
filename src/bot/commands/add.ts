@@ -34,6 +34,7 @@ import { loadGroupMembers, originOf, renderCard, splitRowsFor, type DbUser } fro
 import { setExpenseAmount, setExpenseCurrency } from "../expenseEdits";
 import { actorOf } from "../actor";
 import { spentAtForNow } from "@/lib/fx";
+import { ensureGroupRate } from "@/lib/group-rate-auto";
 import { escapeHtml, mention } from "../format";
 import { staleAwaitingBefore } from "../awaiting";
 import { USER_COLUMNS } from "../profiles";
@@ -264,6 +265,10 @@ export async function handleAddParsed(
     ]);
     return row;
   });
+
+  // 保留各幣別: a currency new to the group gets its group rate before the card renders its
+  // ≈ line. Never throws; a no-op under 合併換算.
+  await ensureGroupRate(group.id, expense.currency, actorOf(ctx));
 
   if (inPrivate) {
     // Posted to the group like a record made in the app (its card goes to the group's

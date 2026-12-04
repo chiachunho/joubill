@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   ChevronRight,
   Clock,
+  Coins,
   Hash,
   ImageIcon,
   KeyRound,
@@ -71,6 +72,8 @@ const GROUP_EVENT_ICONS: Record<string, LucideIcon | undefined> = {
   group_photo_changed: ImageIcon,
   member_claimed: UserCheck,
   account_merged: UserCheck,
+  settlement_mode_changed: Coins,
+  group_rate_created: Coins,
 };
 
 function ChangeLine({ entry }: { entry: ActivityEntry }) {

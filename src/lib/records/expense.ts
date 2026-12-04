@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { expensePayers, expenseReceipts, expenseSplits, expenses } from "@/db/schema";
 import { NotFoundError } from "@/lib/auth/errors";
 import { resolveRecordFx } from "@/lib/fx";
+import { ensureGroupRate } from "@/lib/group-rate-auto";
 import { logCreated, logUpdated } from "@/lib/record-mutation";
 import type { ExpenseInput } from "@/lib/zod";
 
@@ -75,6 +76,8 @@ export async function createExpense(
     return row;
   });
 
+  // Before the card is posted, so its ≈ line already uses the group rate it creates.
+  await ensureGroupRate(groupId, input.currency, ctx.actor);
   await logCreated(apiOf(ctx), expense.id, ctx.actor);
   return { id: expense.id };
 }
@@ -136,6 +139,12 @@ export async function updateExpense(
       }
     }
   });
+
+  // After the write, so a refused edit creates no rate. The card already re-rendered; the
+  // next one picks the rate up.
+  if (input.currency !== existing.currency) {
+    await ensureGroupRate(groupId, input.currency, ctx.actor);
+  }
 
   // A refund shared back in this expense's proportions follows the new split.
   await syncRefundsOf(expenseId, ctx);

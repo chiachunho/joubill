@@ -23,6 +23,7 @@ import {
   type RecordSnapshot,
 } from "@/lib/record-audit";
 import { connectionName } from "@/lib/record-via";
+import type { SettlementMode } from "@/lib/settlement-mode";
 
 /**
  * The single way a record is created, changed or deleted.
@@ -394,6 +395,52 @@ export async function logGroupRenamed(
     actor,
     before: null,
     after: { kind: "groupRenamed", from: change.from, to: change.to },
+  });
+}
+
+/**
+ * Logs the group's 結算方式 being changed, with the group rates the switch added. Nothing is
+ * written when the mode did not actually change.
+ */
+export async function logSettlementModeChanged(
+  groupId: number,
+  actor: Actor,
+  change: {
+    from: SettlementMode;
+    to: SettlementMode;
+    rates: Array<{ base: string; quote: string; rate: number }>;
+  },
+): Promise<void> {
+  if (change.from === change.to) return;
+  await writeLog({
+    groupId,
+    recordId: null,
+    recordType: "group",
+    action: "settlement_mode_changed",
+    actor,
+    before: null,
+    after: { kind: "settlementModeChanged", ...change },
+  });
+}
+
+/**
+ * Logs a group rate created at today's market rate because 保留各幣別 met a currency with no
+ * rate yet (`ensureGroupRate`). `actor` is whoever recorded the record that brought it in.
+ * A group event only: it pushes nothing.
+ */
+export async function logGroupRateCreated(
+  groupId: number,
+  actor: Actor,
+  rate: { base: string; quote: string; rate: number },
+): Promise<void> {
+  await writeLog({
+    groupId,
+    recordId: null,
+    recordType: "group",
+    action: "group_rate_created",
+    actor,
+    before: null,
+    after: { kind: "groupRateCreated", ...rate },
   });
 }
 

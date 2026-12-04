@@ -22,8 +22,8 @@ describe("rowsFromRates", () => {
   it("lists only the rates that convert into the given currency", () => {
     const rows = rowsFromRates(
       [
-        { id: 1, base: "JPY", quote: "TWD", rate: 0.22, updatedAt: "" },
-        { id: 2, base: "JPY", quote: "USD", rate: 0.0067, updatedAt: "" },
+        { id: 1, base: "JPY", quote: "TWD", rate: 0.22, updatedAt: "", recordCount: 0 },
+        { id: 2, base: "JPY", quote: "USD", rate: 0.0067, updatedAt: "", recordCount: 0 },
       ],
       "TWD",
     );
@@ -32,7 +32,7 @@ describe("rowsFromRates", () => {
 
   it("keeps a precise stored rate as it is, so an untouched row is not a change", () => {
     const rows = rowsFromRates(
-      [{ id: 3, base: "KRW", quote: "TWD", rate: 0.0234567891, updatedAt: "" }],
+      [{ id: 3, base: "KRW", quote: "TWD", rate: 0.0234567891, updatedAt: "", recordCount: 0 }],
       "TWD",
     );
     expect(rows[0].input).toBe("0.0234567891");

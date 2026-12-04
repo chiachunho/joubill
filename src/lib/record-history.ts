@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, lt, ne, or, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import type { ActivitySource } from "@/lib/activity-source";
+import type { SettlementMode } from "@/lib/settlement-mode";
 import { mcpConnections, recordAuditLog, users } from "@/db/schema";
 import {
   diffRecords,
@@ -70,6 +71,12 @@ export type ActivityEntry = {
     /** 'group_renamed': the group's name before and after. */
     titleFrom?: string;
     titleTo?: string;
+    /** 'settlement_mode_changed': the mode after the change. */
+    settlementModeTo?: SettlementMode;
+    /** 'group_rate_created': the rate that was created. */
+    rateBase?: string;
+    rateQuote?: string;
+    rate?: number;
   };
 };
 
@@ -161,6 +168,14 @@ function toEntry(row: Row): ActivityEntry {
       entry.groupEvent = { noticeThreadTo: row.after.to };
     } else if (row.after.kind === "groupRenamed") {
       entry.groupEvent = { titleFrom: row.after.from, titleTo: row.after.to };
+    } else if (row.after.kind === "settlementModeChanged") {
+      entry.groupEvent = { settlementModeTo: row.after.to };
+    } else if (row.after.kind === "groupRateCreated") {
+      entry.groupEvent = {
+        rateBase: row.after.base,
+        rateQuote: row.after.quote,
+        rate: row.after.rate,
+      };
     } else if (row.after.kind === "memberClaimed") {
       entry.groupEvent = {
         claimedName: row.after.placeholderName,

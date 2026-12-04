@@ -95,6 +95,7 @@ export function dbGroup(over: Partial<Group> = {}): Group {
     chatId: String(CHAT_ID),
     title: "Test",
     settlementCurrency: "TWD",
+    settlementMode: "merged",
     timezone: "Asia/Taipei",
     noticeThreadId: null,
     noticeThreadName: null,

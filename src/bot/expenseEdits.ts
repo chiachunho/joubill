@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { expensePayers, expenseSplits, expenses } from "@/db/schema";
 import { n, splitEqual } from "@/lib/money";
+import { ensureGroupRate } from "@/lib/group-rate-auto";
 import { logUpdated, type Actor } from "@/lib/record-mutation";
 import { syncRefundsOf } from "@/lib/records/refund";
 
@@ -154,10 +155,14 @@ export async function setExpenseAmount(expenseId: number, total: number, actor: 
  */
 export async function setExpenseCurrency(expenseId: number, code: string, actor: Actor) {
   const [current] = await db
-    .select({ currency: expenses.currency })
+    .select({ currency: expenses.currency, groupId: expenses.groupId })
     .from(expenses)
     .where(eq(expenses.id, expenseId));
   if (!current || current.currency === code) return;
+
+  // 保留各幣別: a currency new to the group gets its one group rate (no-op otherwise). Both
+  // the 幣別 buttons and the ForceReply 其他幣別 come through here.
+  await ensureGroupRate(current.groupId, code, actor);
 
   await logUpdated(null, expenseId, actor, (tx) =>
     tx

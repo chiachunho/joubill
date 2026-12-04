@@ -1,0 +1,57 @@
+import { buildOverrideMap } from "./fx";
+import { currenciesNeedingRate, type SettlementMode } from "./settlement-mode";
+
+/**
+ * The pure half of a 結算貨幣 / 結算方式 change (issue #201, `group-settlement-settings.ts`):
+ * which group rates survive, which currencies need today's market rate, and what the rates
+ * are once the save is done. Makes no query and no request, so the rules are unit-tested here.
+ */
+
+export type RateRowLike = { base: string; quote: string; rate: number };
+
+/**
+ * Before any market rate is fetched:
+ *   - `kept`: the stored rates that survive. A new settlement currency deletes every rate not
+ *     quoted in it (issue #195).
+ *   - `needMarket`: the foreign currencies in use that get today's market rate. Only under
+ *     保留各幣別: after a new settlement currency every one of them (their rates are reset), on
+ *     a mode switch only those with no rate. A currency with a typed rate never needs one.
+ */
+export function planRates(args: {
+  stored: RateRowLike[];
+  fromCurrency: string;
+  toCurrency: string;
+  toMode: SettlementMode;
+  inUse: string[];
+  drafted: ReadonlyMap<string, number>;
+}): { kept: RateRowLike[]; needMarket: string[] } {
+  const { toCurrency: sc, toMode, drafted } = args;
+  const currencyChanges = sc !== args.fromCurrency;
+  const kept = currencyChanges ? args.stored.filter((r) => r.quote === sc) : [...args.stored];
+  const keptMap = buildOverrideMap(kept);
+  const needMarket = currenciesNeedingRate(
+    toMode,
+    sc,
+    args.inUse,
+    (c) => drafted.has(c) || (!currencyChanges && keptMap.has(`${c}->${sc}`)),
+  );
+  return { kept, needMarket };
+}
+
+/**
+ * The group's rates after the save: `kept` with each written rate replacing the same pair and
+ * its explicit inverse (as `PUT …/rates` does).
+ */
+export function ratesAfter(
+  kept: RateRowLike[],
+  writes: Array<{ base: string; rate: number }>,
+  settlementCurrency: string,
+): RateRowLike[] {
+  const sc = settlementCurrency;
+  const map = new Map(kept.map((r) => [`${r.base}->${r.quote}`, r]));
+  for (const w of writes) {
+    map.delete(`${sc}->${w.base}`);
+    map.set(`${w.base}->${sc}`, { base: w.base, quote: sc, rate: w.rate });
+  }
+  return Array.from(map.values());
+}

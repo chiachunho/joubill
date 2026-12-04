@@ -534,3 +534,43 @@ describe("group_renamed / group_photo_changed", () => {
     );
   });
 });
+
+describe("settlement_mode_changed and group_rate_created", () => {
+  it("are group events, so record-history doesn't read them as expense snapshots", () => {
+    expect(
+      isGroupEventPayload({
+        kind: "settlementModeChanged",
+        from: "merged",
+        to: "per_currency",
+        rates: [],
+      }),
+    ).toBe(true);
+    expect(
+      isGroupEventPayload({ kind: "groupRateCreated", base: "JPY", quote: "TWD", rate: 0.2 }),
+    ).toBe(true);
+  });
+
+  it("names the new mode by its fixed label", () => {
+    const row = { action: "settlement_mode_changed", recordType: "group" } as const;
+    expect(changeHeading({ ...row, groupEvent: { settlementModeTo: "per_currency" } }, true)).toBe(
+      "把結算方式改成「保留各幣別」",
+    );
+    expect(changeHeading({ ...row, groupEvent: { settlementModeTo: "merged" } }, true)).toBe(
+      "把結算方式改成「合併換算」",
+    );
+    expect(changeHeading(row, true)).toBe("改了結算方式");
+  });
+
+  it("says which rate was created, rounded for reading", () => {
+    expect(
+      changeHeading(
+        {
+          action: "group_rate_created",
+          recordType: "group",
+          groupEvent: { rateBase: "JPY", rateQuote: "TWD", rate: 0.2087123456 },
+        },
+        true,
+      ),
+    ).toBe("自動建立了 JPY 匯率（1 JPY = 0.208712 TWD）");
+  });
+});

@@ -24,6 +24,7 @@ import { exportFilename } from "./csv";
 import { todayIn } from "./day";
 import { loadGroupRecords, type LoadedRecord } from "./export";
 import { loadGroupRateContext, resolveRate } from "./fx";
+import { usesRecordPins } from "./settlement-mode";
 import { labelUser } from "./label";
 import type { RecordSnapshot } from "./record-audit";
 
@@ -298,11 +299,15 @@ export async function buildBeancountExport(
         snap.type === "settlement" && !snap.description
           ? settlementNarration(nameOfLeg(snap.payers[0]), nameOfLeg(snap.splits[0]))
           : undefined;
-      // The exported rate: the record's own pin if it still applied, else what the
-      // group would resolve today. A changed group rate can only move the price note;
-      // the entry still cancels in the record's own currency.
+      // The exported rate: the record's own pin if it still applied (never under 保留各幣別,
+      // which ignores pins), else what the group would resolve today. A changed group rate
+      // can only move the price note; the entry still cancels in the record's own currency.
       const pinned =
-        snap.fxRate != null && snap.fxQuote === group.settlementCurrency ? snap.fxRate : null;
+        usesRecordPins(rateCtx.mode) &&
+        snap.fxRate != null &&
+        snap.fxQuote === group.settlementCurrency
+          ? snap.fxRate
+          : null;
       const reverseRate =
         reverse.currency === group.settlementCurrency
           ? 1

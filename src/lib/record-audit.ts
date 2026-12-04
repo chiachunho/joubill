@@ -1,6 +1,7 @@
 import { isDay, snapshotDay } from "@/lib/day";
 import { labelUser } from "@/lib/label";
 import { fmtGrouped } from "@/lib/money";
+import { SETTLEMENT_MODE_LABEL, type SettlementMode } from "@/lib/settlement-mode";
 import {
   RECORD_KIND_LABEL,
   recordKind,
@@ -30,7 +31,9 @@ export type AuditAction =
   | "group_renamed"
   | "group_photo_changed"
   | "member_claimed"
-  | "account_merged";
+  | "account_merged"
+  | "settlement_mode_changed"
+  | "group_rate_created";
 /**
  * Where a change came from. `"app"` is the Mini App / Web App; `"mcp"` is a linked
  * application writing through the MCP server (its `mcp_connection_id` says which one).
@@ -102,6 +105,9 @@ export function isRateLockPayload(value: unknown): value is RateLockPayload {
  * its picture being replaced (no payload: the old picture is not kept); `memberClaimed` records a placeholder being merged into a real account. Its
  * `recordIds` are the records that were rewritten, so a single record's history
  * can explain why a name on it changed (`loadRecordHistory` matches them with `@>`).
+ * `settlementModeChanged` records the group's 結算方式 before and after, with the group rates
+ * the switch added (`rates`, each `base` → the settlement currency); `groupRateCreated` a
+ * group rate created at today's market rate because 保留各幣別 met a currency with none yet.
  */
 export type GroupEventPayload =
   | { kind: "memberJoined"; inviterId: number; inviterName: string }
@@ -112,6 +118,13 @@ export type GroupEventPayload =
   | { kind: "noticeThreadChanged"; from: string | null; to: string | null }
   | { kind: "groupRenamed"; from: string; to: string }
   | { kind: "groupPhotoChanged" }
+  | {
+      kind: "settlementModeChanged";
+      from: SettlementMode;
+      to: SettlementMode;
+      rates: Array<{ base: string; quote: string; rate: number }>;
+    }
+  | { kind: "groupRateCreated"; base: string; quote: string; rate: number }
   | {
       kind: "memberClaimed";
       placeholderId: number;
@@ -141,6 +154,8 @@ export function isGroupEventPayload(value: unknown): value is GroupEventPayload 
     kind === "noticeThreadChanged" ||
     kind === "groupRenamed" ||
     kind === "groupPhotoChanged" ||
+    kind === "settlementModeChanged" ||
+    kind === "groupRateCreated" ||
     kind === "memberClaimed" ||
     kind === "accountMerged"
   );
@@ -382,6 +397,12 @@ export type HeadingInput = {
     /** 'group_renamed': the group's name before and after. */
     titleFrom?: string;
     titleTo?: string;
+    /** 'settlement_mode_changed': the mode after the change. */
+    settlementModeTo?: SettlementMode;
+    /** 'group_rate_created': the rate that was created. */
+    rateBase?: string;
+    rateQuote?: string;
+    rate?: number;
   } | null;
 };
 
@@ -434,6 +455,16 @@ export function changeHeading(entry: HeadingInput, withRecordName: boolean): str
         : "改了群組名稱";
     case "group_photo_changed":
       return "換了群組頭貼";
+    case "settlement_mode_changed": {
+      const to = entry.groupEvent?.settlementModeTo;
+      return to ? `把結算方式改成「${SETTLEMENT_MODE_LABEL[to]}」` : "改了結算方式";
+    }
+    case "group_rate_created": {
+      const e = entry.groupEvent;
+      return e?.rateBase && e.rateQuote && e.rate != null
+        ? `自動建立了 ${e.rateBase} 匯率（1 ${e.rateBase} = ${Number(e.rate.toPrecision(6))} ${e.rateQuote}）`
+        : "自動建立了群組匯率";
+    }
     case "member_claimed":
       if (!entry.groupEvent?.claimedName) return "認領了無帳號成員";
       return entry.groupEvent.claimerName
