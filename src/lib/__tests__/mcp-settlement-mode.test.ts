@@ -95,6 +95,9 @@ const JPY_RATE = { base: "JPY", quote: "TWD", rate: 0.21 };
 beforeEach(() => {
   fake.results.length = 0;
   vi.mocked(plannedGroupRate).mockReset().mockResolvedValue(null);
+  // So "not called" in one case can't depend on which cases ran before it.
+  vi.mocked(createExpense).mockReset();
+  vi.mocked(createSettlement).mockReset();
   vi.mocked(computeGroupBalances).mockResolvedValue([
     {
       userId: 1,
@@ -158,7 +161,7 @@ describe("get_balance", () => {
 describe("get_group", () => {
   it("returns settlementMode and, under 保留各幣別, each foreign currency's group rate", async () => {
     openAs("per_currency");
-    fake.results.push([{ base: "JPY", rate: "0.210000" }]);
+    fake.results.push([{ base: "JPY", quote: "TWD", rate: "0.210000" }]);
     const { data } = await callTool("get_group", { groupId: 7 });
     expect(data).toMatchObject({
       settlementCurrency: "TWD",
@@ -166,6 +169,18 @@ describe("get_group", () => {
       settlementMode: "per_currency",
       groupRates: [JPY_RATE],
     });
+  });
+
+  it("lists a rate stored the other way round as its inverse, the way the balance reads it", async () => {
+    openAs("per_currency");
+    fake.results.push([
+      { base: "TWD", quote: "USD", rate: "0.032" },
+      { base: "JPY", quote: "TWD", rate: "0.21" },
+      // Neither side is the settlement currency: no rate into TWD, not listed.
+      { base: "EUR", quote: "USD", rate: "1.1" },
+    ]);
+    const { data } = await callTool("get_group", { groupId: 7 });
+    expect(data.groupRates).toEqual([JPY_RATE, { base: "USD", quote: "TWD", rate: 1 / 0.032 }]);
   });
 
   it("lists no group rates under 合併換算", async () => {
@@ -257,6 +272,22 @@ describe("newRates on writes", () => {
     expect(summary).toContain("created the group rate 1 JPY = 0.21 TWD");
     // The write itself decides; the dry-run check isn't repeated.
     expect(plannedGroupRate).not.toHaveBeenCalled();
+  });
+
+  it("a write whose rate could not be created doesn't blame the fetch alone", async () => {
+    openAs("per_currency");
+    vi.mocked(createSettlement).mockResolvedValue({
+      id: 57,
+      newRate: { ...JPY_RATE, rate: null },
+    });
+    const { summary, data } = await callTool("add_settlement", {
+      groupId: 7,
+      to: 2,
+      amount: 1000,
+      currency: "JPY",
+    });
+    expect(data.newRates).toEqual([{ ...JPY_RATE, rate: null }]);
+    expect(summary).toContain("could not be created");
   });
 
   it("the write has no newRates when it created none", async () => {

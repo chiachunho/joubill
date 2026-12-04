@@ -9,8 +9,9 @@ import { currenciesNeedingRate } from "./settlement-mode";
 
 /**
  * A group rate a write brings in under 保留各幣別: `base` → the settlement currency at today's
- * market rate. `rate` is null when the market rate could not be fetched, in which case no rate
- * exists yet (the record converts at each day's market rate until a later write creates it).
+ * market rate. `rate` is null when one was needed but none could be created (usually the market
+ * rate could not be fetched; after a write, also a failed insert), in which case no rate exists
+ * yet (the record converts at each day's market rate until a later write creates it).
  */
 export type NewGroupRate = { base: string; quote: string; rate: number | null };
 
@@ -91,8 +92,9 @@ export async function plannedGroupRate(
  * the same new currency at once insert one row: the unique key `(group_id, base, quote)` and
  * `ON CONFLICT DO NOTHING` let only the first one in, and only that one is logged.
  *
- * Returns the rate it created; `rate: null` when one was needed but the market rate couldn't
- * be fetched; null when nothing was needed (or another write created it first).
+ * Returns the rate it created; `rate: null` when one was needed but couldn't be created (the
+ * market rate couldn't be fetched, or the insert failed); null when nothing was needed (or
+ * another write created it first).
  */
 export async function ensureGroupRate(
   groupId: number,

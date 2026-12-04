@@ -1,14 +1,14 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { db } from "@/db";
 import { groupExchangeRates, groupMembers, groups } from "@/db/schema";
+import { buildOverrideMap, overrideKey } from "@/lib/fx";
 import { grantCovers } from "@/lib/mcp-grant";
 import type { McpAuth } from "@/lib/auth/mcp";
 import { enforceMcpRateLimit } from "@/lib/rate-limit";
 import { idSchema, SUPPORTED_CURRENCIES } from "@/lib/zod";
 import { computeGroupBalances, minimizeTransfers } from "@/lib/settlement";
-import { n } from "@/lib/money";
 
 import { openGroup } from "../context";
 import { guarded, ok } from "../result";
@@ -23,19 +23,29 @@ const READ = { readOnlyHint: true, openWorldHint: false } as const;
 export const SETTLEMENT_MODE_TEXT =
   "settlementMode is 'merged' (合併換算, the default: each foreign-currency record converts at its own rate, the market rate on its day unless the group set one) or 'per_currency' (保留各幣別, for trips: each foreign currency has exactly one group rate, listed in get_group's groupRates, used for every record in it, past and future; there are no per-record rates; the first record in a new currency creates its rate at today's market rate, and write tools report it as newRates).";
 
-/** A group's rates into its settlement currency, as `get_group` lists them under 保留各幣別. */
+/**
+ * A group's rates into its settlement currency, as `get_group` lists them under 保留各幣別. Read
+ * through the same map the balance converts with (`buildOverrideMap`), so a row stored the other
+ * way round (base = the settlement currency), which `ensureGroupRate` counts as the currency's
+ * rate, is listed as its inverse instead of going missing.
+ */
 async function loadGroupRates(groupId: number, settlementCurrency: string) {
   const rows = await db
-    .select({ base: groupExchangeRates.base, rate: groupExchangeRates.rate })
+    .select({
+      base: groupExchangeRates.base,
+      quote: groupExchangeRates.quote,
+      rate: groupExchangeRates.rate,
+    })
     .from(groupExchangeRates)
-    .where(
-      and(
-        eq(groupExchangeRates.groupId, groupId),
-        eq(groupExchangeRates.quote, settlementCurrency),
-      ),
-    )
-    .orderBy(asc(groupExchangeRates.base));
-  return rows.map((r) => ({ base: r.base, rate: n(r.rate), quote: settlementCurrency }));
+    .where(eq(groupExchangeRates.groupId, groupId));
+  const overrides = buildOverrideMap(rows);
+  const sc = settlementCurrency.toUpperCase();
+  const currencies = new Set(rows.flatMap((r) => [r.base.toUpperCase(), r.quote.toUpperCase()]));
+  currencies.delete(sc);
+  return [...currencies].sort().flatMap((base) => {
+    const rate = overrides.get(overrideKey(base, sc));
+    return rate == null ? [] : [{ base, rate, quote: settlementCurrency }];
+  });
 }
 
 export function registerGroupTools(server: McpServer, auth: McpAuth) {
@@ -138,7 +148,7 @@ export function registerGroupTools(server: McpServer, auth: McpAuth) {
     {
       title: "Get balance",
       description:
-        "Use for 'who owes whom' questions. Net balance per member (positive = is owed) and the suggested minimum repayments, in the group's settlement currency. When settlementMode is 'per_currency' (保留各幣別), each balance also has byCurrency: what it is made of in each original currency, not converted (settlement currency first), which adds up to amount at the group's rates; the repayments are still in the settlement currency. Under 'merged' there is no byCurrency.",
+        "Use for 'who owes whom' questions. Net balance per member (positive = is owed) and the suggested minimum repayments, in the group's settlement currency. When settlementMode is 'per_currency' (保留各幣別), each balance also has byCurrency: what it is made of in each original currency, not converted (settlement currency first), which adds up to amount at the group's rates (a currency whose group rate could not be created yet converts at each record's day's market rate); the repayments are still in the settlement currency. Under 'merged' there is no byCurrency.",
       inputSchema: { groupId: idSchema },
       annotations: READ,
     },
