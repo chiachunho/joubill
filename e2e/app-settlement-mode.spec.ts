@@ -2,6 +2,8 @@ import type { Pool } from "@neondatabase/serverless";
 import type { APIRequestContext } from "@playwright/test";
 
 import { todayIn } from "../src/lib/day";
+import { formatMoney } from "../src/lib/money";
+import { fmtRate } from "../src/lib/rate-draft";
 import { expect, test, type Seeded } from "./fixtures";
 import { addExpense, auditActions, balances } from "./helpers";
 
@@ -292,5 +294,168 @@ test.describe("結算方式", () => {
     // Changing it is fine, and an unused currency's rate still goes.
     expect((await put("GBP", 41)).ok()).toBe(true);
     expect((await del("KRW")).ok()).toBe(true);
+  });
+});
+
+// Issue #201, the decisions PR 3 made on the backend: under 保留各幣別 a typed rate is not
+// stored (new records) and does not replace a paused one (edits), and a 結算貨幣 change is logged.
+test.describe("結算方式: rates sent by old clients, and the 結算貨幣 event", () => {
+  async function pin(dbPool: Pool, expenseId: number) {
+    const { rows } = await dbPool.query("SELECT fx_rate, fx_quote FROM expenses WHERE id = $1", [
+      expenseId,
+    ]);
+    const r = rows[0] as { fx_rate: string | null; fx_quote: string | null };
+    return { fxRate: r.fx_rate === null ? null : Number(r.fx_rate), fxQuote: r.fx_quote };
+  }
+
+  test("a typed rate is ignored, not refused, and a paused one survives an edit", async ({
+    authedPage,
+    seeded,
+    dbPool,
+  }) => {
+    const { request } = authedPage;
+    const groupId = seeded.groupId;
+    // Pinned while still on 合併換算, then switched: the pin is paused.
+    const pinned = await lend(request, seeded, "GBP", { fxRate: 30 });
+    const put = await request.put(`/api/groups/${groupId}/rates`, {
+      data: { base: "GBP", quote: "TWD", rate: 40, lockExisting: false },
+    });
+    expect(put.ok(), await put.text()).toBe(true);
+    await patchSettings(request, groupId, { settlementMode: "per_currency" });
+
+    // A new record with a rate (a page left open from before the switch) saves, without a pin.
+    const fresh = await lend(request, seeded, "GBP", { fxRate: 33 });
+    expect(await pin(dbPool, fresh)).toEqual({ fxRate: null, fxQuote: null });
+
+    // An edit sending another rate keeps the paused pin as it was.
+    const edit = await request.patch(`/api/groups/${groupId}/expenses/${pinned}`, {
+      data: {
+        amount: 100,
+        currency: "GBP",
+        fxRate: 35,
+        shareType: "exact",
+        spentAt: todayIn(TZ),
+        payers: [{ payerId: seeded.userId, amount: 100 }],
+        splits: [{ debtorId: seeded.partnerId, amount: 100 }],
+      },
+    });
+    expect(edit.ok(), await edit.text()).toBe(true);
+    expect(await pin(dbPool, pinned)).toEqual({ fxRate: 30, fxQuote: "TWD" });
+
+    // Both records convert at the group's 40; back on 合併換算 the pin applies again.
+    expect((await balances(request, groupId)).get(seeded.userId)).toBeCloseTo(150 + 8000, 2);
+    await patchSettings(request, groupId, { settlementMode: "merged" });
+    expect((await balances(request, groupId)).get(seeded.userId)).toBeCloseTo(150 + 3000 + 4000, 2);
+  });
+
+  test("changing the settlement currency is logged once, and not when it stays", async ({
+    authedPage,
+    seeded,
+    dbPool,
+  }) => {
+    const { request } = authedPage;
+    const events = async () =>
+      (await auditActions(dbPool, seeded.groupId)).filter(
+        (a) => a === "settlement_currency_changed",
+      );
+    await patchSettings(request, seeded.groupId, { settlementCurrency: "TWD" });
+    expect(await events()).toHaveLength(0);
+    await patchSettings(request, seeded.groupId, { settlementCurrency: "USD" });
+    expect(await events()).toHaveLength(1);
+    const { rows } = await dbPool.query(
+      `SELECT after FROM record_audit_log
+        WHERE group_id = $1 AND action = 'settlement_currency_changed'`,
+      [seeded.groupId],
+    );
+    expect(rows[0].after).toMatchObject({
+      kind: "settlementCurrencyChanged",
+      from: "TWD",
+      to: "USD",
+    });
+  });
+});
+
+test.describe("結算方式 in the App", () => {
+  test("switching to 保留各幣別 previews the balances, saves, and lists each balance's make-up", async ({
+    authedPage: page,
+    seeded,
+    dbPool,
+  }) => {
+    const day = "2018-07-01";
+    const today = todayIn(TZ);
+    await withMarketRates(dbPool, "HKD", { [day]: 4, [today]: 4.25 }, async (market) => {
+      await lend(page.request, seeded, "HKD", { spentAt: day });
+      await page.goto(`/app/groups/${seeded.groupId}/settings/rates`);
+
+      const kept = page.getByRole("radio", { name: /保留各幣別/ });
+      await expect(page.getByRole("radio", { name: /合併換算/ })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await expect(page.getByText(/儲存後，餘額會這樣變/)).toHaveCount(0);
+      await kept.click();
+
+      // The preview: the user goes from 150 + 100 × the day's rate to 150 + 100 × today's.
+      await expect(page.getByText("儲存後，餘額會這樣變（TWD）")).toBeVisible();
+      await expect(
+        page.getByText(formatMoney(150 + 100 * market[day], "TWD"), { exact: true }),
+      ).toBeVisible();
+      // HKD is in use with no rate: a row is added, empty, today's market rate as placeholder.
+      const field = page.getByRole("textbox", { name: "1 HKD 換多少 TWD" });
+      await expect(field).toHaveValue("");
+      await expect(field).toHaveAttribute("placeholder", fmtRate(market[today]));
+
+      const save = page.getByRole("button", { name: "儲存" });
+      await expect(save).toBeEnabled();
+      await save.click();
+      await expect(save).toBeDisabled();
+      await expect
+        .poll(async () => (await groupRates(dbPool, seeded.groupId)).map((r) => r.base))
+        .toEqual(["HKD"]);
+      // A rate with records can't be deleted: its count stands where 刪除 was.
+      await expect(page.getByText("1 筆", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "刪除 HKD 自訂匯率" })).toHaveCount(0);
+
+      await page.goto(`/app/groups/${seeded.groupId}`);
+      await expect(page.getByText("150 TWD ＋ 100 HKD")).toBeVisible();
+    });
+  });
+
+  test("the record forms have no rate field under 保留各幣別", async ({
+    authedPage: page,
+    seeded,
+  }) => {
+    const { request } = page;
+    const put = await request.put(`/api/groups/${seeded.groupId}/rates`, {
+      data: { base: "GBP", quote: "TWD", rate: 40, lockExisting: false },
+    });
+    expect(put.ok(), await put.text()).toBe(true);
+    const id = await lend(request, seeded, "GBP");
+    await patchSettings(request, seeded.groupId, { settlementMode: "per_currency" });
+
+    await page.goto(`/app/groups/${seeded.groupId}/expenses/${id}/edit`);
+    await expect(page.getByText("≈ 4000.00 TWD")).toBeVisible();
+    await expect(page.getByText(/匯率（1 GBP/)).toHaveCount(0);
+    await page.getByRole("link", { name: "修改匯率" }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}/settings/rates$`));
+  });
+
+  test("a group can be created on 保留各幣別", async ({ authedPage: page, dbPool }) => {
+    const title = `E2E mode group ${Date.now()}`;
+    try {
+      await page.goto("/app/groups/new");
+      await page.getByPlaceholder("例如：東京旅行").fill(title);
+      const merged = page.getByRole("radio", { name: /合併換算/ });
+      await expect(merged).toHaveAttribute("aria-checked", "true");
+      await page.getByRole("radio", { name: /保留各幣別/ }).click();
+      await page.getByRole("button", { name: "建立群組" }).click();
+      await expect(page).toHaveURL(/\/app\/groups\/\d+$/);
+      const { rows } = await dbPool.query("SELECT settlement_mode FROM groups WHERE title = $1", [
+        title,
+      ]);
+      expect(rows[0].settlement_mode).toBe("per_currency");
+    } finally {
+      await dbPool.query("DELETE FROM groups WHERE title = $1", [title]);
+    }
   });
 });

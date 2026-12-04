@@ -297,7 +297,7 @@ function RateLine({
           type="button"
           onClick={onRestore}
           disabled={disabled}
-          className="shrink-0 rounded-lg p-1.5 text-primary transition-colors hover:bg-primary/10 disabled:opacity-30"
+          className="flex w-9 shrink-0 justify-center rounded-lg py-1.5 text-primary transition-colors hover:bg-primary/10 disabled:opacity-30"
           aria-label={`復原 ${row.base} 自訂匯率`}
         >
           <Undo2 className="size-3.5" />
@@ -376,7 +376,7 @@ function RateLine({
           type="button"
           onClick={onRemove}
           disabled={disabled}
-          className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
+          className="flex w-9 shrink-0 justify-center rounded-lg py-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
           aria-label={row.base ? `刪除 ${row.base} 自訂匯率` : "刪除這一列"}
         >
           <Trash2 className="size-3.5" />

@@ -64,7 +64,9 @@ export function SettlementModeTiles({
               </span>
               {mode === "per_currency" && (
                 <span className="block text-2xs num text-muted-foreground">
-                  1,220 {currency} ＋ 5,500 {foreign}
+                  {/* Breaks at ＋ on a narrow tile, never inside an amount. */}
+                  <span className="whitespace-nowrap">1,220 {currency}</span>{" "}
+                  <span className="whitespace-nowrap">＋ 5,500 {foreign}</span>
                 </span>
               )}
             </span>
