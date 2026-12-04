@@ -44,7 +44,7 @@ export type BeancountRecord = {
 
 /**
  * FX context for converting into the group settlement currency:
- * - `null` / `undefined` — no conversion (record is already in the default).
+ * - `null` / `undefined` — no conversion (record is already in the settlement currency).
  * - `{ quote, rate }` — annotate every posting with `@ rate quote`.
  */
 export type BeancountFx = { quote: string; rate: number } | null | undefined;

@@ -92,7 +92,7 @@ export function planRateChanges(rows: DraftRow[]): { changes: RateChange[]; inva
   return { changes, invalid };
 }
 
-/** The currencies an added row may pick: not the default, and not one already in the list. */
+/** The currencies an added row may pick: not the settlement currency, and not one already listed. */
 export function pickableCurrencies(
   all: readonly string[],
   rows: DraftRow[],

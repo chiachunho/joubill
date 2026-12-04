@@ -19,7 +19,7 @@ type Params = { params: Promise<{ id: string }> };
 
 const querySchema = z.object({
   base: z.enum(SUPPORTED_CURRENCIES),
-  /** Omitted = the group's settlement currency. The 貨幣與匯率 page passes the default it is about
+  /** Omitted = the group's settlement currency. The 貨幣與匯率 page passes the one it is about
    *  to save, so a rate typed for a new settlement currency gets that currency's market rate. */
   quote: z.enum(SUPPORTED_CURRENCIES).optional(),
   date: daySchema.optional(),

@@ -69,7 +69,7 @@ export function registerGroupTools(server: McpServer, auth: McpAuth) {
     {
       title: "Get group",
       description:
-        "A group's members (memberId, display name, username, placeholder and active flags, isMe), the supported currencies the group's settlement currency and its time zone. Call this before any write and use memberId to name people unambiguously; dates you send are read in this time zone. defaultCurrency is a deprecated copy of settlementCurrency (its old name), kept for older clients and removed three months after the rename ships, not before 2027-03: read settlementCurrency.",
+        "A group's members (memberId, display name, username, placeholder and active flags, isMe), the supported currencies, the group's settlement currency and its time zone. Call this before any write and use memberId to name people unambiguously; dates you send are read in this time zone. defaultCurrency is a deprecated copy of settlementCurrency (its old name), kept for older clients and removed three months after the rename ships, not before 2027-03: read settlementCurrency.",
       inputSchema: { groupId: idSchema },
       annotations: READ,
     },
