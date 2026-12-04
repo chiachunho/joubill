@@ -23,7 +23,9 @@ export async function assertUsersInGroup(groupId: number, userIds: number[]): Pr
  * default reverts, instead of being wiped by an unrelated edit.
  *
  * Under 保留各幣別 every pin is dormant (the form has no rate field there), so an edit that
- * keeps the currency keeps the pin too, and switching back to 合併換算 brings it back.
+ * keeps the currency keeps the pin too, and switching back to 合併換算 brings it back. A rate
+ * sent anyway (a page left open from before the switch, an MCP client echoing `get_record`)
+ * does not replace it: under 保留各幣別 a typed rate is never stored (`updateFxColumns`).
  */
 export function keepsDormantPin(args: {
   inputFxRate: number | null | undefined;
@@ -32,12 +34,32 @@ export function keepsDormantPin(args: {
   settlementCurrency: string;
   settlementMode?: SettlementMode;
 }): boolean {
+  if (args.settlementMode === "per_currency") {
+    return args.existing.fxQuote != null && args.inputCurrency === args.existing.currency;
+  }
   return (
     args.inputFxRate == null &&
     args.existing.fxQuote != null &&
-    (args.existing.fxQuote !== args.settlementCurrency || args.settlementMode === "per_currency") &&
+    args.existing.fxQuote !== args.settlementCurrency &&
     args.inputCurrency === args.existing.currency
   );
+}
+
+/**
+ * The fx columns an edit writes (`null` = leave the stored pin alone). Pure half of
+ * `resolveUpdateFx`. Under 保留各幣別 a typed rate is ignored rather than refused: every record
+ * converts at the group's rate there, and an old page that still sends one must keep saving.
+ */
+export function updateFxColumns(args: {
+  inputFxRate: number | null | undefined;
+  inputCurrency: string;
+  existing: { currency: string; fxQuote: string | null };
+  settlementCurrency: string;
+  settlementMode: SettlementMode;
+}): { fxRate: string | null; fxQuote: string | null } | null {
+  if (keepsDormantPin(args)) return null;
+  const rate = args.settlementMode === "per_currency" ? null : args.inputFxRate;
+  return fxColumnsFor(args.settlementCurrency, args.inputCurrency, rate);
 }
 
 /** The fx columns an edit writes (`null` = leave the stored pin alone). */
@@ -51,14 +73,13 @@ export async function resolveUpdateFx(
     .from(groups)
     .where(eq(groups.id, groupId));
   if (!group) throw new NotFoundError("group not found");
-  const keep = keepsDormantPin({
+  return updateFxColumns({
     inputFxRate: input.fxRate,
     inputCurrency: input.currency,
     existing,
     settlementCurrency: group.settlementCurrency,
     settlementMode: group.mode,
   });
-  return keep ? null : fxColumnsFor(group.settlementCurrency, input.currency, input.fxRate);
 }
 
 /**

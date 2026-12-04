@@ -147,8 +147,10 @@ export function fxColumnsFor(
 }
 
 /**
- * Resolve the fx columns to store on an expense or settlement from API input,
- * looking up the group's current settlement currency.
+ * Resolve the fx columns to store on a new record from API input, looking up the group's
+ * current settlement currency and 結算方式. Under 保留各幣別 a typed rate is not stored (issue
+ * #201): every record converts at the group's one rate, and refusing it instead would fail a
+ * save from a page left open from before the switch.
  */
 export async function resolveRecordFx(
   groupId: number,
@@ -157,10 +159,10 @@ export async function resolveRecordFx(
 ): Promise<{ fxRate: string | null; fxQuote: string | null }> {
   if (fxRate == null) return { fxRate: null, fxQuote: null };
   const [group] = await db
-    .select({ settlementCurrency: groups.settlementCurrency })
+    .select({ settlementCurrency: groups.settlementCurrency, mode: groups.settlementMode })
     .from(groups)
     .where(eq(groups.id, groupId));
-  if (!group) return { fxRate: null, fxQuote: null };
+  if (!group || group.mode === "per_currency") return { fxRate: null, fxQuote: null };
   return fxColumnsFor(group.settlementCurrency, currency, fxRate);
 }
 

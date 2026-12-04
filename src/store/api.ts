@@ -1037,6 +1037,8 @@ export const api = baseApi.injectEndpoints({
       }),
       invalidatesTags: (_r, _e, { groupId }) => [
         tag("Settings", g(groupId)),
+        // `/api/me/groups` carries the 結算貨幣 and 結算方式 the record forms read.
+        tag("Me", "LIST"),
         ...derivedFromRatesTags(groupId),
       ],
     }),

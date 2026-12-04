@@ -471,7 +471,7 @@ export const recordAuditLog = pgTable(
     recordId: integer("record_id"),
     /** 'expense' | 'settlement' | 'refund' | 'group' */
     recordType: varchar("record_type", { length: 16 }).notNull(),
-    /** 'created' | 'updated' | 'deleted' | 'rate_locked' | 'member_joined' | 'invite_reset' | 'chat_linked' | 'chat_unlinked' | 'timezone_changed' | 'notice_thread_changed' | 'group_renamed' | 'group_photo_changed' | 'member_claimed' | 'account_merged' | 'settlement_mode_changed' | 'group_rate_created' */
+    /** 'created' | 'updated' | 'deleted' | 'rate_locked' | 'member_joined' | 'invite_reset' | 'chat_linked' | 'chat_unlinked' | 'timezone_changed' | 'notice_thread_changed' | 'group_renamed' | 'group_photo_changed' | 'member_claimed' | 'account_merged' | 'settlement_mode_changed' | 'settlement_currency_changed' | 'group_rate_created' */
     action: varchar("action", { length: 24 }).notNull(),
     actorId: integer("actor_id")
       .notNull()

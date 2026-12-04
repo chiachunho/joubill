@@ -424,6 +424,27 @@ export async function logSettlementModeChanged(
 }
 
 /**
+ * Logs the group's 結算貨幣 being changed, with the group rates reset to today's market rate
+ * under 保留各幣別. Nothing is written when the currency did not actually change.
+ */
+export async function logSettlementCurrencyChanged(
+  groupId: number,
+  actor: Actor,
+  change: { from: string; to: string; rates: Array<{ base: string; quote: string; rate: number }> },
+): Promise<void> {
+  if (change.from === change.to) return;
+  await writeLog({
+    groupId,
+    recordId: null,
+    recordType: "group",
+    action: "settlement_currency_changed",
+    actor,
+    before: null,
+    after: { kind: "settlementCurrencyChanged", ...change },
+  });
+}
+
+/**
  * Logs a group rate created at today's market rate because 保留各幣別 met a currency with no
  * rate yet (`ensureGroupRate`). `actor` is whoever recorded the record that brought it in.
  * A group event only: it pushes nothing.

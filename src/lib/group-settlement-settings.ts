@@ -5,7 +5,11 @@ import { ConflictError, NotFoundError } from "@/lib/auth/errors";
 import { expenses, groupExchangeRates, groups } from "@/db/schema";
 
 import { buildOverrideMap, type GroupRateContext, marketRate } from "./fx";
-import { logSettlementModeChanged, type Actor } from "./record-mutation";
+import {
+  logSettlementCurrencyChanged,
+  logSettlementModeChanged,
+  type Actor,
+} from "./record-mutation";
 import { computeGroupBalances } from "./settlement";
 import { type BalanceChange, pairBalances, type SettlementMode } from "./settlement-mode";
 import { planRates, ratesAfter } from "./settlement-plan";
@@ -215,11 +219,20 @@ export async function applySettlementChange(
     }
   });
 
+  const written = plan.writes.map((w) => ({ base: w.base, quote: sc, rate: w.rate }));
+  if (currencyChanges) {
+    // The rates go on the mode event when both changed, so they are listed once.
+    await logSettlementCurrencyChanged(groupId, actor, {
+      from: from.settlementCurrency,
+      to: sc,
+      rates: modeChanges ? [] : written,
+    });
+  }
   if (modeChanges) {
     await logSettlementModeChanged(groupId, actor, {
       from: from.settlementMode,
       to: to.settlementMode,
-      rates: plan.writes.map((w) => ({ base: w.base, quote: sc, rate: w.rate })),
+      rates: written,
     });
   }
 }

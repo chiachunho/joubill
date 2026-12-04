@@ -73,6 +73,9 @@ export type ActivityEntry = {
     titleTo?: string;
     /** 'settlement_mode_changed': the mode after the change. */
     settlementModeTo?: SettlementMode;
+    /** 'settlement_currency_changed': the 結算貨幣 before and after. */
+    currencyFrom?: string;
+    currencyTo?: string;
     /** 'group_rate_created': the rate that was created. */
     rateBase?: string;
     rateQuote?: string;
@@ -170,6 +173,8 @@ function toEntry(row: Row): ActivityEntry {
       entry.groupEvent = { titleFrom: row.after.from, titleTo: row.after.to };
     } else if (row.after.kind === "settlementModeChanged") {
       entry.groupEvent = { settlementModeTo: row.after.to };
+    } else if (row.after.kind === "settlementCurrencyChanged") {
+      entry.groupEvent = { currencyFrom: row.after.from, currencyTo: row.after.to };
     } else if (row.after.kind === "groupRateCreated") {
       entry.groupEvent = {
         rateBase: row.after.base,

@@ -33,6 +33,7 @@ export type AuditAction =
   | "member_claimed"
   | "account_merged"
   | "settlement_mode_changed"
+  | "settlement_currency_changed"
   | "group_rate_created";
 /**
  * Where a change came from. `"app"` is the Mini App / Web App; `"mcp"` is a linked
@@ -106,7 +107,10 @@ export function isRateLockPayload(value: unknown): value is RateLockPayload {
  * `recordIds` are the records that were rewritten, so a single record's history
  * can explain why a name on it changed (`loadRecordHistory` matches them with `@>`).
  * `settlementModeChanged` records the group's 結算方式 before and after, with the group rates
- * the switch added (`rates`, each `base` → the settlement currency); `groupRateCreated` a
+ * the switch added (`rates`, each `base` → the settlement currency); `settlementCurrencyChanged`
+ * the 結算貨幣 before and after, with the rates reset to today's market rate under 保留各幣別
+ * (`rates`, empty under 合併換算 or when the same save also switched the mode, whose event lists
+ * them instead); `groupRateCreated` a
  * group rate created at today's market rate because 保留各幣別 met a currency with none yet.
  */
 export type GroupEventPayload =
@@ -122,6 +126,12 @@ export type GroupEventPayload =
       kind: "settlementModeChanged";
       from: SettlementMode;
       to: SettlementMode;
+      rates: Array<{ base: string; quote: string; rate: number }>;
+    }
+  | {
+      kind: "settlementCurrencyChanged";
+      from: string;
+      to: string;
       rates: Array<{ base: string; quote: string; rate: number }>;
     }
   | { kind: "groupRateCreated"; base: string; quote: string; rate: number }
@@ -155,6 +165,7 @@ export function isGroupEventPayload(value: unknown): value is GroupEventPayload 
     kind === "groupRenamed" ||
     kind === "groupPhotoChanged" ||
     kind === "settlementModeChanged" ||
+    kind === "settlementCurrencyChanged" ||
     kind === "groupRateCreated" ||
     kind === "memberClaimed" ||
     kind === "accountMerged"
@@ -399,6 +410,9 @@ export type HeadingInput = {
     titleTo?: string;
     /** 'settlement_mode_changed': the mode after the change. */
     settlementModeTo?: SettlementMode;
+    /** 'settlement_currency_changed': the 結算貨幣 before and after. */
+    currencyFrom?: string;
+    currencyTo?: string;
     /** 'group_rate_created': the rate that was created. */
     rateBase?: string;
     rateQuote?: string;
@@ -458,6 +472,12 @@ export function changeHeading(entry: HeadingInput, withRecordName: boolean): str
     case "settlement_mode_changed": {
       const to = entry.groupEvent?.settlementModeTo;
       return to ? `把結算方式改成「${SETTLEMENT_MODE_LABEL[to]}」` : "改了結算方式";
+    }
+    case "settlement_currency_changed": {
+      const e = entry.groupEvent;
+      return e?.currencyFrom && e.currencyTo
+        ? `把結算貨幣從 ${e.currencyFrom} 改成 ${e.currencyTo}`
+        : "改了結算貨幣";
     }
     case "group_rate_created": {
       const e = entry.groupEvent;

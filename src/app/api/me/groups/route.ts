@@ -19,6 +19,7 @@ export const GET = withAuth(async (req: Request) => {
       id: groups.id,
       title: groups.title,
       settlementCurrency: groups.settlementCurrency,
+      settlementMode: groups.settlementMode,
       lastActivityAt,
     })
     .from(groups)

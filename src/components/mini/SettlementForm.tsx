@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+
+import { GroupRateLine } from "@/components/mini/GroupRateLine";
+import type { SettlementMode } from "@/lib/settlement-mode";
 import { usePathname, useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -84,6 +87,8 @@ type Initial = {
 type Props = {
   groupId: number;
   settlementCurrency: string;
+  /** 結算方式 (issue #201): under 保留各幣別 there is no rate field, only the group's rate. */
+  settlementMode?: SettlementMode;
   currentUserId: number;
   members: Member[];
   photos?: Record<number, string | null>;
@@ -96,6 +101,7 @@ type Props = {
 export function SettlementForm({
   groupId,
   settlementCurrency,
+  settlementMode,
   currentUserId,
   members,
   photos,
@@ -170,6 +176,7 @@ export function SettlementForm({
   const note = useWatch({ control: form.control, name: "note" });
   const noteToggle = useNoteToggle(initial?.note);
   const isForeignCurrency = currency !== settlementCurrency;
+  const perCurrency = settlementMode === "per_currency";
 
   // A rate typed for one currency is meaningless for another — clear the field
   // when the currency changes, restoring the saved pin when switching back to
@@ -209,10 +216,13 @@ export function SettlementForm({
       toUserId: Number(values.toUserId),
       amount: parseFloat(values.amount),
       currency: values.currency,
-      fxRate:
-        values.currency !== settlementCurrency && values.fxRate !== ""
-          ? parseFloat(values.fxRate)
-          : null,
+      // Under 保留各幣別 no rate is sent: an edit keeps a paused pin (`updateFxColumns`).
+      ...(!perCurrency && {
+        fxRate:
+          values.currency !== settlementCurrency && values.fxRate !== ""
+            ? parseFloat(values.fxRate)
+            : null,
+      }),
       settledAt: localDateToDay(values.settledDate),
       note: values.note.trim() || null,
     };
@@ -358,8 +368,22 @@ export function SettlementForm({
           />
         </div>
 
+        {/* Under 保留各幣別: the group's rate, changed on 貨幣與匯率 (issue #201) */}
+        {isForeignCurrency && perCurrency && (
+          <GroupRateLine
+            converted={
+              currentRate?.rate != null && (parseFloat(amount) || 0) > 0
+                ? (parseFloat(amount) || 0) * currentRate.rate
+                : null
+            }
+            loading={rateFetching && (parseFloat(amount) || 0) > 0}
+            settlementCurrency={settlementCurrency}
+            ratesHref={`${appBase}/groups/${groupId}/settings/rates`}
+          />
+        )}
+
         {/* Custom FX rate (foreign-currency settlements only) */}
-        {isForeignCurrency && (
+        {isForeignCurrency && !perCurrency && (
           <FormField
             control={form.control}
             name="fxRate"
