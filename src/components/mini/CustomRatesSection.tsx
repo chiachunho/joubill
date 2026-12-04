@@ -29,9 +29,9 @@ import { useGetEffectiveRateQuery } from "@/store/api";
 
 type Props = {
   groupId: string;
-  /** The default currency as it will be saved: every rate here converts into it. */
+  /** The settlement currency as it will be saved: every rate here converts into it. */
   currency: string;
-  /** True while the page holds a new default currency not saved yet: no old record keeps its rate. */
+  /** True while the page holds a new settlement currency not saved yet: no old record keeps its rate. */
   currencyChanging: boolean;
   /** null while the saved rates are loading. */
   rows: DraftRow[] | null;
@@ -73,7 +73,7 @@ export function CustomRatesSection({
   onCount,
   disabled,
 }: Props) {
-  // With a new default currency every record is re-converted anyway, so nothing is asked.
+  // With a new settlement currency every record is re-converted anyway, so nothing is asked.
   const probed = currencyChanging ? [] : changes;
   const affected = probed.filter((c) => (counts[c.base] ?? 0) > 0);
 

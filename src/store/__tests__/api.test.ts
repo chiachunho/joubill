@@ -128,7 +128,7 @@ describe("changing a group's rates", () => {
     const request = fakeRequest({
       "/api/groups/7/expenses/11": { id: 11 },
       "/api/groups/7/settlements/12": { id: 12 },
-      "/api/groups/7/rates": { defaultCurrency: "TWD", rates: [] },
+      "/api/groups/7/rates": { settlementCurrency: "TWD", rates: [] },
     });
     const store = makeStore(request);
     store.dispatch(api.endpoints.getExpense.initiate({ groupId: 7, expenseId: 11 }));
@@ -313,15 +313,15 @@ describe("optimistic edits", () => {
     expect(reads(server.request, "/api/groups/7/members")).toBe(2);
   });
 
-  it("re-reads the settings and the custom rates once a default currency is saved", async () => {
-    // A new default currency deletes the rates quoted in the old one, server-side.
+  it("re-reads the settings and the custom rates once a settlement currency is saved", async () => {
+    // A new settlement currency deletes the rates quoted in the old one, server-side.
     let saved = false;
     const request = fakeRequest({
       "/api/groups/7/settings": (init) => {
         if (init?.method === "PATCH") saved = true;
-        return { defaultCurrency: saved ? "JPY" : "TWD", timezone: "Asia/Taipei" };
+        return { settlementCurrency: saved ? "JPY" : "TWD", timezone: "Asia/Taipei" };
       },
-      "/api/groups/7/rates": { defaultCurrency: "TWD", rates: [] },
+      "/api/groups/7/rates": { settlementCurrency: "TWD", rates: [] },
     });
     const store = makeStore(request);
     store.dispatch(api.endpoints.getSettings.initiate(7));
@@ -329,11 +329,13 @@ describe("optimistic edits", () => {
     await settle();
 
     await store.dispatch(
-      api.endpoints.updateGroupSettings.initiate({ groupId: 7, defaultCurrency: "JPY" }),
+      api.endpoints.updateGroupSettings.initiate({ groupId: 7, settlementCurrency: "JPY" }),
     );
     await settle();
 
-    expect(api.endpoints.getSettings.select(7)(store.getState()).data?.defaultCurrency).toBe("JPY");
+    expect(api.endpoints.getSettings.select(7)(store.getState()).data?.settlementCurrency).toBe(
+      "JPY",
+    );
     expect(reads(request, "/api/groups/7/rates")).toBe(2);
   });
 });
@@ -487,7 +489,7 @@ describe("invites and new groups", () => {
     await store.dispatch(
       api.endpoints.createGroup.initiate({
         title: "東京",
-        defaultCurrency: "JPY",
+        settlementCurrency: "JPY",
         timezone: "Asia/Tokyo",
       }),
     );

@@ -154,7 +154,7 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
           .where(and(eq(expenses.id, args.recordId), eq(expenses.groupId, args.groupId)));
         const fxRate =
           fxRow?.fxRate != null &&
-          fxRow.fxQuote === group.defaultCurrency &&
+          fxRow.fxQuote === group.settlementCurrency &&
           currency === cur.currency
             ? Number(fxRow.fxRate)
             : null;

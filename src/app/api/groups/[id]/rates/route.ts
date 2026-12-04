@@ -18,6 +18,7 @@ import {
   type RateLockPlan,
 } from "@/lib/rate-lock";
 import { SUPPORTED_CURRENCIES } from "@/lib/zod";
+import { withLegacyCurrency } from "@/lib/legacy-currency";
 import { requireId } from "@/lib/route-params";
 
 export const runtime = "nodejs";
@@ -39,19 +40,19 @@ async function planLockForPair(
   quote: string,
 ): Promise<{ plan: RateLockPlan | null; error?: NextResponse }> {
   const [group] = await db
-    .select({ defaultCurrency: groups.defaultCurrency })
+    .select({ settlementCurrency: groups.settlementCurrency })
     .from(groups)
     .where(eq(groups.id, groupId));
   if (!group) {
     return { plan: null, error: NextResponse.json({ error: "group not found" }, { status: 404 }) };
   }
 
-  const lockCurrency = affectedCurrencyFor({ base, quote }, group.defaultCurrency);
+  const lockCurrency = affectedCurrencyFor({ base, quote }, group.settlementCurrency);
   if (!lockCurrency) return { plan: null };
 
   try {
     const rateCtx = await loadGroupRateContext(groupId);
-    return { plan: await planRateLock(groupId, lockCurrency, group.defaultCurrency, rateCtx) };
+    return { plan: await planRateLock(groupId, lockCurrency, group.settlementCurrency, rateCtx) };
   } catch {
     return {
       plan: null,
@@ -69,7 +70,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   await assertGroupMember(auth.user.id, groupId);
 
   const [group] = await db
-    .select({ defaultCurrency: groups.defaultCurrency })
+    .select({ settlementCurrency: groups.settlementCurrency })
     .from(groups)
     .where(eq(groups.id, groupId));
   if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
@@ -80,16 +81,18 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
     .where(eq(groupExchangeRates.groupId, groupId))
     .orderBy(asc(groupExchangeRates.base), asc(groupExchangeRates.quote));
 
-  return NextResponse.json({
-    defaultCurrency: group.defaultCurrency,
-    rates: rows.map((r) => ({
-      id: r.id,
-      base: r.base,
-      quote: r.quote,
-      rate: n(r.rate),
-      updatedAt: r.updatedAt,
-    })),
-  });
+  return NextResponse.json(
+    withLegacyCurrency({
+      settlementCurrency: group.settlementCurrency,
+      rates: rows.map((r) => ({
+        id: r.id,
+        base: r.base,
+        quote: r.quote,
+        rate: n(r.rate),
+        updatedAt: r.updatedAt,
+      })),
+    }),
+  );
 });
 
 const putSchema = z

@@ -4,7 +4,7 @@
  *
  * Amounts are returned in the expense's own currency (no FX conversion) to stay
  * consistent with the list's total view; the group-level Balance section is the
- * place that normalises to the group default currency.
+ * place that normalises to the group settlement currency.
  */
 
 export type ExpenseViewMode = "total" | "balance";

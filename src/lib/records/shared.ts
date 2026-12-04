@@ -18,19 +18,19 @@ export async function assertUsersInGroup(groupId: number, userIds: number[]): Pr
  * Whether an edit that leaves the rate field blank must keep the stored pin.
  *
  * A blank rate means "automatic", which a dormant pin (stamped for a different
- * default currency) doesn't interfere with, so it is kept and can revive if the
+ * settlement currency) doesn't interfere with, so it is kept and can revive if the
  * default reverts, instead of being wiped by an unrelated edit.
  */
 export function keepsDormantPin(args: {
   inputFxRate: number | null | undefined;
   inputCurrency: string;
   existing: { currency: string; fxQuote: string | null };
-  defaultCurrency: string;
+  settlementCurrency: string;
 }): boolean {
   return (
     args.inputFxRate == null &&
     args.existing.fxQuote != null &&
-    args.existing.fxQuote !== args.defaultCurrency &&
+    args.existing.fxQuote !== args.settlementCurrency &&
     args.inputCurrency === args.existing.currency
   );
 }
@@ -42,7 +42,7 @@ export async function resolveUpdateFx(
   existing: { currency: string; fxQuote: string | null },
 ): Promise<{ fxRate: string | null; fxQuote: string | null } | null> {
   const [group] = await db
-    .select({ defaultCurrency: groups.defaultCurrency })
+    .select({ settlementCurrency: groups.settlementCurrency })
     .from(groups)
     .where(eq(groups.id, groupId));
   if (!group) throw new NotFoundError("group not found");
@@ -50,9 +50,9 @@ export async function resolveUpdateFx(
     inputFxRate: input.fxRate,
     inputCurrency: input.currency,
     existing,
-    defaultCurrency: group.defaultCurrency,
+    settlementCurrency: group.settlementCurrency,
   });
-  return keep ? null : fxColumnsFor(group.defaultCurrency, input.currency, input.fxRate);
+  return keep ? null : fxColumnsFor(group.settlementCurrency, input.currency, input.fxRate);
 }
 
 /**

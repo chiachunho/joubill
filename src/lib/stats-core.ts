@@ -113,7 +113,7 @@ export function customRangeToQuery(value: { key: StatsRangeKey; from?: string; t
 
 /** A single signed contribution to a user's net balance: positive when they
  *  paid, negative when they owed. Caller has already summed same-record
- *  payer/split legs and converted to the group's default currency. */
+ *  payer/split legs and converted to the group's settlement currency. */
 export type NetLeg = { date: string; amount: number };
 
 export type NetTrendPoint = { date: string; net: number };

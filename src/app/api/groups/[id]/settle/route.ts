@@ -23,10 +23,10 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
     return NextResponse.json({ error: "group not found" }, { status: 404 });
   }
 
-  const balances = await computeGroupBalances(groupId, group.defaultCurrency);
+  const balances = await computeGroupBalances(groupId, group.settlementCurrency);
   const transfers = minimizeTransfers(balances);
   if (transfers.length === 0) {
-    return NextResponse.json({ currency: group.defaultCurrency, transfers: [] });
+    return NextResponse.json({ currency: group.settlementCurrency, transfers: [] });
   }
 
   const involvedIds = Array.from(new Set(transfers.flatMap((t) => [t.fromUserId, t.toUserId])));
@@ -43,7 +43,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   const profiles = new Map(profileRows.map((p) => [p.id, p]));
 
   return NextResponse.json({
-    currency: group.defaultCurrency,
+    currency: group.settlementCurrency,
     transfers: transfers.map((t) => ({
       fromUserId: t.fromUserId,
       toUserId: t.toUserId,

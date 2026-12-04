@@ -167,7 +167,7 @@ test.describe("Custom rates, edited in the list", () => {
 });
 
 test.describe("貨幣與匯率, saved at once", () => {
-  test("a new default currency and time zone go out with one 儲存, and the old rates go", async ({
+  test("a new settlement currency and time zone go out with one 儲存, and the old rates go", async ({
     authedPage,
     seeded,
     dbPool,
@@ -177,7 +177,7 @@ test.describe("貨幣與匯率, saved at once", () => {
     await authedPage.goto(`/app/groups/${seeded.groupId}/settings/rates`);
     await expect(rateField(authedPage, "JPY")).toHaveValue("0.2");
 
-    await authedPage.getByRole("combobox", { name: "預設貨幣" }).click();
+    await authedPage.getByRole("combobox", { name: "結算貨幣" }).click();
     await authedPage.getByRole("option", { name: "USD", exact: true }).click();
     await expect(authedPage.getByText(/儲存後整本帳改換算成 USD/)).toBeVisible();
     await expect(authedPage.getByText("自訂匯率（換成 USD）")).toBeVisible();
@@ -191,7 +191,7 @@ test.describe("貨幣與匯率, saved at once", () => {
       .select()
       .from(schema.groups)
       .where(eq(schema.groups.id, seeded.groupId));
-    expect([before.defaultCurrency, before.timezone]).toEqual(["TWD", "Asia/Taipei"]);
+    expect([before.settlementCurrency, before.timezone]).toEqual(["TWD", "Asia/Taipei"]);
 
     await save(authedPage);
 
@@ -201,7 +201,7 @@ test.describe("貨幣與匯率, saved at once", () => {
           .select()
           .from(schema.groups)
           .where(eq(schema.groups.id, seeded.groupId));
-        return [after.defaultCurrency, after.timezone];
+        return [after.settlementCurrency, after.timezone];
       })
       .toEqual(["USD", "Asia/Tokyo"]);
     await expect.poll(() => rateOf(dbPool, seeded.groupId, "JPY")).toBeNull();
@@ -215,7 +215,7 @@ test.describe("貨幣與匯率, saved at once", () => {
     const expenseId = await addForeign(authedPage.request, seeded, "JPY");
     await authedPage.goto(`/app/groups/${seeded.groupId}/settings/rates`);
 
-    await authedPage.getByRole("combobox", { name: "預設貨幣" }).click();
+    await authedPage.getByRole("combobox", { name: "結算貨幣" }).click();
     await authedPage.getByRole("option", { name: "USD", exact: true }).click();
     await authedPage.getByRole("button", { name: "新增幣別" }).click();
     await authedPage.getByRole("combobox", { name: "幣別" }).click();
@@ -248,10 +248,10 @@ test.describe("貨幣與匯率, saved at once", () => {
     await putRate(authedPage.request, seeded.groupId, "JPY", 0.2);
     await authedPage.goto(`/app/groups/${seeded.groupId}/settings/rates`);
 
-    await authedPage.getByRole("combobox", { name: "預設貨幣" }).click();
+    await authedPage.getByRole("combobox", { name: "結算貨幣" }).click();
     await authedPage.getByRole("option", { name: "USD", exact: true }).click();
     await expect(rateField(authedPage, "JPY")).toHaveCount(0);
-    await authedPage.getByRole("combobox", { name: "預設貨幣" }).click();
+    await authedPage.getByRole("combobox", { name: "結算貨幣" }).click();
     await authedPage.getByRole("option", { name: "TWD", exact: true }).click();
     await expect(rateField(authedPage, "JPY")).toHaveValue("0.2");
     await expect(authedPage.getByRole("button", { name: "儲存" })).toBeDisabled();
@@ -260,5 +260,38 @@ test.describe("貨幣與匯率, saved at once", () => {
     await authedPage.goto(`/app/groups/${seeded.groupId}/settings`);
     await authedPage.goto(`/app/groups/${seeded.groupId}/settings/rates`);
     await expect(rateField(authedPage, "JPY")).toHaveValue("0.2");
+  });
+});
+
+// Issue #201: 預設貨幣 became 結算貨幣, and `defaultCurrency` became `settlementCurrency`. A page
+// left open across the deploy still sends the old name, and older MCP clients read it, so the
+// settings route takes either and answers with both until the alias is removed.
+test.describe("結算貨幣 under its old field name", () => {
+  test("PATCH settings with defaultCurrency still saves, and both names come back", async ({
+    authedPage,
+    seeded,
+    dbPool,
+  }) => {
+    const db = drizzle(dbPool, { schema });
+    const res = await authedPage.request.patch(`/api/groups/${seeded.groupId}/settings`, {
+      data: { defaultCurrency: "USD" },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect(await res.json()).toMatchObject({ settlementCurrency: "USD", defaultCurrency: "USD" });
+
+    const get = await authedPage.request.get(`/api/groups/${seeded.groupId}/settings`);
+    expect(await get.json()).toMatchObject({ settlementCurrency: "USD", defaultCurrency: "USD" });
+
+    // The migration's trigger keeps the old column (read by the previous release) in step.
+    const [row] = await db.select().from(schema.groups).where(eq(schema.groups.id, seeded.groupId));
+    expect([row.settlementCurrency, row.defaultCurrencyLegacy]).toEqual(["USD", "USD"]);
+  });
+
+  test("the new name wins when a body sends both", async ({ authedPage, seeded }) => {
+    const res = await authedPage.request.patch(`/api/groups/${seeded.groupId}/settings`, {
+      data: { settlementCurrency: "JPY", defaultCurrency: "USD" },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect(await res.json()).toMatchObject({ settlementCurrency: "JPY", defaultCurrency: "JPY" });
   });
 });

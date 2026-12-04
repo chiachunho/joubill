@@ -19,14 +19,14 @@ type Params = { params: Promise<{ id: string }> };
 
 const querySchema = z.object({
   base: z.enum(SUPPORTED_CURRENCIES),
-  /** Omitted = the group's default currency. The 貨幣與匯率 page passes the default it is about
-   *  to save, so a rate typed for a new default currency gets that currency's market rate. */
+  /** Omitted = the group's settlement currency. The 貨幣與匯率 page passes the one it is about
+   *  to save, so a rate typed for a new settlement currency gets that currency's market rate. */
   quote: z.enum(SUPPORTED_CURRENCIES).optional(),
   date: daySchema.optional(),
 });
 
 /**
- * Effective rate to convert `base` into the group's default currency (or `quote`):
+ * Effective rate to convert `base` into the group's settlement currency (or `quote`):
  * the group custom rate when one is set, otherwise the market rate as of
  * `date` (default today). `marketRate` is always included as a reference: the
  * market's own rate, never the group's custom one (null when the FX API is
@@ -56,12 +56,12 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   const wantCounts = url.searchParams.get("counts") === "1";
 
   const [group] = await db
-    .select({ defaultCurrency: groups.defaultCurrency })
+    .select({ settlementCurrency: groups.settlementCurrency })
     .from(groups)
     .where(eq(groups.id, groupId));
   if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
 
-  const quote = quoteParam ?? group.defaultCurrency;
+  const quote = quoteParam ?? group.settlementCurrency;
   if (base === quote) {
     return NextResponse.json({
       base,

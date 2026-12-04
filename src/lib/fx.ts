@@ -105,7 +105,7 @@ async function loadGroupRateOverrides(groupId: number): Promise<RateOverrides> {
 /**
  * Per-record pinned rate (expenses and settlements share the fx columns):
  * applies only when the stored fx_quote matches the target quote currency
- * (a later default-currency change makes the pin dormant rather than
+ * (a later settlement-currency change makes the pin dormant rather than
  * silently wrong). Pure so it can be unit-tested.
  */
 export function pinnedRate(
@@ -125,17 +125,17 @@ export function pinnedRate(
  * clients can't pin against an arbitrary currency.
  */
 export function fxColumnsFor(
-  defaultCurrency: string,
+  settlementCurrency: string,
   currency: string,
   fxRate: number | null | undefined,
 ): { fxRate: string | null; fxQuote: string | null } {
-  if (fxRate == null || defaultCurrency === currency) return { fxRate: null, fxQuote: null };
-  return { fxRate: String(fxRate), fxQuote: defaultCurrency };
+  if (fxRate == null || settlementCurrency === currency) return { fxRate: null, fxQuote: null };
+  return { fxRate: String(fxRate), fxQuote: settlementCurrency };
 }
 
 /**
  * Resolve the fx columns to store on an expense or settlement from API input,
- * looking up the group's current default currency.
+ * looking up the group's current settlement currency.
  */
 export async function resolveRecordFx(
   groupId: number,
@@ -144,11 +144,11 @@ export async function resolveRecordFx(
 ): Promise<{ fxRate: string | null; fxQuote: string | null }> {
   if (fxRate == null) return { fxRate: null, fxQuote: null };
   const [group] = await db
-    .select({ defaultCurrency: groups.defaultCurrency })
+    .select({ settlementCurrency: groups.settlementCurrency })
     .from(groups)
     .where(eq(groups.id, groupId));
   if (!group) return { fxRate: null, fxQuote: null };
-  return fxColumnsFor(group.defaultCurrency, currency, fxRate);
+  return fxColumnsFor(group.settlementCurrency, currency, fxRate);
 }
 
 /** The group's zone, which decides what day "now" is. The default when the group is gone. */

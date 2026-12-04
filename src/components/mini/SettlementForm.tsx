@@ -83,7 +83,7 @@ type Initial = {
 
 type Props = {
   groupId: number;
-  defaultCurrency: string;
+  settlementCurrency: string;
   currentUserId: number;
   members: Member[];
   photos?: Record<number, string | null>;
@@ -95,7 +95,7 @@ type Props = {
 
 export function SettlementForm({
   groupId,
-  defaultCurrency,
+  settlementCurrency,
   currentUserId,
   members,
   photos,
@@ -152,11 +152,11 @@ export function SettlementForm({
       fromUserId: initial ? String(initial.from.userId) : "",
       toUserId: initial ? String(initial.to.userId) : "",
       amount: initial ? initial.amount.toFixed(2) : "",
-      currency: (initial?.currency ?? defaultCurrency) as SettlementFormValues["currency"],
+      currency: (initial?.currency ?? settlementCurrency) as SettlementFormValues["currency"],
       // Restore a pinned rate only while it still targets the group's current
-      // default currency; a dormant pin (default changed since) starts blank.
+      // settlement currency; a dormant pin (default changed since) starts blank.
       fxRate:
-        initial?.fxRate != null && initial.fxQuote === defaultCurrency
+        initial?.fxRate != null && initial.fxQuote === settlementCurrency
           ? String(initial.fxRate)
           : "",
       settledDate: initial ? dayToLocalDate(initial.settledAt) : new Date(),
@@ -169,7 +169,7 @@ export function SettlementForm({
   const settledDate = useWatch({ control: form.control, name: "settledDate" });
   const note = useWatch({ control: form.control, name: "note" });
   const noteToggle = useNoteToggle(initial?.note);
-  const isForeignCurrency = currency !== defaultCurrency;
+  const isForeignCurrency = currency !== settlementCurrency;
 
   // A rate typed for one currency is meaningless for another — clear the field
   // when the currency changes, restoring the saved pin when switching back to
@@ -177,7 +177,7 @@ export function SettlementForm({
   useEffect(() => {
     const restored =
       initial?.fxRate != null &&
-      initial.fxQuote === defaultCurrency &&
+      initial.fxQuote === settlementCurrency &&
       currency === initial.currency
         ? String(initial.fxRate)
         : "";
@@ -210,7 +210,7 @@ export function SettlementForm({
       amount: parseFloat(values.amount),
       currency: values.currency,
       fxRate:
-        values.currency !== defaultCurrency && values.fxRate !== ""
+        values.currency !== settlementCurrency && values.fxRate !== ""
           ? parseFloat(values.fxRate)
           : null,
       settledAt: localDateToDay(values.settledDate),
@@ -371,7 +371,7 @@ export function SettlementForm({
               return (
                 <FormItem>
                   <FormLabel>
-                    匯率（1 {currency} = ? {defaultCurrency}）
+                    匯率（1 {currency} = ? {settlementCurrency}）
                   </FormLabel>
                   <div className="relative">
                     <FormControl>
@@ -399,7 +399,7 @@ export function SettlementForm({
                     <Skeleton className="h-4 w-48" />
                   ) : rateInUse != null && total > 0 ? (
                     <p className="text-xs num text-muted-foreground">
-                      ≈ {(total * rateInUse).toFixed(2)} {defaultCurrency}
+                      ≈ {(total * rateInUse).toFixed(2)} {settlementCurrency}
                     </p>
                   ) : null}
                   <FormMessage />

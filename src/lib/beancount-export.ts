@@ -302,14 +302,14 @@ export async function buildBeancountExport(
       // group would resolve today. A changed group rate can only move the price note;
       // the entry still cancels in the record's own currency.
       const pinned =
-        snap.fxRate != null && snap.fxQuote === group.defaultCurrency ? snap.fxRate : null;
+        snap.fxRate != null && snap.fxQuote === group.settlementCurrency ? snap.fxRate : null;
       const reverseRate =
-        reverse.currency === group.defaultCurrency
+        reverse.currency === group.settlementCurrency
           ? 1
           : (pinned ??
             (await resolveRate(
               { currency: reverse.currency, fxRate: null, fxQuote: null },
-              group.defaultCurrency,
+              group.settlementCurrency,
               beancountDate(reverse.spentAt),
               rateCtx,
             )));
@@ -340,7 +340,7 @@ export async function buildBeancountExport(
 
   const { text, included, corrected } = groupToBeancount({
     groupTitle: group.title,
-    defaultCurrency: group.defaultCurrency,
+    settlementCurrency: group.settlementCurrency,
     userId,
     accounts: settings.accounts,
     range,

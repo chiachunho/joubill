@@ -109,7 +109,7 @@ function renderForm(
       <StoreWrapper request={fakeRequest(routes)}>
         <ExpenseForm
           groupId={7}
-          defaultCurrency="TWD"
+          settlementCurrency="TWD"
           currentUserId={ME}
           members={MEMBERS}
           returnPath="/mini/groups/7"
@@ -468,7 +468,7 @@ describe("ExpenseForm: editing", () => {
     expect(screen.queryByText(/≈/)).not.toBeInTheDocument();
   });
 
-  it("keeps a rate pinned against the current default currency when saving", async () => {
+  it("keeps a rate pinned against the current settlement currency when saving", async () => {
     const w = writes({ ok: true });
     renderForm(
       { initial: initial({ currency: "JPY", fxRate: 0.21, fxQuote: "TWD" }) },
@@ -485,7 +485,7 @@ describe("ExpenseForm: editing", () => {
     expect(w.sent[0].body).toMatchObject({ currency: "JPY", fxRate: 0.21 });
   });
 
-  it("doesn't revive a dormant pin (quoted in an old default currency) on save", async () => {
+  it("doesn't revive a dormant pin (quoted in an old settlement currency) on save", async () => {
     const w = writes({ ok: true });
     renderForm(
       { initial: initial({ currency: "JPY", fxRate: 0.21, fxQuote: "USD" }) },

@@ -137,7 +137,7 @@ test.describe("Members without an account", () => {
   }) => {
     const db = drizzle(dbPool, { schema });
     const created = await authedPage.request.post("/api/groups", {
-      data: { title: `E2E delete ghost ${Date.now()}`, defaultCurrency: "TWD" },
+      data: { title: `E2E delete ghost ${Date.now()}`, settlementCurrency: "TWD" },
     });
     const { id } = (await created.json()) as { id: number };
     try {

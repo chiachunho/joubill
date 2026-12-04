@@ -14,7 +14,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * The caller's own net balance in each of their groups, in that group's default currency (they
+ * The caller's own net balance in each of their groups, in that group's settlement currency (they
  * are never added up). Separate from `GET /api/me/groups` so the list shows at once and the
  * balances, which convert every record, fill in after it. Only the `MY_BALANCES_LIMIT` most
  * recently updated groups get one; the rest of the list shows none.
@@ -23,7 +23,7 @@ export const GET = withAuth(async (req: Request) => {
   const auth = await getAuth(req);
 
   const rows = await db
-    .select({ id: groups.id, defaultCurrency: groups.defaultCurrency })
+    .select({ id: groups.id, settlementCurrency: groups.settlementCurrency })
     .from(groups)
     .innerJoin(groupMembers, eq(groupMembers.groupId, groups.id))
     .where(eq(groupMembers.userId, auth.user.id))
@@ -35,9 +35,9 @@ export const GET = withAuth(async (req: Request) => {
   // balance, rather than failing the whole response and blanking every group's.
   const results = await Promise.allSettled(
     rows.map(async (g) => {
-      const all = await computeGroupBalances(g.id, g.defaultCurrency);
+      const all = await computeGroupBalances(g.id, g.settlementCurrency);
       const amount = all.find((b) => b.userId === auth.user.id)?.amount ?? 0;
-      balances[g.id] = { amount, currency: g.defaultCurrency };
+      balances[g.id] = { amount, currency: g.settlementCurrency };
     }),
   );
   results.forEach((r, i) => {

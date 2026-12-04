@@ -30,7 +30,7 @@ function stubLocation(path: string) {
 const GROUP = {
   id: 7,
   title: "週末旅行",
-  defaultCurrency: "TWD",
+  settlementCurrency: "TWD",
   lastActivityAt: "2026-11-01T00:00:00Z",
 };
 
@@ -164,7 +164,7 @@ describe("GroupsHome", () => {
 
   it("shows the viewer's balance in each group, worded like the bot", async () => {
     const other = { ...GROUP, id: 8, title: "露營", lastActivityAt: "2026-11-02T00:00:00Z" };
-    const third = { ...GROUP, id: 9, title: "北海道", defaultCurrency: "JPY" };
+    const third = { ...GROUP, id: 9, title: "北海道", settlementCurrency: "JPY" };
     renderHome(webPlatform, { groups: [GROUP, other, third] }, undefined, {
       7: { amount: 1250, currency: "TWD" },
       8: { amount: 0, currency: "TWD" },

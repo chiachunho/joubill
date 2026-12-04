@@ -53,9 +53,9 @@ export function parseSettleCallback(data: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-/** `/balance`: who should receive and who should pay, in the group's default currency. */
+/** `/balance`: who should receive and who should pay, in the group's settlement currency. */
 export async function balanceView(group: Group, target: ViewTarget): Promise<GroupView> {
-  const currency = group.defaultCurrency;
+  const currency = group.settlementCurrency;
   const balances = await computeGroupBalances(group.id, currency);
   if (balances.length === 0) return { text: ALL_SETTLED };
 
@@ -78,7 +78,7 @@ export async function balanceView(group: Group, target: ViewTarget): Promise<Gro
 
 /** `/settle`: the fewest transfers that settle the group, and where to record them. */
 export async function settleView(group: Group, target: ViewTarget): Promise<GroupView> {
-  const currency = group.defaultCurrency;
+  const currency = group.settlementCurrency;
   const transfers = minimizeTransfers(await computeGroupBalances(group.id, currency));
   if (transfers.length === 0) return { text: ALL_SETTLED };
 
@@ -167,7 +167,7 @@ export async function listView(group: Group, target: ViewTarget): Promise<GroupV
 
   const lines = rows.map((r) => {
     const date = r.spentAt.slice(5, 10).replace("-", "/");
-    const cur = r.currency === group.defaultCurrency ? "" : ` ${r.currency}`;
+    const cur = r.currency === group.settlementCurrency ? "" : ` ${r.currency}`;
     const amount = `${fmtGrouped(Number(r.amount))}${cur}`;
     const who = (payers.get(r.id) ?? ["?"]).join("、");
     if (r.type === "settlement") {
@@ -202,7 +202,7 @@ export async function myBalancesView(
   const shown = groups.slice(0, MY_BALANCES_LIMIT);
   const mine = await Promise.all(
     shown.map(async (g) => {
-      const balances = await computeGroupBalances(g.id, g.defaultCurrency);
+      const balances = await computeGroupBalances(g.id, g.settlementCurrency);
       return balances.find((b) => b.userId === userId)?.amount ?? 0;
     }),
   );
@@ -212,7 +212,7 @@ export async function myBalancesView(
     const title = escapeHtml(g.title);
     const standing = standingOf(amount);
     if (standing === "settled") return `・${title} ${STANDING_LABEL.settled}`;
-    const money = `<b>${fmtGrouped(Math.abs(amount))} ${g.defaultCurrency}</b>`;
+    const money = `<b>${fmtGrouped(Math.abs(amount))} ${g.settlementCurrency}</b>`;
     return `・${title} ${STANDING_LABEL[standing]} ${money}`;
   });
 

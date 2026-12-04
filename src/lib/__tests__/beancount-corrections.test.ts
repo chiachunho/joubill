@@ -149,7 +149,7 @@ describe("a correction written into the file", () => {
     ];
     const { text, corrected } = groupToBeancount({
       groupTitle: "Trip",
-      defaultCurrency: "TWD",
+      settlementCurrency: "TWD",
       userId: U,
       accounts: ACCOUNTS,
       range: { kind: "new", since: new Date("2026-06-01T00:00:00Z") },

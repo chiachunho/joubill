@@ -335,18 +335,20 @@ describe("idSchema", () => {
 
 describe("groupCreateSchema", () => {
   it("trims the title and keeps the Chinese messages", () => {
-    const ok = groupCreateSchema.safeParse({ title: "  日本旅行  ", defaultCurrency: "JPY" });
+    const ok = groupCreateSchema.safeParse({ title: "  日本旅行  ", settlementCurrency: "JPY" });
     expect(ok.success && ok.data.title).toBe("日本旅行");
 
-    const empty = groupCreateSchema.safeParse({ title: "   ", defaultCurrency: "JPY" });
+    const empty = groupCreateSchema.safeParse({ title: "   ", settlementCurrency: "JPY" });
     expect(!empty.success && empty.error.issues[0]?.message).toBe("請輸入群組名稱");
 
-    const long = groupCreateSchema.safeParse({ title: "x".repeat(51), defaultCurrency: "JPY" });
+    const long = groupCreateSchema.safeParse({ title: "x".repeat(51), settlementCurrency: "JPY" });
     expect(!long.success && long.error.issues[0]?.message).toBe("群組名稱最多 50 字");
   });
 
-  it("rejects an unsupported default currency", () => {
-    expect(groupCreateSchema.safeParse({ title: "a", defaultCurrency: "XYZ" }).success).toBe(false);
+  it("rejects an unsupported settlement currency", () => {
+    expect(groupCreateSchema.safeParse({ title: "a", settlementCurrency: "XYZ" }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -377,7 +379,7 @@ describe("pushSubscriptionSchema", () => {
 });
 
 describe("groupCreateSchema timezone", () => {
-  const base = { title: "東京旅行", defaultCurrency: "JPY" as const };
+  const base = { title: "東京旅行", settlementCurrency: "JPY" as const };
 
   it("is optional, and takes an IANA name", () => {
     expect(groupCreateSchema.safeParse(base).success).toBe(true);

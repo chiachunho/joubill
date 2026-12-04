@@ -38,7 +38,7 @@ export type ExportRecord = {
   note: string | null;
   amount: number;
   currency: string;
-  /** Rate to the group's default currency, as resolved by `resolveRate`. */
+  /** Rate to the group's settlement currency, as resolved by `resolveRate`. */
   rate: number;
   payers: { name: string; amount: number }[];
   splits: { name: string; amount: number }[];
@@ -84,7 +84,7 @@ export type LoadedRecord = {
   note: string | null;
   amount: number;
   currency: string;
-  /** Rate to the group's default currency (`resolveRate`); 1 when `rates: false`. */
+  /** Rate to the group's settlement currency (`resolveRate`); 1 when `rates: false`. */
   rate: number;
   createdBy: number;
   payers: { userId: number; amount: number }[];
@@ -111,7 +111,7 @@ export async function loadGroupRecords(
 ): Promise<LoadedGroupRecords | null> {
   const [group] = await db.select().from(groups).where(eq(groups.id, groupId));
   if (!group) return null;
-  const quote = group.defaultCurrency;
+  const quote = group.settlementCurrency;
 
   const rows = await db
     .select()
@@ -220,6 +220,6 @@ export async function buildGroupExport(
 
   return {
     filename: exportFilename(group.title, todayIn(group.timezone, now)),
-    csv: exportRecordsToCsv(rows, group.defaultCurrency),
+    csv: exportRecordsToCsv(rows, group.settlementCurrency),
   };
 }

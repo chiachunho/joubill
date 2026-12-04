@@ -134,7 +134,7 @@ function ledgerTags(groupId: GroupId): Tag[] {
 
 /**
  * Balances, stats and every record's converted amount are derived from the
- * group's rates and default currency, so a change to either refreshes all of it.
+ * group's rates and settlement currency, so a change to either refreshes all of it.
  */
 function derivedFromRatesTags(groupId: GroupId): Tag[] {
   return [
@@ -698,7 +698,7 @@ const baseApi = createApi({
     // ---- creating and joining a group ------------------------------------------------
     createGroup: build.mutation<
       CreateGroupResponse,
-      { title: string; defaultCurrency: string; timezone: string }
+      { title: string; settlementCurrency: string; timezone: string }
     >({
       query: (body) => ({ url: "/api/groups", method: "POST", body }),
       invalidatesTags: [tag("Me", "LIST"), tag("GroupPhotos", "LIST")],
@@ -976,14 +976,14 @@ export const api = baseApi.injectEndpoints({
           : [tag("MyGroupNotifications", "ME"), "GroupNotifications"],
     }),
     /**
-     * The 貨幣與匯率 page's one 儲存 (issue #195): default currency and time zone in one PATCH,
-     * whichever changed. A new default currency re-converts everything and deletes the custom
+     * The 貨幣與匯率 page's one 儲存 (issue #195): settlement currency and time zone in one PATCH,
+     * whichever changed. A new settlement currency re-converts everything and deletes the custom
      * rates quoted in the old one, so the derived tags refresh. No optimistic edit: the page
      * keeps its own unsaved copy until this answers.
      */
     updateGroupSettings: build.mutation<
       SettingsResponse,
-      { groupId: GroupId; defaultCurrency?: string; timezone?: string }
+      { groupId: GroupId; settlementCurrency?: string; timezone?: string }
     >({
       query: ({ groupId, ...body }) => ({
         url: `/api/groups/${groupId}/settings`,

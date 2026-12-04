@@ -19,7 +19,7 @@ const params = Object.assign(Promise.resolve({ id: "7" }), {
   value: { id: "7" },
 });
 
-const SETTINGS = { defaultCurrency: "TWD", timezone: "Asia/Taipei" };
+const SETTINGS = { settlementCurrency: "TWD", timezone: "Asia/Taipei" };
 const JPY = { id: 1, base: "JPY", quote: "TWD", rate: 0.22, updatedAt: "2026-01-01T00:00:00Z" };
 const KRW = { id: 2, base: "KRW", quote: "TWD", rate: 0.024, updatedAt: "2026-01-01T00:00:00Z" };
 
@@ -40,7 +40,7 @@ function renderPage(
   const request = fakeRequest({
     "/api/groups/7/settings": SETTINGS,
     "/api/groups/7/rates": (init: RequestInit | undefined) =>
-      init?.method && init.method !== "GET" ? { ok: true } : { defaultCurrency: "TWD", rates },
+      init?.method && init.method !== "GET" ? { ok: true } : { settlementCurrency: "TWD", rates },
     "/api/groups/7/rates/effective?base=JPY&quote=TWD": effective(0.2087),
     "/api/groups/7/rates/effective?base=KRW&quote=TWD": effective(0.023),
     "/api/groups/7/rates/effective?base=JPY&counts=1": effective(0.2087),
@@ -151,7 +151,7 @@ describe("GroupRatesPage", () => {
   });
 });
 
-describe("GroupRatesPage: the default currency's advice", () => {
+describe("GroupRatesPage: the settlement currency's advice", () => {
   it("says to pick the currency the group settles up in", async () => {
     renderPage([]);
     expect(await screen.findByText(/選大家最後要用來還錢的貨幣/)).toBeInTheDocument();

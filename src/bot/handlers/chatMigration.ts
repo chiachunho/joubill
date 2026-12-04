@@ -51,7 +51,7 @@ export async function absorbGroup(
   intoId: number,
   { ex = db, keepSurvivorCurrency = false }: { ex?: Executor; keepSurvivorCurrency?: boolean } = {},
 ) {
-  // Carry the configured default currency across. The surviving row is usually
+  // Carry the configured settlement currency across. The surviving row is usually
   // one registerUser auto-created seconds ago, so it still holds the TWD default
   // while the absorbed row is the one someone actually set up — without this, a
   // JPY group silently reverts on upgrade and every custom rate just copied over
@@ -59,13 +59,13 @@ export async function absorbGroup(
   // its currency is what existing balances were converted against, and
   // overwriting it would restate them.
   const [from] = await ex
-    .select({ defaultCurrency: groups.defaultCurrency })
+    .select({ settlementCurrency: groups.settlementCurrency })
     .from(groups)
     .where(eq(groups.id, fromId));
   if (!keepSurvivorCurrency && from && !(await hasRecords(intoId, ex))) {
     await ex
       .update(groups)
-      .set({ defaultCurrency: from.defaultCurrency, updatedAt: new Date() })
+      .set({ settlementCurrency: from.settlementCurrency, updatedAt: new Date() })
       .where(eq(groups.id, intoId));
   }
 

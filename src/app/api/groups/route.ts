@@ -28,7 +28,7 @@ export const POST = withAuth(async (req: Request) => {
       .insert(groups)
       .values({
         title: parsed.data.title,
-        defaultCurrency: parsed.data.defaultCurrency,
+        settlementCurrency: parsed.data.settlementCurrency,
         timezone: parsed.data.timezone ?? DEFAULT_TIME_ZONE,
       })
       .returning();

@@ -130,7 +130,7 @@ type CardData = {
     /** `YYYY-MM-DD`. */
     spentAt: string;
   };
-  defaultCurrency: string;
+  settlementCurrency: string;
   /**
    * The AI assistant that entered it and the person whose connection it was (issue #150),
    * for the "✦ 小明 透過 Claude 記錄" line. Null for anything a person entered.
@@ -161,7 +161,7 @@ export async function loadCard(expenseId: number): Promise<CardData | null> {
       createdBy: expenses.createdBy,
       receiptFileId: expenses.receiptFileId,
       spentAt: expenses.spentAt,
-      defaultCurrency: groups.defaultCurrency,
+      settlementCurrency: groups.settlementCurrency,
     })
     .from(expenses)
     .innerJoin(groups, eq(groups.id, expenses.groupId))
@@ -199,7 +199,7 @@ export async function loadCard(expenseId: number): Promise<CardData | null> {
       ...expense,
       amount: n(expense.amount),
     },
-    defaultCurrency: expense.defaultCurrency,
+    settlementCurrency: expense.settlementCurrency,
     mcp: via ? { via, creator: creator ?? null } : null,
     payers: payerRows.map(({ paid: _paid, ...user }) => user),
     payerAmounts: payerRows.map((r) => n(r.paid)),
@@ -257,17 +257,17 @@ const MODE_HINT: Partial<Record<CardMode, string>> = {
 };
 
 async function cardText(card: CardData, mode: CardMode): Promise<string> {
-  const { expense, defaultCurrency } = card;
+  const { expense, settlementCurrency } = card;
 
   let converted: { amount: number; currency: string } | null = null;
-  if (expense.currency !== defaultCurrency) {
+  if (expense.currency !== settlementCurrency) {
     // Best-effort only: a failed FX lookup must never block showing the expense.
     try {
       const rateCtx = await loadGroupRateContext(expense.groupId);
-      const rate = await getRate(expense.currency, defaultCurrency, expense.spentAt, rateCtx);
+      const rate = await getRate(expense.currency, settlementCurrency, expense.spentAt, rateCtx);
       converted = {
         amount: Math.round(expense.amount * rate * 100) / 100,
-        currency: defaultCurrency,
+        currency: settlementCurrency,
       };
     } catch {
       /* no conversion */
@@ -420,7 +420,7 @@ async function cardKeyboard(
   const codes = await currencyChoices(
     card.expense.groupId,
     card.expense.currency,
-    card.defaultCurrency,
+    card.settlementCurrency,
   );
   for (const code of codes) {
     kb.text(choice(code, code === card.expense.currency, "single"), `exp:curs:${id}:${code}`);

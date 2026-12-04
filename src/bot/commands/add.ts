@@ -242,7 +242,7 @@ export async function handleAddParsed(
       .values({
         groupId: group.id,
         amount: parsed.amount.toFixed(2),
-        currency: parsed.currency ?? group.defaultCurrency,
+        currency: parsed.currency ?? group.settlementCurrency,
         description: parsed.description,
         createdBy: payer.id,
         // Today in the group's zone: the day the rate is looked up for.
