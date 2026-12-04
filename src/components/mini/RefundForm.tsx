@@ -2,13 +2,12 @@
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-
-import { GroupRateLine } from "@/components/mini/GroupRateLine";
-import type { SettlementMode } from "@/lib/settlement-mode";
 import { usePathname, useRouter } from "next/navigation";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { ArrowLeft, Calendar as CalendarIcon, Check, ChevronRight, X } from "lucide-react";
 
+import { GroupRateLine } from "@/components/mini/GroupRateLine";
+import type { SettlementMode } from "@/lib/settlement-mode";
 import { Panel } from "@/components/mini/Panel";
 import { useAuthMode } from "@/components/AuthProvider";
 import { Avatar } from "@/components/mini/Avatar";

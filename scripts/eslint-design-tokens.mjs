@@ -169,6 +169,33 @@ export function textSizeClasses(text) {
   return text.split(/\s+/).filter((t) => t && TEXT_SIZE.test(utilityOf(t)));
 }
 
+/**
+ * Every string a className expression can produce: a literal, a template's fixed parts, and the
+ * strings inside `cn(…)` / `clsx(…)` calls, conditionals and `&&` / `||`.
+ */
+export function classStrings(node) {
+  if (!node) return [];
+  switch (node.type) {
+    case "Literal":
+      return typeof node.value === "string" ? [node.value] : [];
+    case "TemplateLiteral":
+      return [
+        ...node.quasis.map((q) => q.value.cooked ?? q.value.raw),
+        ...node.expressions.flatMap(classStrings),
+      ];
+    case "CallExpression":
+      return node.arguments.flatMap(classStrings);
+    case "ConditionalExpression":
+      return [...classStrings(node.consequent), ...classStrings(node.alternate)];
+    case "LogicalExpression":
+      return [...classStrings(node.left), ...classStrings(node.right)];
+    case "ArrayExpression":
+      return node.elements.flatMap(classStrings);
+    default:
+      return [];
+  }
+}
+
 let cachedTheme;
 
 export const tokensRule = {
@@ -192,13 +219,9 @@ export const tokensRule = {
         const el = node.parent;
         if (el?.type !== "JSXOpeningElement" || !SIZED_BY_PROP.has(el.name?.name)) return;
         const value = node.value;
-        const text =
-          value?.type === "Literal"
-            ? value.value
-            : value?.type === "JSXExpressionContainer" && value.expression.type === "Literal"
-              ? value.expression.value
-              : null;
-        if (typeof text !== "string") return;
+        const text = classStrings(
+          value?.type === "JSXExpressionContainer" ? value.expression : value,
+        ).join(" ");
         for (const token of textSizeClasses(text)) {
           context.report({
             node,

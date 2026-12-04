@@ -1,5 +1,6 @@
 "use client";
 
+import { type KeyboardEvent, useRef } from "react";
 import { Check } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -31,17 +32,42 @@ export function SettlementModeTiles({
   disabled?: boolean;
 }) {
   const foreign = exampleForeignCurrency(currency);
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Roving focus, as a radiogroup promises (like SegmentedControl): one Tab stop, the chosen
+  // tile, and the arrow keys move both focus and the choice.
+  function onKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const last = SETTLEMENT_MODES.length - 1;
+    const next =
+      e.key === "ArrowRight" || e.key === "ArrowDown"
+        ? index === last
+          ? 0
+          : index + 1
+        : e.key === "ArrowLeft" || e.key === "ArrowUp"
+          ? index === 0
+            ? last
+            : index - 1
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? last
+              : null;
+    if (next === null) return;
+    e.preventDefault();
+    refs.current[next]?.focus();
+    if (SETTLEMENT_MODES[next] !== value) onChange(SETTLEMENT_MODES[next]);
+  }
   return (
     // Side by side only where each tile fits its example on one line (1,220 TWD + 5,500 JPY
-    // needs ~116px, plus the paddings: ~162px a tile); narrower, they stack. A container query,
+    // needs ~116px, plus the paddings: ~162px a tile, so 22rem leaves room for a wider font or
+    // currency pair); narrower, they stack. A container query,
     // since 貨幣與匯率 puts them inside a panel row and 建立群組 doesn't.
     <div className="@container">
       <div
         role="radiogroup"
         aria-label="結算方式"
-        className="grid grid-cols-1 gap-2 @min-[21rem]:grid-cols-2"
+        className="grid grid-cols-1 gap-2 @min-[22rem]:grid-cols-2"
       >
-        {SETTLEMENT_MODES.map((mode) => {
+        {SETTLEMENT_MODES.map((mode, i) => {
           const selected = mode === value;
           return (
             <button
@@ -49,10 +75,15 @@ export function SettlementModeTiles({
               type="button"
               role="radio"
               aria-checked={selected}
+              tabIndex={selected ? 0 : -1}
+              ref={(el) => {
+                refs.current[i] = el;
+              }}
               disabled={disabled}
               onClick={() => onChange(mode)}
+              onKeyDown={(e) => onKeyDown(e, i)}
               className={cn(
-                "relative flex flex-col gap-2 rounded-2xl border bg-background/60 p-3 text-left transition-colors disabled:opacity-50",
+                "relative flex flex-col gap-2 rounded-2xl border bg-background/60 p-3 text-left transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-hidden disabled:opacity-50",
                 selected
                   ? "border-primary ring-1 ring-primary"
                   : "border-border hover:bg-accent/30",

@@ -210,6 +210,21 @@ describe("GroupRatesPage: 結算方式", () => {
     expect(merged).toHaveAttribute("aria-checked", "false");
   });
 
+  it("moves the choice with the arrow keys, one Tab stop for the group", async () => {
+    renderPage([], {
+      "/api/groups/7/settings/preview": PREVIEW,
+      "/api/groups/7/members": MEMBERS,
+    });
+    const merged = await screen.findByRole("radio", { name: /合併換算/ });
+    const kept = screen.getByRole("radio", { name: /保留各幣別/ });
+    expect(merged).toHaveAttribute("tabindex", "0");
+    expect(kept).toHaveAttribute("tabindex", "-1");
+
+    fireEvent.keyDown(merged, { key: "ArrowRight" });
+    expect(kept).toHaveAttribute("aria-checked", "true");
+    expect(kept).toHaveFocus();
+  });
+
   it("shows each balance before and after, adds the currency in use, and saves them together", async () => {
     const request = renderPage([], {
       "/api/groups/7/settings/preview": PREVIEW,

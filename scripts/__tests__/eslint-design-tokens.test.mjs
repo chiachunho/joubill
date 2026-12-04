@@ -172,3 +172,22 @@ describe("design/tokens rule: select sizes", () => {
     ).toEqual([]);
   });
 });
+
+describe("design/tokens rule: select sizes through class helpers", () => {
+  const lint = (code) =>
+    new Linter({ configType: "flat" }).verify(code, {
+      languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
+      plugins: { design: plugin },
+      rules: { "design/tokens": "error" },
+    });
+
+  it("finds a text size inside cn(), a template or a conditional", () => {
+    const messages = lint(`
+      const a = <SelectTrigger className={cn("h-8", ok && "text-sm")} />;
+      const b = <SelectTrigger className={\`w-24 \${x} text-xs\`} />;
+      const c = <TimeZoneSelect className={ok ? "border-0" : "text-base"} />;
+      const d = <SelectTrigger className={cn("w-24", ok && "border-0")} />;
+    `);
+    expect(messages.map((m) => m.line)).toEqual([2, 3, 4]);
+  });
+});
