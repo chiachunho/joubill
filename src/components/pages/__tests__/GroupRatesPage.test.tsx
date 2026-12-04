@@ -99,6 +99,22 @@ describe("GroupRatesPage", () => {
     );
   });
 
+  it("says 已儲存 once the save went through, until the next change", async () => {
+    renderPage([JPY]);
+    const field = await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" });
+    fireEvent.change(field, { target: { value: "0.23" } });
+    expect(screen.queryByText("已儲存")).not.toBeInTheDocument();
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+
+    expect(await screen.findByRole("status")).toHaveTextContent("已儲存");
+    fireEvent.change(screen.getByRole("textbox", { name: "1 JPY 換多少 TWD" }), {
+      target: { value: "0.24" },
+    });
+    expect(screen.queryByText("已儲存")).not.toBeInTheDocument();
+  });
+
   it("fills an emptied field back with today's market rate when it is left", async () => {
     renderPage([JPY]);
     const field = await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" });
