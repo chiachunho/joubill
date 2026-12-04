@@ -314,12 +314,13 @@ export function GroupRatesPage({
             <div className="flex items-center gap-3">
               <IconTile icon={Clock} />
               <span className="flex-1 text-sm">時區</span>
-              <div className="w-60 max-w-[70%]">
+              {/* As wide as the zone it shows, at the row's end like 結算貨幣 above. */}
+              <div className="flex max-w-[70%] min-w-0 justify-end">
                 <TimeZoneSelect
                   value={timezone}
                   disabled={saving}
                   size="sm"
-                  className="border-0 bg-background/60"
+                  className="w-auto max-w-full gap-2 border-0 bg-background/60"
                   onChange={(tz) => setDraftTimezone(tz === settings.timezone ? null : tz)}
                 />
               </div>
