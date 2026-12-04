@@ -278,8 +278,24 @@ export async function previewSettlementChange(
   groupId: number,
   draft: SettlementDraft,
 ): Promise<SettlementPreview | null> {
-  const plan = await planSettlementChange(groupId, draft);
-  if (!plan) return null;
+  const planned = await planSettlementChange(groupId, draft);
+  if (!planned) return null;
+  // With neither 結算方式 nor 結算貨幣 changing, the page sends no PATCH (only the rate list's
+  // own requests), so the market rates a plan would fill in are not written: leave them out.
+  const settingsChange =
+    planned.to.settlementMode !== planned.from.settlementMode ||
+    planned.to.settlementCurrency !== planned.from.settlementCurrency;
+  const filled = new Set(planned.writes.filter((w) => w.source === "market").map((w) => w.base));
+  const plan = settingsChange
+    ? planned
+    : {
+        ...planned,
+        writes: planned.writes.filter((w) => w.source !== "market"),
+        unavailable: [],
+        finalRates: planned.finalRates.filter(
+          (r) => !(r.quote === planned.to.settlementCurrency && filled.has(r.base)),
+        ),
+      };
   const { from, to } = plan;
   const afterCtx: GroupRateContext = {
     overrides: buildOverrideMap(

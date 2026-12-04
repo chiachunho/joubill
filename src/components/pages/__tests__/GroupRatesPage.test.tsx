@@ -58,9 +58,13 @@ function renderPage(
   return request;
 }
 
+// The balance preview is a POST that writes nothing.
 const writes = (request: ReturnType<typeof fakeRequest>) =>
   request.mock.calls
-    .filter(([, init]) => init?.method && init.method !== "GET")
+    .filter(
+      ([path, init]) =>
+        init?.method && init.method !== "GET" && !String(path).endsWith("/settings/preview"),
+    )
     .map(([path, init]) => [init?.method, path, init?.body ? JSON.parse(String(init.body)) : null]);
 
 describe("GroupRatesPage", () => {
@@ -322,6 +326,74 @@ describe("GroupRatesPage: 結算方式", () => {
   });
 });
 
+describe("GroupRatesPage: balance preview for a rate change", () => {
+  const previewBodies = (request: ReturnType<typeof fakeRequest>) =>
+    request.mock.calls
+      .filter(([path]) => path === "/api/groups/7/settings/preview")
+      .map(([, init]) => JSON.parse(String(init?.body)));
+  const MERGED_PREVIEW = {
+    ...PREVIEW,
+    to: { settlementCurrency: "TWD", settlementMode: "merged" },
+    newRates: [],
+  };
+
+  it("shows the balances a ticked rate change moves, and none for one that locks old records", async () => {
+    const request = renderPage([JPY], {
+      "/api/groups/7/rates/effective?base=JPY&counts=1": effective(0.2087, 9),
+      "/api/groups/7/settings/preview": MERGED_PREVIEW,
+      "/api/groups/7/members": MEMBERS,
+    });
+    fireEvent.change(await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" }), {
+      target: { value: "0.23" },
+    });
+    expect(await screen.findByText("儲存後，餘額會這樣變（TWD）")).toBeInTheDocument();
+
+    // Unticked, the old records keep their rate: the preview gets no edit, so nothing moves.
+    const jpy = await screen.findByRole("checkbox", { name: "JPY 的 9 筆也改用 0.23" });
+    await waitFor(() => expect(previewBodies(request).at(-1)).toEqual({}));
+    fireEvent.click(jpy);
+    await waitFor(() =>
+      expect(previewBodies(request).at(-1)).toEqual({
+        rateEdits: { put: [{ base: "JPY", rate: 0.23 }], remove: [] },
+      }),
+    );
+    expect(await screen.findByText("小明")).toBeInTheDocument();
+  });
+
+  it("previews a changed rate under 保留各幣別, where it applies to every record", async () => {
+    const request = renderPage([], {
+      "/api/groups/7/settings": { ...SETTINGS, settlementMode: "per_currency" },
+      "/api/groups/7/rates": (init: RequestInit | undefined) =>
+        init?.method && init.method !== "GET"
+          ? { ok: true }
+          : {
+              settlementCurrency: "TWD",
+              settlementMode: "per_currency",
+              recordCounts: { JPY: 9 },
+              rates: [{ ...JPY, recordCount: 9 }],
+            },
+      "/api/groups/7/settings/preview": PREVIEW,
+      "/api/groups/7/members": MEMBERS,
+    });
+    fireEvent.change(await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" }), {
+      target: { value: "0.23" },
+    });
+    await waitFor(() =>
+      expect(previewBodies(request).at(-1)).toEqual({
+        rateEdits: { put: [{ base: "JPY", rate: 0.23 }], remove: [] },
+      }),
+    );
+    expect(await screen.findByText("儲存後，餘額會這樣變（TWD）")).toBeInTheDocument();
+  });
+
+  it("shows no box while the rate list is as saved", async () => {
+    const request = renderPage([JPY]);
+    await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" });
+    expect(screen.queryByText(/儲存後，餘額會這樣變/)).not.toBeInTheDocument();
+    expect(previewBodies(request)).toEqual([]);
+  });
+});
+
 describe("GroupRatesPage: under 保留各幣別", () => {
   function renderKept(rates: object[], recordCounts: Record<string, number>) {
     return renderPage([], {
@@ -381,7 +453,7 @@ describe("GroupRatesPage: under 保留各幣別", () => {
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
     await waitFor(() =>
-      expect(writes(request).filter(([method]) => method !== "POST")).toEqual([
+      expect(writes(request)).toEqual([
         ["PATCH", "/api/groups/7/settings", { settlementMode: "merged" }],
         ["DELETE", "/api/groups/7/rates?base=JPY&quote=TWD", null],
       ]),

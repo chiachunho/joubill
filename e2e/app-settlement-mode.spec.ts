@@ -234,6 +234,35 @@ test.describe("結算方式", () => {
     });
   });
 
+  test("a rate change alone previews the balance the save leaves", async ({
+    authedPage,
+    seeded,
+    dbPool,
+  }) => {
+    const { request } = authedPage;
+    const day = "2018-08-01";
+    await withMarketRates(dbPool, "SGD", { [day]: 20 }, async () => {
+      await lend(request, seeded, "SGD", { spentAt: day });
+      const put = (rate: number) =>
+        request.put(`/api/groups/${seeded.groupId}/rates`, {
+          data: { base: "SGD", quote: "TWD", rate, lockExisting: false },
+        });
+      expect((await put(25)).ok()).toBe(true);
+
+      // No 結算方式 or 結算貨幣 change: only the list's own PUT, applied to every old record.
+      const p = await preview(request, seeded.groupId, {
+        rateEdits: { put: [{ base: "SGD", rate: 30 }], remove: [] },
+      });
+      expect(p.newRates).toEqual([]);
+      expect(p.balances.find((b) => b.userId === seeded.userId)?.after).toBeCloseTo(
+        150 + 100 * 30,
+        2,
+      );
+      expect((await put(30)).ok()).toBe(true);
+      expect(await balances(request, seeded.groupId)).toEqual(afterOf(p));
+    });
+  });
+
   test("rates are refused with 合併換算, and nothing else in the request is saved", async ({
     authedPage,
     seeded,
