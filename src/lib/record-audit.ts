@@ -17,24 +17,31 @@ import {
  * `src/lib/record-mutation.ts`.
  */
 
-export type AuditAction =
-  | "created"
-  | "updated"
-  | "deleted"
-  | "rate_locked"
-  | "member_joined"
-  | "invite_reset"
-  | "chat_linked"
-  | "chat_unlinked"
-  | "timezone_changed"
-  | "notice_thread_changed"
-  | "group_renamed"
-  | "group_photo_changed"
-  | "member_claimed"
-  | "account_merged"
-  | "settlement_mode_changed"
-  | "settlement_currency_changed"
-  | "group_rate_created";
+/**
+ * Every action the log stores. A runtime list so a test can check each fits
+ * `record_audit_log.action`: a longer one fails the insert, which `writeLog` swallows, so the
+ * event would silently never be written (`settlement_currency_changed` once did).
+ */
+export const AUDIT_ACTIONS = [
+  "created",
+  "updated",
+  "deleted",
+  "rate_locked",
+  "member_joined",
+  "invite_reset",
+  "chat_linked",
+  "chat_unlinked",
+  "timezone_changed",
+  "notice_thread_changed",
+  "group_renamed",
+  "group_photo_changed",
+  "member_claimed",
+  "account_merged",
+  "settlement_mode_changed",
+  "settlement_currency_changed",
+  "group_rate_created",
+] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 /**
  * Where a change came from. `"app"` is the Mini App / Web App; `"mcp"` is a linked
  * application writing through the MCP server (its `mcp_connection_id` says which one).

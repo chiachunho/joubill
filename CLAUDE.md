@@ -527,6 +527,9 @@ Other things to know:
   the day's real edits. The affected ids ride in the JSONB payload so a single
   record's history can still explain why its converted amount moved;
   `loadRecordHistory` matches them with a `@>` containment check.
+- **A new action goes in `AUDIT_ACTIONS`** (`record-audit.ts`), and must fit
+  `record_audit_log.action` (`varchar(32)`; `record-audit.test.ts` checks): `writeLog`
+  swallows a failed insert, so a too-long action is an event that is never written.
 - **An empty diff writes no row.** The expense PATCH replaces payers and splits
   wholesale on every save, so `diffRecords` (pure, unit-tested) decides whether
   anything a reader cares about actually moved.
