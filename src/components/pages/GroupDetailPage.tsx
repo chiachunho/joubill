@@ -41,6 +41,8 @@ import {
 import { useLocalPref } from "@/lib/use-local-pref";
 import { describeError } from "@/lib/api-error";
 import { fmt, monthLabel } from "@/lib/format";
+import { fmtGrouped } from "@/lib/money";
+import { byCurrencyLine } from "@/lib/settlement-mode";
 import { labelUser } from "@/lib/label";
 import { useAutoLoadMore } from "@/lib/use-auto-load-more";
 import { minimizeTransfers } from "@/lib/settlement-core";
@@ -214,6 +216,8 @@ export function GroupDetailPage({
   }
 
   const allSettled = balance.balances.length === 0;
+  // 保留各幣別 (issue #201): each balance lists what it is made of, per original currency.
+  const showByCurrency = balance.settlementMode === "per_currency";
   // "All settled" says nothing for a group of one, and the card takes its place.
   const onlyMember =
     allSettled &&
@@ -290,7 +294,14 @@ export function GroupDetailPage({
             {balance.balances.map((b) => (
               <div key={b.userId} className="flex items-center gap-3 px-4 py-3">
                 <Avatar src={getPhoto(b.userId)} name={labelUser(b)} userId={b.userId} size="sm" />
-                <span className="flex-1 text-sm">{labelUser(b, selfUserId)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm">{labelUser(b, selfUserId)}</span>
+                  {showByCurrency && b.byCurrency.some((c) => c.currency !== balance.currency) && (
+                    <span className="block text-xs num text-muted-foreground">
+                      {byCurrencyLine(b.byCurrency, fmtGrouped)}
+                    </span>
+                  )}
+                </span>
                 <span
                   className={`text-sm font-semibold num ${
                     b.amount > 0

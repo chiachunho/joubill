@@ -99,6 +99,16 @@ test.describe("Mini App", () => {
       await expect(page.getByText(seeded.groupTitle, { exact: true }).first()).toBeVisible();
     });
 
+    test("貨幣與匯率 shows the 結算方式 tiles", async ({ page, seeded }) => {
+      await openMini(page, `/groups/${seeded.groupId}/settings/rates`, seeded);
+      await expect(page.getByRole("radio", { name: /合併換算/ })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await page.getByRole("radio", { name: /保留各幣別/ }).click();
+      await expect(page.getByText("儲存後，餘額會這樣變（TWD）")).toBeVisible();
+    });
+
     test("group page lists the seeded expense", async ({ page, seeded }) => {
       await openMini(page, `/groups/${seeded.groupId}`, seeded);
       await expect(page.getByRole("heading", { name: seeded.groupTitle })).toBeVisible();

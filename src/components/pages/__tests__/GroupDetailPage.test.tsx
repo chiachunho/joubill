@@ -103,6 +103,46 @@ async function renderPage(platform: Platform, request = pageRequest()) {
   await screen.findByRole("button", { name: "標記已還" });
 }
 
+describe("GroupDetailPage: 保留各幣別", () => {
+  const withParts = (mode: string) => ({
+    currency: "TWD",
+    settlementMode: mode,
+    balances: [
+      {
+        ...BALANCE.balances[0],
+        byCurrency: [
+          { currency: "TWD", amount: -1220 },
+          { currency: "JPY", amount: 5500 },
+        ],
+      },
+      {
+        ...BALANCE.balances[1],
+        byCurrency: [
+          { currency: "TWD", amount: 1220 },
+          { currency: "JPY", amount: -5500 },
+        ],
+      },
+    ],
+  });
+
+  it("lists what each balance is made of, per currency", async () => {
+    await renderPage(
+      fakePlatform("/app"),
+      pageRequest({ "/api/groups/7/balance": withParts("per_currency") }),
+    );
+    expect(screen.getByText("-1,220 TWD + 5,500 JPY")).toBeInTheDocument();
+    expect(screen.getByText("1,220 TWD - 5,500 JPY")).toBeInTheDocument();
+  });
+
+  it("lists nothing under 合併換算", async () => {
+    await renderPage(
+      fakePlatform("/app"),
+      pageRequest({ "/api/groups/7/balance": withParts("merged") }),
+    );
+    expect(screen.queryByText(/JPY/)).not.toBeInTheDocument();
+  });
+});
+
 describe("GroupDetailPage", () => {
   it.each([
     ["/mini", "/app"],

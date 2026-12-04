@@ -19,6 +19,8 @@ export type MeResponse = {
     id: number;
     title: string;
     settlementCurrency: string;
+    /** 結算方式 (issue #201): the record forms hide the rate field under 保留各幣別. */
+    settlementMode: SettlementMode;
     /** ISO time anything in the group's ledger last changed, by anyone; the group's creation if never. */
     lastActivityAt: string;
   }>;

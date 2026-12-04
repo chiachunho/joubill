@@ -19,7 +19,64 @@ export type DraftRow = {
   removed: boolean;
   /** Today's market rate as the field shows it, once known: what an empty field stands for. */
   fallback?: string;
+  /**
+   * Added by switching to 保留各幣別 (issue #201): a currency in use with no rate yet. Its field
+   * starts empty with today's market rate as the placeholder, and an empty one is left for the
+   * save to fill at that rate.
+   */
+  auto?: boolean;
 };
+
+/**
+ * The rows a switch to 保留各幣別 adds: one per currency the preview says will get today's
+ * market rate (`newRates`), unless the list already has a row for it.
+ */
+export function autoRows(
+  rows: DraftRow[],
+  newRates: Array<{ base: string; quote: string; rate: number }>,
+  settlementCurrency: string,
+): DraftRow[] {
+  const listed = new Set(rows.map((r) => r.base));
+  return newRates
+    .filter((r) => r.quote === settlementCurrency && !listed.has(r.base))
+    .map((r) => ({
+      key: `auto-${r.base}`,
+      base: r.base,
+      input: "",
+      saved: null,
+      removed: false,
+      fallback: fmtRate(r.rate),
+      auto: true,
+    }));
+}
+
+/**
+ * The `rates` a switch to 保留各幣別 sends with `PATCH …/settings`: every rate the list would
+ * write, except an added row left empty, which the server fills at today's market rate itself.
+ */
+export function switchRates(
+  rows: DraftRow[],
+  changes: RateChange[],
+): Array<{ base: string; rate: number }> {
+  const leftEmpty = new Set(
+    rows.filter((r) => r.auto && !r.removed && r.input.trim() === "").map((r) => r.base),
+  );
+  return changes.flatMap((c) =>
+    c.kind === "put" && !leftEmpty.has(c.base) ? [{ base: c.base, rate: c.rate }] : [],
+  );
+}
+
+/**
+ * The rate each listed currency will use, as the field shows it (typed, else its fallback),
+ * for the preview's `?`: 「過去的 JPY 紀錄都改用 0.2087 換算」.
+ */
+export function listedRates(rows: DraftRow[]): Array<{ base: string; rate: string }> {
+  return rows.flatMap((r) => {
+    if (r.removed || r.base === "") return [];
+    const rate = parseRate(r.input.trim() === "" ? (r.fallback ?? "") : r.input);
+    return rate === null ? [] : [{ base: r.base, rate: fmtRate(rate) }];
+  });
+}
 
 /**
  * A rate for display, such as a market rate offered as the field's fallback: 8 significant
@@ -133,14 +190,21 @@ export function locksExisting(opts: {
  * The grey line under 結算貨幣 once another currency is picked, in place of the confirmation
  * dialog that used to ask (issue #195): what saving a new settlement currency does to the ledger.
  */
-export function settlementCurrencyChangeHint(from: string, to: string): string {
+export function settlementCurrencyChangeHint(
+  from: string,
+  to: string,
+  mode: "merged" | "per_currency" = "merged",
+): string {
+  // Under 保留各幣別 the save resets every foreign currency in use to one group rate at today's
+  // market rate (`planSettlementChange`), instead of leaving records on per-day market rates.
+  if (mode === "per_currency") {
+    return `儲存後整本帳改換算成 ${to}：換成 ${from} 的自訂匯率會刪除，用過的外幣都改用今天的市場匯率當新的匯率（存了之後可以在下面改）。`;
+  }
   return `儲存後整本帳改換算成 ${to}：換成 ${from} 的自訂匯率會刪除，紀錄上自己填的匯率暫停使用（改回 ${from} 時恢復），都改用紀錄當天的市場匯率。`;
 }
 
 /**
- * What the settlement currency is for, under the 結算貨幣 select on 建立群組 and 貨幣與匯率: pick
- * the currency the group will settle up in, so it never needs changing (a change re-converts
- * the whole ledger at market rates and deletes the custom rates quoted in the old one).
+ * What the settlement currency is for, beside the 結算貨幣 select on 建立群組 and 貨幣與匯率
+ * (issue #201): short, because what a change does is written next to it when it happens.
  */
-export const SETTLEMENT_CURRENCY_PURPOSE =
-  "選大家最後要用來還錢的貨幣，例如出國玩、回國用台幣結清就選 TWD。餘額和「怎麼還」都用它計算；之後再改，整本帳會用市場匯率重新換算。";
+export const SETTLEMENT_CURRENCY_PURPOSE = "大家最後用來還錢的貨幣";

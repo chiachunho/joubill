@@ -109,6 +109,9 @@ export function sameOffset(a: string, b: string, at: Date = new Date()): boolean
  */
 export const TIMEZONE_PURPOSE = "/add 會記在這個時區的今天，已記的紀錄不受影響。";
 
+/** The one-line version under 時區 on 建立群組 and 貨幣與匯率 (issue #201). */
+export const TIMEZONE_HINT = "決定 /add 記在哪一天";
+
 /** The localStorage key remembering that this device said 不用 for this group at this device zone. */
 export function timezonePromptKey(groupId: number | string, deviceTimeZone: string): string {
   return `tz-prompt-dismissed:${groupId}:${deviceTimeZone}`;

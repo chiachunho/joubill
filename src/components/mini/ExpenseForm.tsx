@@ -50,6 +50,8 @@ import { fmtGrouped, n, splitEqual } from "@/lib/money";
 import type { RefundSummary } from "@/lib/api-types";
 import { cn } from "@/lib/utils";
 import { useAuthMode } from "@/components/AuthProvider";
+import { GroupRateLine } from "@/components/mini/GroupRateLine";
+import type { SettlementMode } from "@/lib/settlement-mode";
 import { useTelegramBackButton } from "@/lib/use-tg-back-button";
 import { SUPPORTED_CURRENCIES, expenseFormSchema, type ExpenseFormValues } from "@/lib/zod";
 import {
@@ -118,6 +120,8 @@ type Initial = {
 type Props = {
   groupId: number;
   settlementCurrency: string;
+  /** 結算方式 (issue #201): under 保留各幣別 there is no rate field, only the group's rate. */
+  settlementMode?: SettlementMode;
   currentUserId: number;
   members: Member[];
   photos?: Record<number, string | null>;
@@ -439,7 +443,10 @@ export function ExpenseForm(props: Props) {
   // Read from `currentRate`, never `effectiveRate`: that keeps the previous date's or
   // currency's rate while a new one loads or after it fails, and a ≈ must not show it.
   const typedRate = parseFloat(fxRateInput);
-  const usingTypedRate = fxRateInput !== "" && Number.isFinite(typedRate) && typedRate > 0;
+  // Under 保留各幣別 a record has no rate of its own: the group's rate is the one in use.
+  const perCurrency = props.settlementMode === "per_currency";
+  const usingTypedRate =
+    !perCurrency && fxRateInput !== "" && Number.isFinite(typedRate) && typedRate > 0;
   const rateInUse = !isForeignCurrency
     ? null
     : usingTypedRate
@@ -562,10 +569,13 @@ export function ExpenseForm(props: Props) {
     const body = {
       amount: parseFloat(values.amount),
       currency: values.currency,
-      fxRate:
-        values.currency !== props.settlementCurrency && values.fxRate !== ""
-          ? parseFloat(values.fxRate)
-          : null,
+      // Under 保留各幣別 no rate is sent: an edit keeps a paused pin (`updateFxColumns`).
+      ...(!perCurrency && {
+        fxRate:
+          values.currency !== props.settlementCurrency && values.fxRate !== ""
+            ? parseFloat(values.fxRate)
+            : null,
+      }),
       description: values.description.trim() || null,
       note: values.note.trim() || null,
       payers: values.payers.map((p) => ({
@@ -689,8 +699,18 @@ export function ExpenseForm(props: Props) {
             />
           </div>
 
+          {/* Under 保留各幣別: the group's rate, changed on 貨幣與匯率 (issue #201) */}
+          {isForeignCurrency && perCurrency && (
+            <GroupRateLine
+              converted={rateInUse != null && totalAmount > 0 ? totalAmount * rateInUse : null}
+              loading={rateFetching && totalAmount > 0}
+              settlementCurrency={props.settlementCurrency}
+              ratesHref={`${appBase}/groups/${groupId}/settings/rates`}
+            />
+          )}
+
           {/* Custom FX rate (foreign-currency expenses only) */}
-          {isForeignCurrency && (
+          {isForeignCurrency && !perCurrency && (
             <FormField
               control={form.control}
               name="fxRate"

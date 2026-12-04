@@ -47,6 +47,7 @@ export function GroupExpenseNewPage({
       groupId={groupId}
       currentUserId={me.userId}
       settlementCurrency={group.settlementCurrency}
+      settlementMode={group.settlementMode}
       members={ms.members}
       photos={photos}
       returnPath={`${platform.basePath}/groups/${groupId}`}

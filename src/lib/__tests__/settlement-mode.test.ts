@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  byCurrencyLine,
   currenciesNeedingRate,
+  exampleForeignCurrency,
   foldBalances,
   isSettlementMode,
   pairBalances,
@@ -115,5 +117,39 @@ describe("pairBalances", () => {
       { userId: 2, before: -100, after: 0 },
       { userId: 3, before: 0, after: -120 },
     ]);
+  });
+});
+
+describe("byCurrencyLine", () => {
+  const f = (n: number) => n.toLocaleString("en-US");
+  it("joins the parts with +, each with its currency", () => {
+    expect(
+      byCurrencyLine(
+        [
+          { currency: "TWD", amount: 1220 },
+          { currency: "JPY", amount: 5500 },
+        ],
+        f,
+      ),
+    ).toBe("1,220 TWD + 5,500 JPY");
+  });
+
+  it("joins a negative part with - and keeps the first part's sign", () => {
+    expect(
+      byCurrencyLine(
+        [
+          { currency: "TWD", amount: -1220 },
+          { currency: "JPY", amount: -5500 },
+        ],
+        f,
+      ),
+    ).toBe("-1,220 TWD - 5,500 JPY");
+  });
+});
+
+describe("exampleForeignCurrency", () => {
+  it("is JPY, or USD when the settlement currency is JPY", () => {
+    expect(exampleForeignCurrency("TWD")).toBe("JPY");
+    expect(exampleForeignCurrency("JPY")).toBe("USD");
   });
 });

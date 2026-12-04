@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  autoRows,
   type DraftRow,
   impactLabel,
+  listedRates,
   locksExisting,
   parseRate,
   pickableCurrencies,
   planRateChanges,
   rowsFromRates,
+  settlementCurrencyChangeHint,
+  switchRates,
 } from "@/lib/rate-draft";
 
 const saved = (base: string, rate: number, input = String(rate)): DraftRow => ({
@@ -121,5 +125,54 @@ describe("locksExisting", () => {
   it("locks nothing when no record is affected, or the settlement currency is changing", () => {
     expect(locksExisting({ applyToOld: false, affected: 0, currencyChanging: false })).toBe(false);
     expect(locksExisting({ applyToOld: false, affected: 9, currencyChanging: true })).toBe(false);
+  });
+});
+
+describe("switching to 保留各幣別", () => {
+  const saved = rowsFromRates(
+    [{ id: 1, base: "KRW", quote: "TWD", rate: 0.024, updatedAt: "", recordCount: 0 }],
+    "TWD",
+  );
+  const newRates = [
+    { base: "JPY", quote: "TWD", rate: 0.20871234 },
+    { base: "KRW", quote: "TWD", rate: 0.023 },
+  ];
+
+  it("adds a row for each currency the preview fills, unless one is listed", () => {
+    const added = autoRows(saved, newRates, "TWD");
+    expect(added).toEqual([
+      expect.objectContaining({ base: "JPY", input: "", auto: true, fallback: "0.20871234" }),
+    ]);
+  });
+
+  it("leaves an added row that stayed empty to the server, and sends a typed one", () => {
+    const rows = [...saved, ...autoRows(saved, newRates, "TWD")];
+    const { changes } = planRateChanges(rows);
+    expect(switchRates(rows, changes)).toEqual([]);
+
+    const typed = rows.map((r) => (r.base === "JPY" ? { ...r, input: "0.21" } : r));
+    expect(switchRates(typed, planRateChanges(typed).changes)).toEqual([
+      { base: "JPY", rate: 0.21 },
+    ]);
+  });
+
+  it("lists the rate each currency will use, typed or not", () => {
+    const rows = [...saved, ...autoRows(saved, newRates, "TWD")];
+    expect(listedRates(rows)).toEqual([
+      { base: "KRW", rate: "0.024" },
+      { base: "JPY", rate: "0.20871234" },
+    ]);
+  });
+});
+
+describe("settlementCurrencyChangeHint", () => {
+  it("says records fall back to each day's market rate under 合併換算", () => {
+    expect(settlementCurrencyChangeHint("TWD", "USD")).toContain("紀錄當天的市場匯率");
+  });
+
+  it("says each foreign currency gets today's market rate under 保留各幣別", () => {
+    const hint = settlementCurrencyChangeHint("TWD", "USD", "per_currency");
+    expect(hint).toContain("今天的市場匯率");
+    expect(hint).not.toContain("紀錄當天");
   });
 });

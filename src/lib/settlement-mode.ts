@@ -132,3 +132,47 @@ export function pairBalances(
   }
   return Array.from(map.values()).sort((x, y) => x.userId - y.userId);
 }
+
+/** What each 結算方式 tile says (issue #201): the rate rule (plain) and when it fits (muted). */
+export const SETTLEMENT_MODE_TILE: Record<SettlementMode, { rate: string; fit: string }> = {
+  merged: { rate: "每筆紀錄可用不同匯率", fit: "適合日常分帳" },
+  per_currency: { rate: "每筆紀錄都用同一個匯率", fit: "適合出國旅行" },
+};
+
+/**
+ * The foreign currency the tiles' fixed example uses beside the settlement currency: JPY, or
+ * USD when the settlement currency is JPY itself. The example never reads real data.
+ */
+export function exampleForeignCurrency(settlementCurrency: string): string {
+  return settlementCurrency.toUpperCase() === "JPY" ? "USD" : "JPY";
+}
+
+/** The help-site section each `?` links to (`src/app/help/multi-currency/page.mdx`). */
+export const SETTLEMENT_MODE_HELP_PATH = "/help/multi-currency#結算方式";
+export const SETTLEMENT_SWITCH_HELP_PATH = "/help/multi-currency#切換結算方式";
+
+/** The `?` beside 結算方式, one paragraph each. */
+export const SETTLEMENT_MODE_HELP: readonly string[] = [
+  "合併換算：外幣紀錄換成結算貨幣再一起算，每筆可以用不同匯率（預設是那天的市場匯率，也可以自己填）。適合日常分帳。",
+  "保留各幣別：同一個外幣的每筆紀錄，都用下面同一個匯率換回結算貨幣，過去的也一樣；餘額分幣別列出。適合出國旅行。",
+  "隨時可以切換，存之前會先看到每個人的餘額怎麼變。",
+];
+
+/**
+ * One line of a balance's make-up under 保留各幣別: 「1,220 TWD + 5,500 JPY」. A negative part
+ * after the first is joined with 「-」 rather than reading 「+ -5,500」; the first keeps its own
+ * sign. All half-width, so the joiners match the leading minus (full-width ＋ / － render
+ * wider). `format` gets the absolute value.
+ */
+export function byCurrencyLine(
+  parts: CurrencyAmount[],
+  format: (amount: number) => string,
+): string {
+  return parts
+    .map((p, i) => {
+      const text = `${format(Math.abs(p.amount))} ${p.currency}`;
+      if (i === 0) return p.amount < 0 ? `-${text}` : text;
+      return `${p.amount < 0 ? "-" : "+"} ${text}`;
+    })
+    .join(" ");
+}

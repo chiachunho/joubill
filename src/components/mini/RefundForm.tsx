@@ -6,6 +6,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { ArrowLeft, Calendar as CalendarIcon, Check, ChevronRight, X } from "lucide-react";
 
+import { GroupRateLine } from "@/components/mini/GroupRateLine";
+import type { SettlementMode } from "@/lib/settlement-mode";
 import { Panel } from "@/components/mini/Panel";
 import { useAuthMode } from "@/components/AuthProvider";
 import { Avatar } from "@/components/mini/Avatar";
@@ -59,6 +61,8 @@ type Member = {
 type Props = {
   groupId: number;
   settlementCurrency: string;
+  /** 結算方式 (issue #201): under 保留各幣別 there is no rate field, only the group's rate. */
+  settlementMode?: SettlementMode;
   currentUserId: number;
   members: Member[];
   photos?: Record<number, string | null>;
@@ -89,6 +93,7 @@ function positive(v: string): number | null {
 export function RefundForm({
   groupId,
   settlementCurrency,
+  settlementMode,
   currentUserId,
   members,
   photos,
@@ -151,6 +156,7 @@ export function RefundForm({
   // The same rate rules as any record: a typed rate, else the group's custom rate or the
   // market rate on the refund's own day. Not tied to the expense's rate, by decision.
   const isForeign = currency !== settlementCurrency;
+  const perCurrency = settlementMode === "per_currency";
   const {
     data: effectiveRate,
     currentData: currentRate,
@@ -162,7 +168,9 @@ export function RefundForm({
   // The rate the refund will be converted at, for each person's ≈ line. Read from
   // `currentRate`: `effectiveRate` keeps the previous date's or currency's rate while a new
   // one loads or after it fails, and no stale figure may show.
-  const rateInUse = !isForeign ? null : (positive(fxRate) ?? currentRate?.rate ?? null);
+  const rateInUse = !isForeign
+    ? null
+    : ((perCurrency ? null : positive(fxRate)) ?? currentRate?.rate ?? null);
   // The expense's split as a whole, so each 原分攤 can say what part of it it is.
   const parentTotal = parent.splits.reduce((sum, p) => sum + p.amount, 0);
   const converted = (value: number) =>
@@ -174,7 +182,7 @@ export function RefundForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const rateValid = fxRate === "" || positive(fxRate) !== null;
+  const rateValid = perCurrency || fxRate === "" || positive(fxRate) !== null;
   const valid =
     total > 0 &&
     rateValid &&
@@ -190,7 +198,8 @@ export function RefundForm({
     const body = {
       amount: total,
       currency,
-      fxRate: isForeign && fxRate !== "" ? parseFloat(fxRate) : null,
+      // Under 保留各幣別 no rate is sent: an edit keeps a paused pin (`updateFxColumns`).
+      ...(!perCurrency && { fxRate: isForeign && fxRate !== "" ? parseFloat(fxRate) : null }),
       description: description.trim() || null,
       note: note.trim() || null,
       receivedBy: Number(receivedBy),
@@ -323,8 +332,18 @@ export function RefundForm({
           </div>
         </div>
 
+        {/* Under 保留各幣別: the group's rate, changed on 貨幣與匯率 (issue #201) */}
+        {isForeign && perCurrency && (
+          <GroupRateLine
+            converted={rateInUse != null && total > 0 ? total * rateInUse : null}
+            loading={rateFetching && total > 0}
+            settlementCurrency={settlementCurrency}
+            ratesHref={`${appBase}/groups/${groupId}/settings/rates`}
+          />
+        )}
+
         {/* Rate */}
-        {isForeign && (
+        {isForeign && !perCurrency && (
           <div className="flex flex-col gap-2">
             <Label htmlFor="refund-fx">
               匯率（1 {currency} = ? {settlementCurrency}）

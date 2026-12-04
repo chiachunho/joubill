@@ -3,7 +3,9 @@
 import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 
+import { InfoPopover } from "@/components/mini/InfoPopover";
 import { PageHeader } from "@/components/mini/PageHeader";
+import { SettlementModeTiles } from "@/components/mini/SettlementModeTiles";
 import type { Platform } from "@/components/pages/platform";
 import { useLoginRedirect } from "@/components/pages/use-login-redirect";
 import { TimeZoneSelect } from "@/components/mini/TimeZoneSelect";
@@ -19,9 +21,15 @@ import {
 import { apiErrorText } from "@/lib/api-error";
 import { SETTLEMENT_CURRENCY_PURPOSE } from "@/lib/rate-draft";
 import {
+  DEFAULT_SETTLEMENT_MODE,
+  SETTLEMENT_MODE_HELP,
+  SETTLEMENT_MODE_HELP_PATH,
+  type SettlementMode,
+} from "@/lib/settlement-mode";
+import {
   DEFAULT_TIME_ZONE,
   deviceTimeZone,
-  TIMEZONE_PURPOSE,
+  TIMEZONE_HINT,
   timeZoneOrDefault,
 } from "@/lib/timezone";
 import { GROUP_TITLE_MAX, SUPPORTED_CURRENCIES } from "@/lib/zod";
@@ -38,6 +46,7 @@ export function GroupCreatePage({ platform }: { platform: Platform }) {
   platform.useBack(platform.basePath);
   const [title, setTitle] = useState("");
   const [currency, setCurrency] = useState("TWD");
+  const [mode, setMode] = useState<SettlementMode>(DEFAULT_SETTLEMENT_MODE);
   // The device's zone is the likeliest right answer (a trip is usually created where it
   // happens), and it is also what keeps 群組頁 from asking about it the first time. Read as an
   // external store so the server render and the first client render agree, then it swaps in.
@@ -61,6 +70,7 @@ export function GroupCreatePage({ platform }: { platform: Platform }) {
         title: trimmed,
         settlementCurrency: currency,
         timezone,
+        settlementMode: mode,
       }).unwrap();
       router.replace(`${platform.basePath}/groups/${id}`);
     } catch {
@@ -103,10 +113,26 @@ export function GroupCreatePage({ platform }: { platform: Platform }) {
       </div>
 
       <div className="space-y-2">
+        <div className="flex items-center gap-1.5">
+          <span className="sect">結算方式</span>
+          <InfoPopover
+            label="結算方式的說明"
+            helpPath={SETTLEMENT_MODE_HELP_PATH}
+            HelpAction={platform.HelpAction}
+          >
+            {SETTLEMENT_MODE_HELP.map((p) => (
+              <p key={p}>{p}</p>
+            ))}
+          </InfoPopover>
+        </div>
+        <SettlementModeTiles value={mode} onChange={setMode} currency={currency} />
+      </div>
+
+      <div className="space-y-2">
         <span className="sect">時區</span>
         <TimeZoneSelect value={timezone} onChange={setPickedZone} />
         <p className="text-xs leading-relaxed text-muted-foreground">
-          預設為你的裝置時區。{TIMEZONE_PURPOSE}建立後可在群組設定修改。
+          預設為你的裝置時區，{TIMEZONE_HINT}
         </p>
       </div>
 

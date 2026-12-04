@@ -504,6 +504,43 @@ describe("ExpenseForm: editing", () => {
   });
 });
 
+describe("ExpenseForm: under 保留各幣別", () => {
+  it("has no rate field, shows the conversion and links to 貨幣與匯率", async () => {
+    renderForm(
+      { settlementMode: "per_currency", initial: initial({ currency: "JPY" }) },
+      { [RATE_PATH]: { rate: 0.2, source: "group", marketRate: 0.21 } },
+    );
+    expect(await screen.findByText("≈ 60.00 TWD")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/匯率/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/匯率（1 JPY/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "修改匯率" })).toHaveAttribute(
+      "href",
+      "/mini/groups/7/settings/rates",
+    );
+  });
+
+  it("sends no fxRate, even for a record with a paused pin of its own", async () => {
+    const w = writes({ ok: true });
+    renderForm(
+      {
+        settlementMode: "per_currency",
+        initial: initial({ currency: "JPY", fxRate: 0.21, fxQuote: "TWD" }),
+      },
+      {
+        [RATE_PATH]: { rate: 0.2, source: "group" },
+        "/api/groups/7/expenses/11": w.handler,
+      },
+    );
+    // The pin is paused: the conversion uses the group's rate.
+    expect(await screen.findByText("≈ 60.00 TWD")).toBeInTheDocument();
+    await submit();
+
+    await waitFor(() => expect(w.sent).toHaveLength(1));
+    expect(w.sent[0].body).not.toHaveProperty("fxRate");
+    expect(w.sent[0].body).toMatchObject({ currency: "JPY", amount: 300 });
+  });
+});
+
 describe("ExpenseForm: receipts", () => {
   it("shows a saved receipt from its signed link and keeps it on save", async () => {
     const w = writes({ ok: true });

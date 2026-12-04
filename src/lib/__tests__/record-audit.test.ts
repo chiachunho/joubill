@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { recordAuditLog } from "@/db/schema";
 import {
+  AUDIT_ACTIONS,
   changeHeading,
   diffRecords,
   isGroupEventPayload,
@@ -572,5 +574,30 @@ describe("settlement_mode_changed and group_rate_created", () => {
         true,
       ),
     ).toBe("自動建立了 JPY 匯率（1 JPY = 0.208712 TWD）");
+  });
+});
+
+describe("settlement_currency_changed", () => {
+  it("is a group event", () => {
+    expect(
+      isGroupEventPayload({ kind: "settlementCurrencyChanged", from: "TWD", to: "JPY", rates: [] }),
+    ).toBe(true);
+  });
+
+  it("names both currencies", () => {
+    const row = { action: "settlement_currency_changed", recordType: "group" } as const;
+    expect(
+      changeHeading({ ...row, groupEvent: { currencyFrom: "TWD", currencyTo: "JPY" } }, true),
+    ).toBe("把結算貨幣從 TWD 改成 JPY");
+    expect(changeHeading(row, true)).toBe("改了結算貨幣");
+  });
+});
+
+describe("AUDIT_ACTIONS", () => {
+  it("each fits record_audit_log.action, or its insert would fail unseen", () => {
+    // Drizzle keeps a varchar's length on the column at runtime but doesn't type it.
+    const max = (recordAuditLog.action as unknown as { length?: number }).length ?? 0;
+    expect(max).toBeGreaterThan(0);
+    for (const action of AUDIT_ACTIONS) expect(action.length, action).toBeLessThanOrEqual(max);
   });
 });

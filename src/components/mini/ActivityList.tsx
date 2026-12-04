@@ -73,6 +73,7 @@ const GROUP_EVENT_ICONS: Record<string, LucideIcon | undefined> = {
   member_claimed: UserCheck,
   account_merged: UserCheck,
   settlement_mode_changed: Coins,
+  settlement_currency_changed: Coins,
   group_rate_created: Coins,
 };
 

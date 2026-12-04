@@ -160,6 +160,42 @@ function inClassContext(node) {
   return false;
 }
 
+/** Components whose text size is a `size` prop: a `text-*` class on one is a second, drifting size. */
+const SIZED_BY_PROP = new Set(["SelectTrigger", "TimeZoneSelect"]);
+const TEXT_SIZE = /^text-(?:2xs|xs|sm|base|lg|xl|[2-9]xl)$/;
+
+/** The text-size classes in a class list, e.g. `["text-sm", "md:text-base"]`. */
+export function textSizeClasses(text) {
+  return text.split(/\s+/).filter((t) => t && TEXT_SIZE.test(utilityOf(t)));
+}
+
+/**
+ * Every string a className expression can produce: a literal, a template's fixed parts, and the
+ * strings inside `cn(…)` / `clsx(…)` calls, conditionals and `&&` / `||`.
+ */
+export function classStrings(node) {
+  if (!node) return [];
+  switch (node.type) {
+    case "Literal":
+      return typeof node.value === "string" ? [node.value] : [];
+    case "TemplateLiteral":
+      return [
+        ...node.quasis.map((q) => q.value.cooked ?? q.value.raw),
+        ...node.expressions.flatMap(classStrings),
+      ];
+    case "CallExpression":
+      return node.arguments.flatMap(classStrings);
+    case "ConditionalExpression":
+      return [...classStrings(node.consequent), ...classStrings(node.alternate)];
+    case "LogicalExpression":
+      return [...classStrings(node.left), ...classStrings(node.right)];
+    case "ArrayExpression":
+      return node.elements.flatMap(classStrings);
+    default:
+      return [];
+  }
+}
+
 let cachedTheme;
 
 export const tokensRule = {
@@ -176,6 +212,23 @@ export const tokensRule = {
       for (const message of checkClasses(text, cachedTheme)) context.report({ node, message });
     };
     return {
+      // docs/design-system.md: "Don't pass a text-* class to SelectTrigger; two selects side by
+      // side then read at different sizes." The compact size is `size="sm"`.
+      JSXAttribute(node) {
+        if (node.name.name !== "className") return;
+        const el = node.parent;
+        if (el?.type !== "JSXOpeningElement" || !SIZED_BY_PROP.has(el.name?.name)) return;
+        const value = node.value;
+        const text = classStrings(
+          value?.type === "JSXExpressionContainer" ? value.expression : value,
+        ).join(" ");
+        for (const token of textSizeClasses(text)) {
+          context.report({
+            node,
+            message: `${token} on ${el.name.name}: set its size with size="sm", not a text-* class`,
+          });
+        }
+      },
       Literal(node) {
         if (typeof node.value === "string") report(node, node.value);
       },

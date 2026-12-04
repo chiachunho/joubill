@@ -31,8 +31,15 @@ type Props = {
   groupId: string;
   /** The settlement currency as it will be saved: every rate here converts into it. */
   currency: string;
-  /** True while the page holds a new settlement currency not saved yet: no old record keeps its rate. */
-  currencyChanging: boolean;
+  /**
+   * True when no old record keeps its rate, so nothing is asked about them: a new settlement
+   * currency or 結算方式 not saved yet, or a group on 保留各幣別, where a rate applies to all.
+   */
+  rewritesAll: boolean;
+  /** 保留各幣別 (saved or drafted): a currency with records shows 「N 筆」 and can't be deleted. */
+  perCurrency: boolean;
+  /** Records per currency (`GET …/rates`). */
+  recordCounts: Record<string, number>;
   /** null while the saved rates are loading. */
   rows: DraftRow[] | null;
   /** Takes an updater, so edits made in one tick (a typed key, a market rate arriving) all land. */
@@ -62,7 +69,9 @@ let nextKey = 0;
 export function CustomRatesSection({
   groupId,
   currency,
-  currencyChanging,
+  rewritesAll,
+  perCurrency,
+  recordCounts,
   rows,
   onRowsChange,
   onFallback,
@@ -73,8 +82,10 @@ export function CustomRatesSection({
   onCount,
   disabled,
 }: Props) {
-  // With a new settlement currency every record is re-converted anyway, so nothing is asked.
-  const probed = currencyChanging ? [] : changes;
+  // Records in a currency other than the settlement currency, which under 保留各幣別 need a rate.
+  const hasForeign = Object.entries(recordCounts).some(([c, n]) => c !== currency && n > 0);
+  // When every record is re-converted anyway, nothing is asked.
+  const probed = rewritesAll ? [] : changes;
   const affected = probed.filter((c) => (counts[c.base] ?? 0) > 0);
 
   function update(key: string, patch: Partial<DraftRow>) {
@@ -113,7 +124,23 @@ export function CustomRatesSection({
     >
       <Panel>
         {rows === null && <RateRowsSkeleton />}
-        {rows?.length === 0 && (
+        {rows?.length === 0 && perCurrency && !hasForeign && (
+          <div className="space-y-1 px-4 py-3">
+            <p className="text-sm text-muted-foreground">還沒有外幣紀錄</p>
+            <p className="text-xs text-muted-foreground/80">
+              第一次記某個外幣時，會用當天的市場匯率自動建立它的匯率
+            </p>
+          </div>
+        )}
+        {rows?.length === 0 && perCurrency && hasForeign && (
+          <div className="space-y-1 px-4 py-3">
+            <p className="text-sm text-muted-foreground">外幣還沒有匯率</p>
+            <p className="text-xs text-muted-foreground/80">
+              先照每筆紀錄當天的市場匯率換算，下次記這個幣別時會自動建立；也可以按「新增幣別」自己填
+            </p>
+          </div>
+        )}
+        {rows?.length === 0 && !perCurrency && (
           <div className="space-y-1 px-4 py-3">
             <p className="text-sm text-muted-foreground">
               未設定：每筆紀錄依它的日期，用當天市場匯率換算
@@ -129,6 +156,8 @@ export function CustomRatesSection({
             row={row}
             choices={pickableCurrencies(SUPPORTED_CURRENCIES, rows, currency, row.base)}
             disabled={disabled}
+            // Under 保留各幣別 a currency with records always needs its rate.
+            recordCount={perCurrency && (row.saved || row.auto) ? (recordCounts[row.base] ?? 0) : 0}
             onPick={(base) => update(row.key, { base })}
             onInput={(input) => update(row.key, { input })}
             onFallback={(fallback) => onFallback(row.base, fallback)}
@@ -224,6 +253,7 @@ function RateLine({
   row,
   choices,
   disabled,
+  recordCount,
   onPick,
   onInput,
   onFallback,
@@ -235,6 +265,8 @@ function RateLine({
   row: DraftRow;
   choices: string[];
   disabled?: boolean;
+  /** Above 0, 「N 筆」 stands where 刪除 would be: the rate can't be deleted. */
+  recordCount: number;
   onPick: (base: string) => void;
   onInput: (input: string) => void;
   onFallback: (fallback: string) => void;
@@ -250,7 +282,8 @@ function RateLine({
   );
   const market = reference?.marketRate ?? null;
   const marketLoading = row.base !== "" && reference === undefined;
-  const fallback = market != null ? fmtRate(market) : undefined;
+  // A row the switch to 保留各幣別 added already knows today's rate from the preview.
+  const fallback = market != null ? fmtRate(market) : row.fallback;
 
   // The page saves an empty field as this number, as if it had been left (see planRateChanges).
   useEffect(() => {
@@ -274,7 +307,7 @@ function RateLine({
           type="button"
           onClick={onRestore}
           disabled={disabled}
-          className="shrink-0 rounded-lg p-1.5 text-primary transition-colors hover:bg-primary/10 disabled:opacity-30"
+          className="flex w-9 shrink-0 justify-center rounded-lg py-1.5 text-primary transition-colors hover:bg-primary/10 disabled:opacity-30"
           aria-label={`復原 ${row.base} 自訂匯率`}
         >
           <Undo2 className="size-3.5" />
@@ -285,7 +318,7 @@ function RateLine({
 
   return (
     <div className="flex items-center gap-2 px-4 py-2.5">
-      {row.saved ? (
+      {row.saved || row.auto ? (
         <span className="w-24 shrink-0 text-sm num">1 {row.base} =</span>
       ) : (
         <Select
@@ -298,7 +331,8 @@ function RateLine({
         >
           <SelectTrigger
             aria-label="幣別"
-            className="h-8 w-24 shrink-0 gap-1 border-0 bg-background/60 text-sm"
+            size="sm"
+            className="w-24 shrink-0 gap-1 border-0 bg-background/60"
           >
             <span className="text-muted-foreground">1</span>
             <SelectValue placeholder="幣別" />
@@ -341,15 +375,24 @@ function RateLine({
           <Skeleton className="pointer-events-none absolute top-1/2 right-3 h-3.5 w-14 -translate-y-1/2" />
         )}
       </div>
-      <button
-        type="button"
-        onClick={onRemove}
-        disabled={disabled}
-        className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
-        aria-label={row.base ? `刪除 ${row.base} 自訂匯率` : "刪除這一列"}
-      >
-        <Trash2 className="size-3.5" />
-      </button>
+      {recordCount > 0 ? (
+        <span
+          className="w-9 shrink-0 text-center text-xs num text-muted-foreground"
+          title={`${row.base} 有 ${recordCount} 筆紀錄，匯率不能刪除`}
+        >
+          {recordCount} 筆
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={onRemove}
+          disabled={disabled}
+          className="flex w-9 shrink-0 justify-center rounded-lg py-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
+          aria-label={row.base ? `刪除 ${row.base} 自訂匯率` : "刪除這一列"}
+        >
+          <Trash2 className="size-3.5" />
+        </button>
+      )}
     </div>
   );
 }

@@ -1,13 +1,17 @@
 "use client";
 
-import { use, useCallback, useState } from "react";
-import { Clock, Coins } from "lucide-react";
+import { use, useCallback, useEffect, useState } from "react";
+import { skipToken } from "@reduxjs/toolkit/query";
+import { Clock, Coins, Scale } from "lucide-react";
 
 import { PageHeader } from "@/components/mini/PageHeader";
 import { Panel } from "@/components/mini/Panel";
 import { IconTile } from "@/components/mini/IconTile";
 import { CustomRatesSection } from "@/components/mini/CustomRatesSection";
 import { ErrorNote } from "@/components/mini/ErrorNote";
+import { InfoPopover } from "@/components/mini/InfoPopover";
+import { SettlementModeTiles } from "@/components/mini/SettlementModeTiles";
+import { SettlementPreviewBox } from "@/components/mini/SettlementPreviewBox";
 import { SettingsSubpageSkeleton } from "@/components/mini/skeletons";
 import { TimeZoneSelect } from "@/components/mini/TimeZoneSelect";
 import { LoadError } from "@/components/mini/LoadError";
@@ -21,20 +25,34 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { apiErrorText, describeError } from "@/lib/api-error";
-import { TIMEZONE_PURPOSE } from "@/lib/timezone";
+import { FORMER_MEMBER, labelUser } from "@/lib/label";
+import { TIMEZONE_HINT } from "@/lib/timezone";
 import {
+  autoRows,
   settlementCurrencyChangeHint,
   SETTLEMENT_CURRENCY_PURPOSE,
   type DraftRow,
+  listedRates,
   locksExisting,
+  parseRate,
   planRateChanges,
   rowsFromRates,
+  switchRates,
 } from "@/lib/rate-draft";
+import {
+  DEFAULT_SETTLEMENT_MODE,
+  SETTLEMENT_MODE_HELP,
+  SETTLEMENT_MODE_HELP_PATH,
+  type SettlementMode,
+} from "@/lib/settlement-mode";
 import { SUPPORTED_CURRENCIES } from "@/lib/zod";
 import {
   useDeleteRateMutation,
+  useGetMeQuery,
+  useGetMembersQuery,
   useGetRatesQuery,
   useGetSettingsQuery,
+  useGetSettlementPreviewQuery,
   usePutRateMutation,
   useUpdateGroupSettingsMutation,
 } from "@/store/api";
@@ -44,6 +62,11 @@ import {
  * group's 自訂匯率 are edited together and sent by the one 儲存 at the bottom (issue #195), with
  * no confirmation dialog: what a change will do is written next to it instead. Leaving the page
  * drops whatever wasn't saved.
+ *
+ * 結算方式 (issue #201) is part of the same draft. Picking the other one shows 儲存後，餘額會這樣變
+ * above 儲存 (from `getSettlementPreview`) and, for 保留各幣別, adds a row for each currency in
+ * use that has no rate yet. Under 保留各幣別 a rate applies to every record, so nothing asks
+ * about old records, and a rate whose currency has records can't be deleted.
  */
 export function GroupRatesPage({
   params,
@@ -67,6 +90,7 @@ export function GroupRatesPage({
   // The unsaved page: null = as saved.
   const [draftCurrency, setDraftCurrency] = useState<string | null>(null);
   const [draftTimezone, setDraftTimezone] = useState<string | null>(null);
+  const [draftMode, setDraftMode] = useState<SettlementMode | null>(null);
   /** The rate list as edited, per settlement currency (switching back shows that currency's rows). */
   const [rowsByCurrency, setRowsByCurrency] = useState<Record<string, DraftRow[]>>({});
   /** Today's market rate per `<quote>:<base>`, what an empty field stands for. Kept apart from
@@ -96,6 +120,36 @@ export function GroupRatesPage({
     [],
   );
 
+  // 儲存後，餘額會這樣變: asked only while another 結算方式 is picked. The rates typed into the
+  // list go with it (debounced, so typing doesn't send a request per key); rows left empty are
+  // filled at today's market rate by the server, which is what the preview assumes too.
+  const s = settingsQuery.data;
+  const pSavedMode = s?.settlementMode ?? DEFAULT_SETTLEMENT_MODE;
+  const pMode = draftMode ?? pSavedMode;
+  const pCurrency = draftCurrency ?? s?.settlementCurrency;
+  const pRows = s ? (rowsByCurrency[pCurrency!] ?? []) : [];
+  const typedRates =
+    pMode === "per_currency"
+      ? pRows.flatMap((r) => {
+          const rate = r.removed || r.base === "" ? null : parseRate(r.input);
+          return rate === null ? [] : [{ base: r.base, rate }];
+        })
+      : [];
+  const typedRatesJson = JSON.stringify(typedRates);
+  const debouncedRates = useDebounced(typedRatesJson, 400);
+  const preview = useGetSettlementPreviewQuery(
+    s && pMode !== pSavedMode
+      ? {
+          groupId: id,
+          settlementMode: pMode,
+          ...(draftCurrency && { settlementCurrency: draftCurrency }),
+          ...(pMode === "per_currency" && { rates: JSON.parse(debouncedRates) }),
+        }
+      : skipToken,
+  );
+  const membersQuery = useGetMembersQuery(id, { skip: draftMode === null });
+  const { data: me } = useGetMeQuery(undefined, { skip: draftMode === null });
+
   const error = settingsQuery.error;
   if (error) return <LoadError detail={describeError(error)} />;
   if (!settings) return <SettingsSubpageSkeleton />;
@@ -105,40 +159,81 @@ export function GroupRatesPage({
   const timezone = draftTimezone ?? settings.timezone;
   const currencyChanging = currency !== savedCurrency;
   const timezoneChanging = timezone !== settings.timezone;
+  const savedMode = settings.settlementMode ?? DEFAULT_SETTLEMENT_MODE;
+  const mode = draftMode ?? savedMode;
+  const modeChanging = mode !== savedMode;
+  const perCurrency = mode === "per_currency";
 
   const rates = ratesQuery.data?.rates;
+  const recordCounts = ratesQuery.data?.recordCounts ?? {};
   // For a new settlement currency, the saved rates already quoted in it (kept from before rates
   // were deleted on a currency change) survive the save and apply again, so they are listed.
-  const draftRows: DraftRow[] | null =
+  const storedRows: DraftRow[] | null =
     rowsByCurrency[currency] ??
     (rates ? rowsFromRates(rates, currency) : currencyChanging ? [] : null);
+  // Switching to 保留各幣別 lists every currency in use; rows it added go again when switched back.
+  const draftRows: DraftRow[] | null =
+    storedRows === null
+      ? null
+      : perCurrency
+        ? [
+            ...storedRows,
+            ...(modeChanging ? autoRows(storedRows, preview.data?.newRates ?? [], currency) : []),
+          ]
+        : storedRows.filter((r) => !r.auto);
   const rows =
-    draftRows?.map((r) => ({ ...r, fallback: fallbacks[`${currency}:${r.base}`] })) ?? null;
+    draftRows?.map((r) => ({
+      ...r,
+      fallback: fallbacks[`${currency}:${r.base}`] ?? r.fallback,
+      // Under 保留各幣別 a currency with records can't lose its rate (the DELETE would answer
+      // 409 after the mode was already saved), so a row struck before the switch comes back.
+      removed: r.removed && !(perCurrency && r.saved && (recordCounts[r.base] ?? 0) > 0),
+    })) ?? null;
   const { changes, invalid } = planRateChanges(rows ?? []);
 
   // 儲存 waits for the counts: they decide whether old records are locked.
-  // True while every record is being re-converted into a new default: no old-records box, no lock.
-  const rewritingAll = currencyChanging || switchedTo === currency;
+  // True while every record is being re-converted into a new default, or the group is (to be) on
+  // 保留各幣別 where a rate always applies to every record: no old-records box, no lock.
+  const rewritingAll = currencyChanging || switchedTo === currency || modeChanging || perCurrency;
   const impactReady = rewritingAll || changes.every((c) => counts[c.base] !== undefined);
-  const dirty = currencyChanging || timezoneChanging || changes.length > 0;
+  // The preview's numbers are what the save will do, so 儲存 waits for the current one, typed
+  // rates included. A preview that failed (no market rate for some day) doesn't block the save,
+  // which needs no such rate; the box says it couldn't preview.
+  const previewReady =
+    !modeChanging ||
+    (!preview.isFetching &&
+      (preview.isError ||
+        (preview.currentData !== undefined && debouncedRates === typedRatesJson)));
+  const dirty = currencyChanging || timezoneChanging || modeChanging || changes.length > 0;
   // A rate list that failed to load holds no change, and must not keep 結算貨幣 / 時區 unsaved.
   const canSave =
-    dirty && (rows !== null || ratesQuery.isError) && !invalid && impactReady && !saving;
+    dirty &&
+    (rows !== null || ratesQuery.isError) &&
+    !invalid &&
+    impactReady &&
+    previewReady &&
+    !saving;
 
   async function save() {
     if (!canSave) return;
     setSaving(true);
     setErrMsg(null);
     try {
-      if (currencyChanging || timezoneChanging) {
+      // A switch to 保留各幣別 saves its rates in the same PATCH, so the mode never applies
+      // without them; deletions (only of unused currencies there) still go one by one.
+      const ratesWithSwitch = modeChanging && perCurrency ? switchRates(rows ?? [], changes) : null;
+      if (currencyChanging || timezoneChanging || modeChanging) {
         await updateGroupSettings({
           groupId: id,
           ...(currencyChanging && { settlementCurrency: currency }),
           ...(timezoneChanging && { timezone }),
+          ...(modeChanging && { settlementMode: mode }),
+          ...(ratesWithSwitch?.length && { rates: ratesWithSwitch }),
         }).unwrap();
         if (currencyChanging) setSwitchedTo(currency);
       }
       for (const change of changes) {
+        if (ratesWithSwitch && change.kind === "put") continue;
         const lock = locksExisting({
           applyToOld: applyToOld[change.base] ?? false,
           affected: counts[change.base] ?? 0,
@@ -160,6 +255,7 @@ export function GroupRatesPage({
       await Promise.all([settingsQuery.refetch(), ratesQuery.refetch()]);
       setDraftCurrency(null);
       setDraftTimezone(null);
+      setDraftMode(null);
       setRowsByCurrency({});
       setApplyToOld({});
       setSwitchedTo(null);
@@ -189,7 +285,11 @@ export function GroupRatesPage({
                 }}
                 disabled={saving}
               >
-                <SelectTrigger aria-label="結算貨幣" className="h-8 w-24 border-0 bg-background/60">
+                <SelectTrigger
+                  aria-label="結算貨幣"
+                  size="sm"
+                  className="w-24 border-0 bg-background/60"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -206,7 +306,7 @@ export function GroupRatesPage({
             </p>
             {currencyChanging && (
               <p className="text-xs leading-relaxed text-muted-foreground">
-                {settlementCurrencyChangeHint(savedCurrency, currency)}
+                {settlementCurrencyChangeHint(savedCurrency, currency, mode)}
               </p>
             )}
           </div>
@@ -214,16 +314,39 @@ export function GroupRatesPage({
             <div className="flex items-center gap-3">
               <IconTile icon={Clock} />
               <span className="flex-1 text-sm">時區</span>
-              <div className="w-56 max-w-[60%]">
+              {/* As wide as the zone it shows, at the row's end like 結算貨幣 above. */}
+              <div className="flex max-w-[70%] min-w-0 justify-end">
                 <TimeZoneSelect
                   value={timezone}
                   disabled={saving}
-                  className="h-8 rounded-lg border-0 bg-background/60 text-sm"
+                  size="sm"
+                  className="w-auto max-w-full gap-2 border-0 bg-background/60"
                   onChange={(tz) => setDraftTimezone(tz === settings.timezone ? null : tz)}
                 />
               </div>
             </div>
-            <p className="text-xs leading-relaxed text-muted-foreground">{TIMEZONE_PURPOSE}</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">{TIMEZONE_HINT}</p>
+          </div>
+          <div className="space-y-3 px-4 py-3">
+            <div className="flex items-center gap-3">
+              <IconTile icon={Scale} />
+              <span className="text-sm">結算方式</span>
+              <InfoPopover
+                label="結算方式的說明"
+                helpPath={SETTLEMENT_MODE_HELP_PATH}
+                HelpAction={platform.HelpAction}
+              >
+                {SETTLEMENT_MODE_HELP.map((p) => (
+                  <p key={p}>{p}</p>
+                ))}
+              </InfoPopover>
+            </div>
+            <SettlementModeTiles
+              value={mode}
+              currency={currency}
+              disabled={saving}
+              onChange={(m) => setDraftMode(m === savedMode ? null : m)}
+            />
           </div>
         </Panel>
       </section>
@@ -236,7 +359,9 @@ export function GroupRatesPage({
         <CustomRatesSection
           groupId={id}
           currency={currency}
-          currencyChanging={rewritingAll}
+          rewritesAll={rewritingAll}
+          perCurrency={perCurrency}
+          recordCounts={recordCounts}
           rows={rows}
           onRowsChange={(next) =>
             setRowsByCurrency((prev) => ({
@@ -257,6 +382,26 @@ export function GroupRatesPage({
       )}
 
       <section className="space-y-2 px-4">
+        {modeChanging && (
+          <SettlementPreviewBox
+            currency={currency}
+            preview={preview.data}
+            loading={preview.isFetching || membersQuery.isLoading}
+            failed={preview.isError}
+            onRetry={() => void preview.refetch()}
+            names={(userId) => {
+              const m = membersQuery.data?.members.find((x) => x.id === userId);
+              return m ? labelUser({ ...m, userId }, me?.userId) : FORMER_MEMBER;
+            }}
+            // Only currencies with records: the others have no past record to re-convert.
+            rates={
+              perCurrency
+                ? listedRates(rows ?? []).filter((r) => (recordCounts[r.base] ?? 0) > 0)
+                : []
+            }
+            HelpAction={platform.HelpAction}
+          />
+        )}
         {errMsg && <ErrorNote onDismiss={() => setErrMsg(null)}>{errMsg}</ErrorNote>}
         <Button
           type="button"
@@ -270,4 +415,14 @@ export function GroupRatesPage({
       </section>
     </div>
   );
+}
+
+/** `value`, once it has stayed the same for `ms`. */
+function useDebounced<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return settled;
 }

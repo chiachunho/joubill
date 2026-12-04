@@ -4,12 +4,15 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { GroupRatesPage } from "@/components/pages/GroupRatesPage";
 import type { Platform } from "@/components/pages/platform";
-import { fakeRequest, StoreWrapper } from "@/store/test-utils";
+import { Failure, fakeRequest, StoreWrapper } from "@/store/test-utils";
 
 afterEach(cleanup);
 
 const platform = {
   basePath: "/app",
+  HelpAction: ({ path, children }: { path: string; children: React.ReactNode }) => (
+    <a href={path}>{children}</a>
+  ),
   useBack: () => {},
   BackLink: ({ href }: { href: string }) => <a href={href}>返回</a>,
 } as unknown as Platform;
@@ -152,8 +155,214 @@ describe("GroupRatesPage", () => {
 });
 
 describe("GroupRatesPage: the settlement currency's advice", () => {
-  it("says to pick the currency the group settles up in", async () => {
+  it("says what the settlement currency is for", async () => {
     renderPage([]);
-    expect(await screen.findByText(/選大家最後要用來還錢的貨幣/)).toBeInTheDocument();
+    expect(await screen.findByText("大家最後用來還錢的貨幣")).toBeInTheDocument();
+    expect(screen.getByText("決定 /add 記在哪一天")).toBeInTheDocument();
+  });
+});
+
+const MEMBERS = {
+  members: [
+    {
+      id: 1,
+      displayName: "小明",
+      firstName: "小明",
+      lastName: null,
+      username: null,
+      status: "active",
+      isPlaceholder: false,
+    },
+    {
+      id: 2,
+      displayName: "小華",
+      firstName: "小華",
+      lastName: null,
+      username: null,
+      status: "active",
+      isPlaceholder: false,
+    },
+  ],
+};
+
+const PREVIEW = {
+  from: { settlementCurrency: "TWD", settlementMode: "merged" },
+  to: { settlementCurrency: "TWD", settlementMode: "per_currency" },
+  balances: [
+    { userId: 1, before: 2400, after: 2300 },
+    { userId: 2, before: -2400, after: -2300 },
+  ],
+  newRates: [{ base: "JPY", quote: "TWD", rate: 0.2087 }],
+  unavailableRates: [],
+  pins: { before: 1, after: 0 },
+};
+
+describe("GroupRatesPage: 結算方式", () => {
+  it("marks the saved mode and switches the tile on a tap", async () => {
+    renderPage([]);
+    const merged = await screen.findByRole("radio", { name: /合併換算/ });
+    const kept = screen.getByRole("radio", { name: /保留各幣別/ });
+    expect(merged).toHaveAttribute("aria-checked", "true");
+    expect(kept).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(kept);
+    expect(kept).toHaveAttribute("aria-checked", "true");
+    expect(merged).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("moves the choice with the arrow keys, one Tab stop for the group", async () => {
+    renderPage([], {
+      "/api/groups/7/settings/preview": PREVIEW,
+      "/api/groups/7/members": MEMBERS,
+    });
+    const merged = await screen.findByRole("radio", { name: /合併換算/ });
+    const kept = screen.getByRole("radio", { name: /保留各幣別/ });
+    expect(merged).toHaveAttribute("tabindex", "0");
+    expect(kept).toHaveAttribute("tabindex", "-1");
+
+    fireEvent.keyDown(merged, { key: "ArrowRight" });
+    expect(kept).toHaveAttribute("aria-checked", "true");
+    expect(kept).toHaveFocus();
+  });
+
+  it("shows each balance before and after, adds the currency in use, and saves them together", async () => {
+    const request = renderPage([], {
+      "/api/groups/7/settings/preview": PREVIEW,
+      "/api/groups/7/members": MEMBERS,
+    });
+    expect(screen.queryByText(/儲存後，餘額會這樣變/)).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("radio", { name: /保留各幣別/ }));
+
+    expect(await screen.findByText("儲存後，餘額會這樣變（TWD）")).toBeInTheDocument();
+    expect(await screen.findByText("小明")).toBeInTheDocument();
+    expect(screen.getByText("+2,400 TWD")).toBeInTheDocument();
+    expect(screen.getByText("+2,300 TWD")).toBeInTheDocument();
+
+    // JPY is in use with no rate: a row is added, empty, with today's market rate shown.
+    const field = await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" });
+    expect(field).toHaveValue("");
+    await waitFor(() => expect(field).toHaveAttribute("placeholder", "0.2087"));
+
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    // Left empty, the rate is the server's to fill; only the mode is sent.
+    await waitFor(() =>
+      expect(writes(request)).toContainEqual([
+        "PATCH",
+        "/api/groups/7/settings",
+        { settlementMode: "per_currency" },
+      ]),
+    );
+    expect(writes(request).filter(([m]) => m === "PUT")).toEqual([]);
+  });
+
+  it("still lets the switch be saved when the preview fails", async () => {
+    const request = renderPage([], {
+      "/api/groups/7/settings/preview": new Failure(502),
+      "/api/groups/7/members": MEMBERS,
+    });
+    fireEvent.click(await screen.findByRole("radio", { name: /保留各幣別/ }));
+    expect(await screen.findByText(/無法預覽餘額變化/)).toBeInTheDocument();
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(writes(request)).toContainEqual([
+        "PATCH",
+        "/api/groups/7/settings",
+        { settlementMode: "per_currency" },
+      ]),
+    );
+  });
+
+  it("brings back a struck rate whose currency has records when 保留各幣別 is picked", async () => {
+    renderPage([JPY], {
+      "/api/groups/7/rates": (init: RequestInit | undefined) =>
+        init?.method && init.method !== "GET"
+          ? { ok: true }
+          : {
+              settlementCurrency: "TWD",
+              settlementMode: "merged",
+              recordCounts: { JPY: 9 },
+              rates: [{ ...JPY, recordCount: 9 }],
+            },
+      "/api/groups/7/settings/preview": { ...PREVIEW, newRates: [] },
+      "/api/groups/7/members": MEMBERS,
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "刪除 JPY 自訂匯率" }));
+    expect(screen.getByRole("button", { name: "復原 JPY 自訂匯率" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: /保留各幣別/ }));
+    // It can't be deleted there: the count stands where 刪除 was, and the field is editable.
+    expect(await screen.findByText("9 筆")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "1 JPY 換多少 TWD" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "復原 JPY 自訂匯率" })).not.toBeInTheDocument();
+  });
+
+  it("sends a typed rate with the switch", async () => {
+    const request = renderPage([], {
+      "/api/groups/7/settings/preview": PREVIEW,
+      "/api/groups/7/members": MEMBERS,
+    });
+    fireEvent.click(await screen.findByRole("radio", { name: /保留各幣別/ }));
+    const field = await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" });
+    fireEvent.change(field, { target: { value: "0.21" } });
+
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(writes(request)).toContainEqual([
+        "PATCH",
+        "/api/groups/7/settings",
+        { settlementMode: "per_currency", rates: [{ base: "JPY", rate: 0.21 }] },
+      ]),
+    );
+  });
+});
+
+describe("GroupRatesPage: under 保留各幣別", () => {
+  function renderKept(rates: object[], recordCounts: Record<string, number>) {
+    return renderPage([], {
+      "/api/groups/7/settings": { ...SETTINGS, settlementMode: "per_currency" },
+      "/api/groups/7/rates": (init: RequestInit | undefined) =>
+        init?.method && init.method !== "GET"
+          ? { ok: true }
+          : {
+              settlementCurrency: "TWD",
+              settlementMode: "per_currency",
+              recordCounts,
+              rates: rates.map((r) => ({ ...r, recordCount: 0 })),
+            },
+    });
+  }
+
+  it("shows the record count instead of 刪除 for a currency in use", async () => {
+    renderKept([JPY, KRW], { JPY: 9, TWD: 3 });
+    expect(await screen.findByText("9 筆")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "刪除 JPY 自訂匯率" })).not.toBeInTheDocument();
+    // An unused currency's rate can still go.
+    expect(screen.getByRole("button", { name: "刪除 KRW 自訂匯率" })).toBeInTheDocument();
+  });
+
+  it("applies a changed rate to every record, without asking about old ones", async () => {
+    const request = renderKept([JPY], { JPY: 9 });
+    fireEvent.change(await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" }), {
+      target: { value: "0.23" },
+    });
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(screen.queryByText("這些改動會碰到舊紀錄")).not.toBeInTheDocument();
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(writes(request)).toEqual([
+        [
+          "PUT",
+          "/api/groups/7/rates",
+          { base: "JPY", quote: "TWD", rate: 0.23, lockExisting: false },
+        ],
+      ]),
+    );
   });
 });
