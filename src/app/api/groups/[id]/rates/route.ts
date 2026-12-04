@@ -9,6 +9,7 @@ import { withAuth } from "@/lib/auth/route";
 import { loadGroupRateContext } from "@/lib/fx";
 import { n } from "@/lib/money";
 import { logRateLock } from "@/lib/record-mutation";
+import { MAX_RATE } from "@/lib/rate-draft";
 import {
   affectedCurrencyFor,
   applyRateLock,
@@ -95,7 +96,7 @@ const putSchema = z
   .object({
     base: z.enum(SUPPORTED_CURRENCIES),
     quote: z.enum(SUPPORTED_CURRENCIES),
-    rate: z.number().positive().max(1_000_000_000),
+    rate: z.number().positive().max(MAX_RATE),
     /** Pin existing expenses at their current effective rate before saving,
      *  so the new group rate only affects future records. */
     lockExisting: z.boolean().optional(),

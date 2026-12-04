@@ -11,7 +11,7 @@ export type StoreExtra = { rawRequest: RawRequest };
 export type ApiArgs = {
   url: string;
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  /** Sent as JSON. */
+  /** Sent as JSON, except `FormData`, which goes as it is (a file upload). */
   body?: unknown;
 };
 
@@ -23,7 +23,10 @@ export type ApiArgs = {
 export const apiBaseQuery: BaseQueryFn<ApiArgs, unknown, ApiError> = async (args, api) => {
   const { rawRequest } = api.extra as StoreExtra;
   const init: RequestInit = { method: args.method ?? "GET" };
-  if (args.body !== undefined) {
+  if (args.body instanceof FormData) {
+    // The browser sets the multipart boundary itself.
+    init.body = args.body;
+  } else if (args.body !== undefined) {
     init.headers = { "Content-Type": "application/json" };
     init.body = JSON.stringify(args.body);
   }

@@ -22,6 +22,7 @@ import type {
   ExpensesResponse,
   GroupChatResponse,
   GroupNotificationsResponse,
+  GroupInfoResponse,
   GroupPhotosResponse,
   MyGroupNotificationsResponse,
   NotificationSettings,
@@ -73,6 +74,7 @@ const tagTypes = [
   "McpConnections",
   "McpCalls",
   "GroupPhotos",
+  "Group",
   "Members",
   "Settings",
   "Avatars",
@@ -230,6 +232,10 @@ const baseApi = createApi({
       query: (groupId) => ({ url: `/api/groups/${groupId}/members` }),
       providesTags: (_r, _e, groupId) => [tag("Members", g(groupId))],
     }),
+    getGroupInfo: build.query<GroupInfoResponse, GroupId>({
+      query: (groupId) => ({ url: `/api/groups/${groupId}` }),
+      providesTags: (_r, _e, groupId) => [tag("Group", g(groupId))],
+    }),
     getSettings: build.query<SettingsResponse, GroupId>({
       query: (groupId) => ({ url: `/api/groups/${groupId}/settings` }),
       providesTags: (_r, _e, groupId) => [tag("Settings", g(groupId))],
@@ -326,14 +332,17 @@ const baseApi = createApi({
       {
         groupId: GroupId;
         base: string;
+        /** The currency to convert into; the group's default when omitted. */
+        quote?: string;
         /** YYYY-MM-DD; today when omitted. */
         date?: string;
         /** Also count the existing records the rate would re-convert. */
         counts?: boolean;
       }
     >({
-      query: ({ groupId, base, date, counts }) => {
+      query: ({ groupId, base, quote, date, counts }) => {
         const qs = new URLSearchParams({ base });
+        if (quote) qs.set("quote", quote);
         if (date) qs.set("date", date);
         if (counts) qs.set("counts", "1");
         return { url: `/api/groups/${groupId}/rates/effective?${qs.toString()}` };
@@ -713,6 +722,30 @@ const baseApi = createApi({
       ],
     }),
 
+    // ---- a web group's name and picture (issue #195) ----------------------------------
+    renameGroup: build.mutation<GroupInfoResponse, { groupId: GroupId; title: string }>({
+      query: ({ groupId, title }) => ({
+        url: `/api/groups/${groupId}`,
+        method: "PATCH",
+        body: { title },
+      }),
+      invalidatesTags: (_r, error, { groupId }) =>
+        error ? [] : [tag("Group", g(groupId)), tag("Me", "LIST"), tag("Activity", g(groupId))],
+    }),
+    uploadGroupPhoto: build.mutation<{ photoUrl: string | null }, { groupId: GroupId; file: File }>(
+      {
+        query: ({ groupId, file }) => {
+          const body = new FormData();
+          body.append("file", file);
+          return { url: `/api/groups/${groupId}/photo`, method: "POST", body };
+        },
+        invalidatesTags: (_r, error, { groupId }) =>
+          error
+            ? []
+            : [tag("Avatars", g(groupId)), tag("GroupPhotos", "LIST"), tag("Activity", g(groupId))],
+      },
+    ),
+
     // ---- deleting a group ----------------------------------------------------------
     deleteGroup: build.mutation<DeleteGroupResponse, { groupId: GroupId }>({
       query: ({ groupId }) => ({ url: `/api/groups/${groupId}`, method: "DELETE" }),
@@ -828,6 +861,11 @@ export const api = baseApi.injectEndpoints({
         tag("GroupNotifications", g(groupId)),
         tag("MyGroupNotifications", "ME"),
         tag("Activity", g(groupId)),
+        // Now a web group: the 群組設定 card becomes editable and the chat's photo no longer
+        // applies (the avatars read is slow-refetched, so it would otherwise linger).
+        tag("Group", g(groupId)),
+        tag("Avatars", g(groupId)),
+        tag("GroupPhotos", "LIST"),
       ],
     }),
     /** Put 記帳通知發送位置 back to the chat's General; the feed gains a row. */
@@ -938,33 +976,23 @@ export const api = baseApi.injectEndpoints({
           : [tag("MyGroupNotifications", "ME"), "GroupNotifications"],
     }),
     /**
-     * Change the group's default currency. Everything converted into it moves with it, so
-     * the derived tags refresh; the settings entry itself already shows the new value.
+     * The 貨幣與匯率 page's one 儲存 (issue #195): default currency and time zone in one PATCH,
+     * whichever changed. A new default currency re-converts everything and deletes the custom
+     * rates quoted in the old one, so the derived tags refresh. No optimistic edit: the page
+     * keeps its own unsaved copy until this answers.
      */
-    updateGroupCurrency: build.mutation<
+    updateGroupSettings: build.mutation<
       SettingsResponse,
-      { groupId: GroupId; defaultCurrency: string }
+      { groupId: GroupId; defaultCurrency?: string; timezone?: string }
     >({
-      query: ({ groupId, defaultCurrency }) => ({
+      query: ({ groupId, ...body }) => ({
         url: `/api/groups/${groupId}/settings`,
         method: "PATCH",
-        body: { defaultCurrency },
+        body,
       }),
-      async onQueryStarted({ groupId, defaultCurrency }, { dispatch, queryFulfilled }) {
-        const patch = dispatch(
-          baseApi.util.updateQueryData("getSettings", groupId, (draft) => {
-            draft.defaultCurrency = defaultCurrency;
-          }),
-        );
-        try {
-          await queryFulfilled;
-        } catch {
-          patch.undo();
-        }
-      },
       invalidatesTags: (_r, _e, { groupId }) => [
+        tag("Settings", g(groupId)),
         ...derivedFromRatesTags(groupId),
-        tag("Me", "LIST"),
       ],
     }),
     /**
@@ -1001,6 +1029,9 @@ export const api = baseApi.injectEndpoints({
 export const {
   useGetMeQuery,
   useUpdateGroupTimezoneMutation,
+  useUpdateGroupSettingsMutation,
+  useRenameGroupMutation,
+  useUploadGroupPhotoMutation,
   useGetGroupPhotosQuery,
   useGetMyBalancesQuery,
   useGetInviteQuery,
@@ -1030,6 +1061,7 @@ export const {
   useUpdateAllGroupNotificationsMutation,
   useUpdateNotificationSettingsMutation,
   useGetMembersQuery,
+  useGetGroupInfoQuery,
   useGetSettingsQuery,
   useGetExpensesInfiniteQuery,
   useGetBalanceQuery,
@@ -1060,7 +1092,6 @@ export const {
   useMergeMemberMutation,
   useRemoveMemberMutation,
   useUpdateMemberStatusMutation,
-  useUpdateGroupCurrencyMutation,
   usePutRateMutation,
   useDeleteRateMutation,
   usePutBeancountConfigMutation,

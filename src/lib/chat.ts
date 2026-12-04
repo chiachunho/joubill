@@ -1,4 +1,4 @@
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, eq, isNull, type SQL } from "drizzle-orm";
 import { groups } from "@/db/schema";
 
 /**
@@ -33,6 +33,14 @@ export function requireTelegramChatId(group: GroupChat): number {
 /** `WHERE chat_type = 'telegram' AND chat_id = …` — the only way to look a group up by chat. */
 export function whereTelegramChat(id: number): SQL {
   return and(eq(groups.chatType, TELEGRAM_CHAT_TYPE), eq(groups.chatId, String(id)))!;
+}
+
+/**
+ * `WHERE chat_type IS NULL AND chat_id IS NULL` — a group with no chat (made on the web). For a
+ * write that only a web group may take, so a chat bound by `/link` in the meantime refuses it.
+ */
+export function whereNoChat(): SQL {
+  return and(isNull(groups.chatType), isNull(groups.chatId))!;
 }
 
 /**

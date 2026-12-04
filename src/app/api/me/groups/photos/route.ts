@@ -5,6 +5,7 @@ import { Api } from "grammy";
 import { db } from "@/db";
 import { groupMembers, groups } from "@/db/schema";
 import { telegramChatId } from "@/lib/chat";
+import { storedGroupPhotoUrl } from "@/lib/group-photo";
 import { getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { serverEnv } from "@/lib/env";
@@ -14,30 +15,42 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type PhotosResponse = { photos: Record<number, string | null> };
-type CacheEntry = { data: PhotosResponse; expires: number };
+/** Chat photos only: a web group's own picture is a column, read fresh on every request so a
+ *  change shows at once. */
+type CacheEntry = { photos: Record<number, string | null>; expires: number };
 const cache = new Map<number, CacheEntry>(); // keyed by userId
 const TTL = 4 * 60 * 60 * 1000;
 
 export const GET = withAuth(async (req: Request) => {
   const auth = await getAuth(req);
 
-  const cached = cache.get(auth.user.id);
-  if (cached && cached.expires > Date.now()) {
-    return NextResponse.json(cached.data);
-  }
-
   const rows = await db
-    .select({ id: groups.id, chatType: groups.chatType, chatId: groups.chatId })
+    .select({
+      id: groups.id,
+      chatType: groups.chatType,
+      chatId: groups.chatId,
+      photoFileId: groups.photoFileId,
+    })
     .from(groups)
     .innerJoin(groupMembers, eq(groupMembers.groupId, groups.id))
     .where(eq(groupMembers.userId, auth.user.id));
+
+  const stored: Record<number, string | null> = {};
+  for (const row of rows) {
+    if (telegramChatId(row) === null) stored[row.id] = storedGroupPhotoUrl(row.photoFileId);
+  }
+
+  const cached = cache.get(auth.user.id);
+  if (cached && cached.expires > Date.now()) {
+    return NextResponse.json({ photos: { ...cached.photos, ...stored } } satisfies PhotosResponse);
+  }
 
   const { TELEGRAM_BOT_TOKEN: token } = serverEnv();
   const tgApi = new Api(token);
 
   const results = await Promise.allSettled(
     rows.map(async ({ id, ...group }) => {
-      // No chat (a group made on the web) means no photo; the UI draws initials.
+      // No chat (a group made on the web): its own picture, filled in from `stored` below.
       const chatId = telegramChatId(group);
       if (chatId === null) return { id, url: null };
       try {
@@ -58,7 +71,6 @@ export const GET = withAuth(async (req: Request) => {
     if (r.status === "fulfilled") photos[r.value.id] = r.value.url;
   }
 
-  const data: PhotosResponse = { photos };
-  cache.set(auth.user.id, { data, expires: Date.now() + TTL });
-  return NextResponse.json(data);
+  cache.set(auth.user.id, { photos, expires: Date.now() + TTL });
+  return NextResponse.json({ photos: { ...photos, ...stored } } satisfies PhotosResponse);
 });

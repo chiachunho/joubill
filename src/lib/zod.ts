@@ -341,9 +341,19 @@ export const beancountConfigInputSchema = z.object({
 
 export type BeancountConfigInput = z.infer<typeof beancountConfigInputSchema>;
 
+/** The longest name a web group may have. */
+export const GROUP_TITLE_MAX = 50;
+
+/** A web group's name, as typed when it is created or renamed. */
+export const groupTitleSchema = z
+  .string()
+  .trim()
+  .min(1, "請輸入群組名稱")
+  .max(GROUP_TITLE_MAX, `群組名稱最多 ${GROUP_TITLE_MAX} 字`);
+
 /** POST /api/groups body: a group created on the web (no chat). */
 export const groupCreateSchema = z.object({
-  title: z.string().trim().min(1, "請輸入群組名稱").max(50, "群組名稱最多 50 字"),
+  title: groupTitleSchema,
   defaultCurrency: z.enum(SUPPORTED_CURRENCIES),
   /** Omitted = the default zone. Checked against `Intl.supportedValuesOf("timeZone")`. */
   timezone: z.string().refine(isValidTimeZone, "invalid timezone").optional(),

@@ -67,6 +67,10 @@ export const groups = pgTable(
     chatType: varchar("chat_type", { length: 16 }),
     chatId: text("chat_id"),
     title: text("title").notNull(),
+    /** A web group's own picture: a Telegram `file_id` in the storage channel, uploaded through
+     *  `uploadReceiptPhoto` and shown through the signed `/api/tg-photo` proxy. NULL = initials.
+     *  A group with a chat shows the chat's photo instead and never writes this. */
+    photoFileId: text("photo_file_id"),
     defaultCurrency: varchar("default_currency", { length: 3 }).notNull().default("TWD"),
     /** IANA zone that decides which calendar day "now" is for this group: the day `/add`
      *  records and the day a market rate is looked up for. It never reinterprets a record's
@@ -454,7 +458,7 @@ export const recordAuditLog = pgTable(
     recordId: integer("record_id"),
     /** 'expense' | 'settlement' | 'refund' | 'group' */
     recordType: varchar("record_type", { length: 16 }).notNull(),
-    /** 'created' | 'updated' | 'deleted' | 'rate_locked' | 'member_joined' | 'invite_reset' | 'chat_linked' | 'chat_unlinked' | 'timezone_changed' | 'notice_thread_changed' | 'member_claimed' | 'account_merged' */
+    /** 'created' | 'updated' | 'deleted' | 'rate_locked' | 'member_joined' | 'invite_reset' | 'chat_linked' | 'chat_unlinked' | 'timezone_changed' | 'notice_thread_changed' | 'group_renamed' | 'group_photo_changed' | 'member_claimed' | 'account_merged' */
     action: varchar("action", { length: 24 }).notNull(),
     actorId: integer("actor_id")
       .notNull()
