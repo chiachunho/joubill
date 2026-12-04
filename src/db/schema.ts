@@ -73,12 +73,6 @@ export const groups = pgTable(
     photoFileId: text("photo_file_id"),
     /** 結算貨幣: every balance, settle-up, stat and export is converted into it. */
     settlementCurrency: varchar("settlement_currency", { length: 3 }).notNull().default("TWD"),
-    /** @deprecated Renamed to `settlement_currency` (issue #201). Still present for one release
-     *  because the previous one reads and writes it while a deploy is in flight;
-     *  `migrations/0009-settlement-currency.ts` keeps the two equal with the
-     *  `groups_sync_settlement_currency` trigger. The next release drops it and the trigger.
-     *  Never read or write it. */
-    defaultCurrencyLegacy: varchar("default_currency", { length: 3 }).notNull().default("TWD"),
     /** IANA zone that decides which calendar day "now" is for this group: the day `/add`
      *  records and the day a market rate is looked up for. It never reinterprets a record's
      *  own date (`expenses.spent_date`). Validate with `isValidTimeZone`. */

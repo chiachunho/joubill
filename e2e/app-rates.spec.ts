@@ -282,9 +282,8 @@ test.describe("結算貨幣 under its old field name", () => {
     const get = await authedPage.request.get(`/api/groups/${seeded.groupId}/settings`);
     expect(await get.json()).toMatchObject({ settlementCurrency: "USD", defaultCurrency: "USD" });
 
-    // The migration's trigger keeps the old column (read by the previous release) in step.
     const [row] = await db.select().from(schema.groups).where(eq(schema.groups.id, seeded.groupId));
-    expect([row.settlementCurrency, row.defaultCurrencyLegacy]).toEqual(["USD", "USD"]);
+    expect(row.settlementCurrency).toBe("USD");
   });
 
   test("the new name wins when a body sends both", async ({ authedPage, seeded }) => {
