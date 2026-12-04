@@ -19,10 +19,27 @@ export default async function up(sql: MigrationSql) {
     await sql`SELECT to_regclass('public.group_exchange_rates') IS NOT NULL AS exists`;
   if (!exists) return;
 
-  await sql`
-    DELETE FROM group_exchange_rates r
-    USING groups g
-    WHERE r.group_id = g.id
-      AND r.base = g.default_currency
-      AND r.quote <> g.default_currency`;
+  // The group's currency column was renamed after this ran (0009 added `settlement_currency`,
+  // 0010 dropped `default_currency`), so read whichever this database has: a database still
+  // behind runs this before 0009, and the E2E spec reruns it on one that is past 0010.
+  const [{ renamed }] = await sql`
+    SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'groups' AND column_name = 'settlement_currency'
+    ) AS renamed`;
+  if (renamed) {
+    await sql`
+      DELETE FROM group_exchange_rates r
+      USING groups g
+      WHERE r.group_id = g.id
+        AND r.base = g.settlement_currency
+        AND r.quote <> g.settlement_currency`;
+  } else {
+    await sql`
+      DELETE FROM group_exchange_rates r
+      USING groups g
+      WHERE r.group_id = g.id
+        AND r.base = g.default_currency
+        AND r.quote <> g.default_currency`;
+  }
 }
