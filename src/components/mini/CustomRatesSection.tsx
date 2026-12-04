@@ -331,7 +331,8 @@ function RateLine({
         >
           <SelectTrigger
             aria-label="幣別"
-            className="h-8 w-24 shrink-0 gap-1 border-0 bg-background/60 text-sm"
+            size="sm"
+            className="w-24 shrink-0 gap-1 border-0 bg-background/60"
           >
             <span className="text-muted-foreground">1</span>
             <SelectValue placeholder="幣別" />

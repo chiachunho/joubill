@@ -145,3 +145,30 @@ describe("design/tokens rule", () => {
     expect(lint(`const msg = "rounded to the cent"; label("金額 rounded-xl");`)).toEqual([]);
   });
 });
+
+describe("design/tokens rule: select sizes", () => {
+  const lint = (code) =>
+    new Linter({ configType: "flat" }).verify(code, {
+      languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
+      plugins: { design: plugin },
+      rules: { "design/tokens": "error" },
+    });
+
+  it("reports a text size passed to a select, which would read unlike the one beside it", () => {
+    const messages = lint(`
+      const a = <SelectTrigger className="h-8 text-sm" />;
+      const b = <TimeZoneSelect className={"border-0 md:text-base"} />;
+    `);
+    expect(messages.map((m) => m.line)).toEqual([2, 3]);
+    expect(messages[0].message).toContain('size="sm"');
+  });
+
+  it("leaves the size prop and other elements' text sizes alone", () => {
+    expect(
+      lint(`
+        const a = <SelectTrigger size="sm" className="w-24 border-0" />;
+        const b = <span className="text-sm" />;
+      `),
+    ).toEqual([]);
+  });
+});

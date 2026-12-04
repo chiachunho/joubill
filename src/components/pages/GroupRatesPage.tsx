@@ -285,7 +285,11 @@ export function GroupRatesPage({
                 }}
                 disabled={saving}
               >
-                <SelectTrigger aria-label="結算貨幣" className="h-8 w-24 border-0 bg-background/60">
+                <SelectTrigger
+                  aria-label="結算貨幣"
+                  size="sm"
+                  className="w-24 border-0 bg-background/60"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -314,7 +318,8 @@ export function GroupRatesPage({
                 <TimeZoneSelect
                   value={timezone}
                   disabled={saving}
-                  className="h-8 border-0 bg-background/60"
+                  size="sm"
+                  className="border-0 bg-background/60"
                   onChange={(tz) => setDraftTimezone(tz === settings.timezone ? null : tz)}
                 />
               </div>

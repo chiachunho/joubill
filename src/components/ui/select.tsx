@@ -12,17 +12,26 @@ const SelectValue = SelectPrimitive.Value;
 
 type Ref<T extends React.ElementType> = React.Ref<React.ComponentRef<T>>;
 
+/**
+ * `size="sm"` is the compact select that sits at the end of a panel row (貨幣與匯率's 結算貨幣,
+ * 時區 and 幣別): h-8 and text-sm on every screen. It is a button, not a text field, so iOS
+ * doesn't zoom into it the way it would into a 14px input. The size is set here, never with a
+ * `text-*` class at the call site (`design/tokens` reports one), so selects side by side match.
+ */
 function SelectTrigger({
   className,
   children,
+  size = "default",
   ...props
 }: React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger> & {
   ref?: Ref<typeof SelectPrimitive.Trigger>;
+  size?: "default" | "sm";
 }) {
   return (
     <SelectPrimitive.Trigger
       className={cn(
         "flex h-9 w-full items-center justify-between rounded-lg border border-input bg-transparent px-3 py-2 text-base whitespace-nowrap shadow-xs transition-[color,box-shadow] placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/40 focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 md:text-sm [&>span]:line-clamp-1",
+        size === "sm" && "h-8 text-sm",
         className,
       )}
       {...props}

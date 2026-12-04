@@ -24,6 +24,7 @@ export function TimeZoneSelect({
   disabled,
   ariaLabel = "時區",
   className,
+  size,
 }: {
   value: string;
   onChange: (timeZone: string) => void;
@@ -31,6 +32,8 @@ export function TimeZoneSelect({
   ariaLabel?: string;
   /** Extra classes for the trigger, e.g. to match a neighbouring inline select. */
   className?: string;
+  /** `SelectTrigger`'s size: "sm" in a panel row. */
+  size?: "default" | "sm";
 }) {
   // ~400 zones, each described with an Intl lookup: only built once the list is opened. The
   // chosen zone is always an item, so the closed trigger can still show it.
@@ -44,7 +47,7 @@ export function TimeZoneSelect({
       : [value];
   return (
     <Select value={value} onValueChange={onChange} disabled={disabled} onOpenChange={setOpen}>
-      <SelectTrigger aria-label={ariaLabel} className={className}>
+      <SelectTrigger aria-label={ariaLabel} size={size} className={className}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
