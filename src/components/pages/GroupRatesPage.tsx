@@ -310,11 +310,11 @@ export function GroupRatesPage({
             <div className="flex items-center gap-3">
               <IconTile icon={Clock} />
               <span className="flex-1 text-sm">時區</span>
-              <div className="w-56 max-w-[60%]">
+              <div className="w-60 max-w-[70%]">
                 <TimeZoneSelect
                   value={timezone}
                   disabled={saving}
-                  className="h-8 rounded-lg border-0 bg-background/60 text-sm"
+                  className="h-8 border-0 bg-background/60"
                   onChange={(tz) => setDraftTimezone(tz === settings.timezone ? null : tz)}
                 />
               </div>
