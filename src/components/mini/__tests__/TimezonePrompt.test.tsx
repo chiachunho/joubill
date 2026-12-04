@@ -19,7 +19,7 @@ function deviceIs(timeZone: string) {
 
 function renderPrompt(groupZone: string, extra: Record<string, unknown> = {}) {
   const request = fakeRequest({
-    "/api/groups/7/settings": { defaultCurrency: "TWD", timezone: groupZone },
+    "/api/groups/7/settings": { settlementCurrency: "TWD", timezone: groupZone },
     ...extra,
   });
   render(

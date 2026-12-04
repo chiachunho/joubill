@@ -58,7 +58,7 @@ type Member = {
 
 type Props = {
   groupId: number;
-  defaultCurrency: string;
+  settlementCurrency: string;
   currentUserId: number;
   members: Member[];
   photos?: Record<number, string | null>;
@@ -88,7 +88,7 @@ function positive(v: string): number | null {
  */
 export function RefundForm({
   groupId,
-  defaultCurrency,
+  settlementCurrency,
   currentUserId,
   members,
   photos,
@@ -108,9 +108,9 @@ export function RefundForm({
 
   const [amount, setAmount] = useState(initial ? initial.amount.toFixed(2) : "");
   const [currency, setCurrency] = useState(initial?.currency ?? parent.currency);
-  // A pinned rate is shown only while it targets the group's current default currency.
+  // A pinned rate is shown only while it targets the group's current settlement currency.
   const [fxRate, setFxRate] = useState(
-    initial?.fxRate != null && initial.fxQuote === defaultCurrency ? String(initial.fxRate) : "",
+    initial?.fxRate != null && initial.fxQuote === settlementCurrency ? String(initial.fxRate) : "",
   );
   const [date, setDate] = useState<Date>(initial ? dayToLocalDate(initial.refundedAt) : new Date());
   const [description, setDescription] = useState(
@@ -150,7 +150,7 @@ export function RefundForm({
 
   // The same rate rules as any record: a typed rate, else the group's custom rate or the
   // market rate on the refund's own day. Not tied to the expense's rate, by decision.
-  const isForeign = currency !== defaultCurrency;
+  const isForeign = currency !== settlementCurrency;
   const {
     data: effectiveRate,
     currentData: currentRate,
@@ -166,7 +166,7 @@ export function RefundForm({
   // The expense's split as a whole, so each 原分攤 can say what part of it it is.
   const parentTotal = parent.splits.reduce((sum, p) => sum + p.amount, 0);
   const converted = (value: number) =>
-    rateInUse != null ? `≈ ${(value * rateInUse).toFixed(2)} ${defaultCurrency}` : null;
+    rateInUse != null ? `≈ ${(value * rateInUse).toFixed(2)} ${settlementCurrency}` : null;
 
   const [createRefund] = useCreateRefundMutation();
   const [updateRefund] = useUpdateRefundMutation();
@@ -327,7 +327,7 @@ export function RefundForm({
         {isForeign && (
           <div className="flex flex-col gap-2">
             <Label htmlFor="refund-fx">
-              匯率（1 {currency} = ? {defaultCurrency}）
+              匯率（1 {currency} = ? {settlementCurrency}）
             </Label>
             <div className="relative">
               <Input
@@ -357,7 +357,7 @@ export function RefundForm({
                 return <Skeleton className="h-4 w-48" />;
               return rate != null && total > 0 ? (
                 <p className="text-xs num text-muted-foreground">
-                  ≈ {(total * rate).toFixed(2)} {defaultCurrency}
+                  ≈ {(total * rate).toFixed(2)} {settlementCurrency}
                 </p>
               ) : null;
             })()}

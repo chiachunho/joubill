@@ -16,7 +16,7 @@
  *
  * The transaction always balances in the record's own currency. When `fx` is
  * supplied, every posting also carries an `@ <rate> <quote>` price so it balances
- * in the group's default currency too.
+ * in the group's settlement currency too.
  *
  * Pure (no DB, no fetch): the caller resolves rates and accounts.
  */
@@ -43,7 +43,7 @@ export type BeancountRecord = {
 };
 
 /**
- * FX context for converting into the group default currency:
+ * FX context for converting into the group settlement currency:
  * - `null` / `undefined` — no conversion (record is already in the default).
  * - `{ quote, rate }` — annotate every posting with `@ rate quote`.
  */
@@ -240,7 +240,7 @@ export type BeancountExportRange =
 
 export type BeancountExportInput = {
   groupTitle: string;
-  defaultCurrency: string;
+  settlementCurrency: string;
   userId: number;
   accounts: BeancountAccounts;
   range: BeancountExportRange;
@@ -292,7 +292,9 @@ export function groupToBeancount(input: BeancountExportInput): {
   let firstDate: string | null = null;
   for (const { record, rate, narration } of input.records) {
     const fx =
-      record.currency === input.defaultCurrency ? null : { quote: input.defaultCurrency, rate };
+      record.currency === input.settlementCurrency
+        ? null
+        : { quote: input.settlementCurrency, rate };
     const entry = recordToBeancount(record, input.userId, input.accounts, fx, narration);
     if (!entry) continue;
     entries.push(entry);
@@ -306,9 +308,9 @@ export function groupToBeancount(input: BeancountExportInput): {
   for (const group of input.corrections ?? []) {
     const rendered = group.flatMap((e) => {
       const fx =
-        e.record.currency === input.defaultCurrency
+        e.record.currency === input.settlementCurrency
           ? null
-          : { quote: input.defaultCurrency, rate: e.rate };
+          : { quote: input.settlementCurrency, rate: e.rate };
       const out = recordToBeancount(e.record, input.userId, input.accounts, fx, e.narration, {
         correction: e.correction,
         reverse: e.reverse,
@@ -325,7 +327,7 @@ export function groupToBeancount(input: BeancountExportInput): {
   const openDate = firstDate ?? beancountDate(input.now.toISOString());
   const lines = [
     `; 揪帳 · ${escapeString(input.groupTitle)}`,
-    `; 匯出時間 ${formatUtcMinute(input.now)} UTC · 預設貨幣 ${input.defaultCurrency}`,
+    `; 匯出時間 ${formatUtcMinute(input.now)} UTC · 結算貨幣 ${input.settlementCurrency}`,
     `; 範圍：${rangeLabel(input.range)}`,
     `; ${included} 筆${corrected > 0 ? `，修正 ${corrected} 筆` : ""}${skipped > 0 ? `，略過 ${skipped} 筆跟你無關的紀錄` : ""}`,
     "",

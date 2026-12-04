@@ -44,8 +44,8 @@ const INFO = {
   client: { name: "Claude", redirectLabel: "claude.ai" },
   requestedAccess: "write",
   groups: [
-    { id: 1, title: "東京旅行", defaultCurrency: "JPY" },
-    { id: 2, title: "室友", defaultCurrency: "TWD" },
+    { id: 1, title: "東京旅行", settlementCurrency: "JPY" },
+    { id: 2, title: "室友", settlementCurrency: "TWD" },
   ],
 };
 

@@ -230,7 +230,7 @@ test.describe("Creating groups and joining by invite", () => {
     const db = drizzle(dbPool, { schema });
     const title = `E2E delete ${Date.now()}`;
     const created = await authedPage.request.post("/api/groups", {
-      data: { title, defaultCurrency: "TWD" },
+      data: { title, settlementCurrency: "TWD" },
     });
     const { id } = await created.json();
     const { code } = await (await authedPage.request.get(`/api/groups/${id}/invite`)).json();

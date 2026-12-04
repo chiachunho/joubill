@@ -15,6 +15,7 @@ import { enforceOauthRateLimit } from "@/lib/rate-limit";
 import { RATE_RULES } from "@/lib/rate-limits";
 import { appUrl } from "@/lib/help-url";
 import { idSchema } from "@/lib/zod";
+import { withLegacyCurrency } from "@/lib/legacy-currency";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,7 +57,7 @@ export const GET = withAuth(async (req: Request) => {
   const parsed = await parseAuthorizeRequest((k) => params.get(k));
   if (!parsed.ok) return fail(parsed);
   const mine = await db
-    .select({ id: groups.id, title: groups.title, defaultCurrency: groups.defaultCurrency })
+    .select({ id: groups.id, title: groups.title, settlementCurrency: groups.settlementCurrency })
     .from(groupMembers)
     .innerJoin(groups, eq(groups.id, groupMembers.groupId))
     .where(eq(groupMembers.userId, auth.user.id));
@@ -66,7 +67,7 @@ export const GET = withAuth(async (req: Request) => {
       redirectLabel: redirectLabel(parsed.request.redirectUri),
     },
     requestedAccess: parsed.request.requested,
-    groups: mine.sort((a, b) => a.id - b.id),
+    groups: mine.sort((a, b) => a.id - b.id).map(withLegacyCurrency),
   });
 });
 

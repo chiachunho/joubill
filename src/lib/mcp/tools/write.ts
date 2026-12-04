@@ -173,7 +173,7 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
         currency: z
           .enum(SUPPORTED_CURRENCIES)
           .optional()
-          .describe("Default: the group's default currency."),
+          .describe("Default: the group's settlement currency."),
         description: z.string().trim().max(500).optional(),
         note: z
           .string()
@@ -210,7 +210,7 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
 
         const parsed = parseMcpAmount(args.amount);
         if (!parsed.ok) throw new ToolError("bad_request", parsed.message);
-        const currency = resolveCurrency(args.currency, parsed.currency, group.defaultCurrency);
+        const currency = resolveCurrency(args.currency, parsed.currency, group.settlementCurrency);
         const spentAt = args.spentAt ?? todayIn(group.timezone);
 
         if (args.payers && args.paidBy !== undefined) {
@@ -357,7 +357,7 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
         const find = makeResolver(members, auth.user.id);
         const parsed = parseMcpAmount(args.amount);
         if (!parsed.ok) throw new ToolError("bad_request", parsed.message);
-        const currency = resolveCurrency(args.currency, parsed.currency, group.defaultCurrency);
+        const currency = resolveCurrency(args.currency, parsed.currency, group.settlementCurrency);
         const fromId = args.from !== undefined ? find(args.from).id : auth.user.id;
         const toId = find(args.to).id;
         if (fromId === toId) throw new ToolError("bad_request", "from and to must differ");

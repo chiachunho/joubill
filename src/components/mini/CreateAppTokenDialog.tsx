@@ -26,7 +26,7 @@ import { useCopy } from "@/lib/use-copy";
 import { useCreateMcpConnectionMutation } from "@/store/api";
 import { SegmentedControl } from "@/components/mini/SegmentedControl";
 
-type Groups = { id: number; title: string; defaultCurrency: string }[];
+type Groups = { id: number; title: string; settlementCurrency: string }[];
 
 /**
  * 建立個人存取權杖. The form starts on the narrowest grant (唯讀, no group ticked, not "all

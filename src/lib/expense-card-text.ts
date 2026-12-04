@@ -26,7 +26,7 @@ export type ExpenseCardInput = {
   note?: string | null;
   amount: number;
   currency: string;
-  /** The amount in the group's default currency, when the expense is in another one. */
+  /** The amount in the group's settlement currency, when the expense is in another one. */
   converted: { amount: number; currency: string } | null;
   payers: Array<{ user: CardPerson; amount: number }>;
   splits: Array<{ user: CardPerson; amount: number; weight: number }>;

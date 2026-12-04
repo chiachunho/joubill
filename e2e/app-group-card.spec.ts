@@ -14,7 +14,9 @@ import { auditActions } from "./helpers";
 
 async function createWebGroup(page: Page): Promise<{ id: number; title: string }> {
   const title = `E2E card ${randomBytes(4).toString("hex")}`;
-  const res = await page.request.post("/api/groups", { data: { title, defaultCurrency: "TWD" } });
+  const res = await page.request.post("/api/groups", {
+    data: { title, settlementCurrency: "TWD" },
+  });
   expect(res.status(), await res.text()).toBe(201);
   return { id: ((await res.json()) as { id: number }).id, title };
 }

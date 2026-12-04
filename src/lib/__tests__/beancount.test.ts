@@ -242,7 +242,7 @@ describe("groupToBeancount", () => {
   ];
   const base = {
     groupTitle: "Trip",
-    defaultCurrency: "TWD",
+    settlementCurrency: "TWD",
     userId: U,
     accounts: ACCOUNTS,
     records,

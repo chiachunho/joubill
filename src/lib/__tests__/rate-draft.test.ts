@@ -95,7 +95,7 @@ describe("planRateChanges", () => {
 });
 
 describe("pickableCurrencies", () => {
-  it("leaves out the default currency and the ones already listed", () => {
+  it("leaves out the settlement currency and the ones already listed", () => {
     const rows = [saved("JPY", 0.22)];
     expect(pickableCurrencies(["TWD", "JPY", "EUR"], rows, "TWD", "")).toEqual(["EUR"]);
     // A row's own pick stays offered to it.
@@ -118,7 +118,7 @@ describe("locksExisting", () => {
     expect(locksExisting({ applyToOld: true, affected: 9, currencyChanging: false })).toBe(false);
   });
 
-  it("locks nothing when no record is affected, or the default currency is changing", () => {
+  it("locks nothing when no record is affected, or the settlement currency is changing", () => {
     expect(locksExisting({ applyToOld: false, affected: 0, currencyChanging: false })).toBe(false);
     expect(locksExisting({ applyToOld: false, affected: 9, currencyChanging: true })).toBe(false);
   });

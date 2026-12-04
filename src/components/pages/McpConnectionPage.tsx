@@ -90,7 +90,7 @@ function ConnectionForm({
   onRevoked,
 }: {
   connection: McpConnectionItem;
-  groups: { id: number; title: string; defaultCurrency: string }[];
+  groups: { id: number; title: string; settlementCurrency: string }[];
   platform: Platform;
   back: string;
   onRevoked: () => void;

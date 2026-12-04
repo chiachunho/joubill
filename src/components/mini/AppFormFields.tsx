@@ -44,7 +44,7 @@ export function AppScopePicker({
   value,
   onChange,
 }: {
-  groups: { id: number; title: string; defaultCurrency: string }[];
+  groups: { id: number; title: string; settlementCurrency: string }[];
   value: Scope;
   onChange: (value: Scope) => void;
 }) {
@@ -69,7 +69,7 @@ export function AppScopePicker({
             />
             <Avatar src={photosData?.photos[g.id]} name={g.title} userId={g.id} size="sm" />
             <span className="min-w-0 flex-1 truncate">{g.title}</span>
-            <span className="text-xs text-muted-foreground">{g.defaultCurrency}</span>
+            <span className="text-xs text-muted-foreground">{g.settlementCurrency}</span>
           </label>
         ))}
         <label className="flex items-center gap-3 px-3 py-2.5 text-sm">

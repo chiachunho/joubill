@@ -56,7 +56,7 @@ export function GroupExpenseEditPage({
     <ExpenseForm
       groupId={groupId}
       currentUserId={me.userId}
-      defaultCurrency={group.defaultCurrency}
+      settlementCurrency={group.settlementCurrency}
       members={ms.members}
       photos={photos}
       returnPath={`${platform.basePath}/groups/${groupId}`}

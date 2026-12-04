@@ -120,7 +120,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
     const key = `${record.currency}|${day}|${record.fxRate ?? ""}|${record.fxQuote ?? ""}`;
     let rate = rateCache.get(key);
     if (!rate) {
-      rate = resolveRate(record, group.defaultCurrency, day, rateCtx);
+      rate = resolveRate(record, group.settlementCurrency, day, rateCtx);
       rateCache.set(key, rate);
     }
     return rate;
@@ -357,7 +357,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   const netTrend = computeNetTrend(netLegs, effectiveFrom, resolvedTo);
 
   return NextResponse.json({
-    currency: group.defaultCurrency,
+    currency: group.settlementCurrency,
     selectedUserId,
     range: { key: range, from: effectiveFrom, to: resolvedTo },
     monthly,

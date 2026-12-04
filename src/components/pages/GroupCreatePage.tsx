@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { apiErrorText } from "@/lib/api-error";
-import { DEFAULT_CURRENCY_PURPOSE } from "@/lib/rate-draft";
+import { SETTLEMENT_CURRENCY_PURPOSE } from "@/lib/rate-draft";
 import {
   DEFAULT_TIME_ZONE,
   deviceTimeZone,
@@ -59,7 +59,7 @@ export function GroupCreatePage({ platform }: { platform: Platform }) {
     try {
       const { id } = await createGroup({
         title: trimmed,
-        defaultCurrency: currency,
+        settlementCurrency: currency,
         timezone,
       }).unwrap();
       router.replace(`${platform.basePath}/groups/${id}`);
@@ -84,9 +84,9 @@ export function GroupCreatePage({ platform }: { platform: Platform }) {
       </label>
 
       <div className="space-y-2">
-        <span className="sect">預設貨幣</span>
+        <span className="sect">結算貨幣</span>
         <Select value={currency} onValueChange={setCurrency}>
-          <SelectTrigger aria-label="預設貨幣">
+          <SelectTrigger aria-label="結算貨幣">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -97,7 +97,9 @@ export function GroupCreatePage({ platform }: { platform: Platform }) {
             ))}
           </SelectContent>
         </Select>
-        <p className="text-xs leading-relaxed text-muted-foreground">{DEFAULT_CURRENCY_PURPOSE}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {SETTLEMENT_CURRENCY_PURPOSE}
+        </p>
       </div>
 
       <div className="space-y-2">

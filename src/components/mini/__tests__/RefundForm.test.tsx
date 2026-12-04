@@ -61,7 +61,7 @@ describe("RefundForm", () => {
         >
           <RefundForm
             groupId={7}
-            defaultCurrency="TWD"
+            settlementCurrency="TWD"
             currentUserId={1}
             members={MEMBERS}
             parent={PARENT}

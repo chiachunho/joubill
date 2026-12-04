@@ -43,7 +43,7 @@ export function parseRate(input: string): number | null {
 
 /**
  * The rows for the list: the saved rates that convert into `currency`. A rate quoted in any
- * other currency is not shown; saving a new default currency deletes those (issue #195).
+ * other currency is not shown; saving a new settlement currency deletes those (issue #195).
  */
 export function rowsFromRates(rates: RateRow[], currency: string): DraftRow[] {
   return rates
@@ -96,11 +96,11 @@ export function planRateChanges(rows: DraftRow[]): { changes: RateChange[]; inva
 export function pickableCurrencies(
   all: readonly string[],
   rows: DraftRow[],
-  defaultCurrency: string,
+  settlementCurrency: string,
   ownBase: string,
 ): string[] {
   const taken = new Set(rows.map((r) => r.base).filter((b) => b !== "" && b !== ownBase));
-  return all.filter((c) => c !== defaultCurrency && !taken.has(c));
+  return all.filter((c) => c !== settlementCurrency && !taken.has(c));
 }
 
 /**
@@ -117,7 +117,7 @@ export function impactLabel(change: RateChange, count: number): string {
  * Whether a change locks the existing records at their current rate (`lockExisting: true` /
  * `?lock=1`). The box's checkbox reads "also apply to the old records", unticked by default,
  * so an unticked box keeps old records where they are. With no record affected there is
- * nothing to lock (and a lock would log an empty 鎖定了匯率 event); with a new default currency
+ * nothing to lock (and a lock would log an empty 鎖定了匯率 event); with a new settlement currency
  * being saved there is nothing to keep, since every record is re-converted into it anyway.
  */
 export function locksExisting(opts: {
@@ -130,17 +130,17 @@ export function locksExisting(opts: {
 }
 
 /**
- * The grey line under 預設貨幣 once another currency is picked, in place of the confirmation
- * dialog that used to ask (issue #195): what saving a new default currency does to the ledger.
+ * The grey line under 結算貨幣 once another currency is picked, in place of the confirmation
+ * dialog that used to ask (issue #195): what saving a new settlement currency does to the ledger.
  */
-export function currencyChangeHint(from: string, to: string): string {
+export function settlementCurrencyChangeHint(from: string, to: string): string {
   return `儲存後整本帳改換算成 ${to}：換成 ${from} 的自訂匯率會刪除，紀錄上自己填的匯率暫停使用（改回 ${from} 時恢復），都改用紀錄當天的市場匯率。`;
 }
 
 /**
- * What the default currency is for, under the 預設貨幣 select on 建立群組 and 貨幣與匯率: pick
+ * What the settlement currency is for, under the 結算貨幣 select on 建立群組 and 貨幣與匯率: pick
  * the currency the group will settle up in, so it never needs changing (a change re-converts
  * the whole ledger at market rates and deletes the custom rates quoted in the old one).
  */
-export const DEFAULT_CURRENCY_PURPOSE =
+export const SETTLEMENT_CURRENCY_PURPOSE =
   "選大家最後要用來還錢的貨幣，例如出國玩、回國用台幣結清就選 TWD。餘額和「怎麼還」都用它計算；之後再改，整本帳會用市場匯率重新換算。";

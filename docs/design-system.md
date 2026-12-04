@@ -183,7 +183,7 @@ Two variants of a section, beyond a plain grouped panel of data rows:
 **Nav row** — a single-row panel that hands a whole sub-topic off to its own
 page instead of expanding it inline. Use this when the content has its own
 forms/lists heavy enough to dominate the page it'd sit on — e.g. 貨幣與匯率
-(預設貨幣, 時區 and the 自訂匯率 list) and 匯出 (CSV and Beancount) on the group
+(結算貨幣, 時區 and the 自訂匯率 list) and 匯出 (CSV and Beancount) on the group
 settings page each moved to their own `settings/rates` / `settings/export` page, leaving a nav row
 behind. Every single entry of that page shares one card with no section titles; only 成員, a list
 of people, keeps a block of its own. Shape:

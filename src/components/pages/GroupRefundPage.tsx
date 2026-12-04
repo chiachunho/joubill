@@ -60,7 +60,7 @@ function GroupRefundPage({
   return (
     <RefundForm
       groupId={groupId}
-      defaultCurrency={group.defaultCurrency}
+      settlementCurrency={group.settlementCurrency}
       currentUserId={me.userId}
       members={ms.members}
       photos={photos}

@@ -111,7 +111,7 @@ export type ExpenseInput = z.infer<typeof expenseInputSchema>;
  * actually paid a creditor in some currency, on some date.
  *
  * fxRate is an optional pinned rate (1 unit of `currency` in the group's
- * default currency), same semantics as on expenses.
+ * settlement currency), same semantics as on expenses.
  */
 export const settlementInputSchema = z.object({
   fromUserId: idSchema,
@@ -352,12 +352,24 @@ export const groupTitleSchema = z
   .max(GROUP_TITLE_MAX, `群組名稱最多 ${GROUP_TITLE_MAX} 字`);
 
 /** POST /api/groups body: a group created on the web (no chat). */
-export const groupCreateSchema = z.object({
-  title: groupTitleSchema,
-  defaultCurrency: z.enum(SUPPORTED_CURRENCIES),
-  /** Omitted = the default zone. Checked against `Intl.supportedValuesOf("timeZone")`. */
-  timezone: z.string().refine(isValidTimeZone, "invalid timezone").optional(),
-});
+export const groupCreateSchema = z
+  .object({
+    title: groupTitleSchema,
+    settlementCurrency: z.enum(SUPPORTED_CURRENCIES).optional(),
+    /** @deprecated The old name, still sent by a page left open across the deploy (issue #201,
+     *  `src/lib/legacy-currency.ts`). `settlementCurrency` wins when both are sent. */
+    defaultCurrency: z.enum(SUPPORTED_CURRENCIES).optional(),
+    /** Omitted = the default zone. Checked against `Intl.supportedValuesOf("timeZone")`. */
+    timezone: z.string().refine(isValidTimeZone, "invalid timezone").optional(),
+  })
+  .transform(({ settlementCurrency, defaultCurrency, ...rest }, ctx) => {
+    const currency = settlementCurrency ?? defaultCurrency;
+    if (currency === undefined) {
+      ctx.addIssue({ code: "custom", message: "settlementCurrency is required" });
+      return z.NEVER;
+    }
+    return { ...rest, settlementCurrency: currency };
+  });
 
 export type GroupCreateInput = z.infer<typeof groupCreateSchema>;
 

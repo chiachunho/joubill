@@ -20,7 +20,7 @@ afterEach(() => {
 
 const ME = {
   userId: 1,
-  groups: [{ id: 7, title: "週末旅行", defaultCurrency: "TWD" }],
+  groups: [{ id: 7, title: "週末旅行", settlementCurrency: "TWD" }],
 };
 
 const EXPENSES = {

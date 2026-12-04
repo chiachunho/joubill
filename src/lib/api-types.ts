@@ -16,7 +16,7 @@ export type MeResponse = {
   groups: Array<{
     id: number;
     title: string;
-    defaultCurrency: string;
+    settlementCurrency: string;
     /** ISO time anything in the group's ledger last changed, by anyone; the group's creation if never. */
     lastActivityAt: string;
   }>;
@@ -105,7 +105,7 @@ export type Member = {
 
 export type MembersResponse = { members: Member[] };
 
-export type SettingsResponse = { defaultCurrency: string; timezone: string };
+export type SettingsResponse = { settlementCurrency: string; timezone: string };
 
 /** GET /api/groups/[id]: what the 群組設定 card shows besides the picture (from `/avatars`). */
 export type GroupInfoResponse = {
@@ -277,7 +277,7 @@ export type StatsResponse = {
 };
 
 export type RateRow = { id: number; base: string; quote: string; rate: number; updatedAt: string };
-export type RatesResponse = { defaultCurrency: string; rates: RateRow[] };
+export type RatesResponse = { settlementCurrency: string; rates: RateRow[] };
 
 export type EffectiveRateResponse = {
   rate: number | null;
@@ -410,7 +410,7 @@ export type McpConnectionItem = {
 export type OauthConsentInfo = {
   client: { name: string; redirectLabel: string };
   requestedAccess: "read" | "write";
-  groups: { id: number; title: string; defaultCurrency: string }[];
+  groups: { id: number; title: string; settlementCurrency: string }[];
 };
 
 /** A person's answer on the consent page (`POST /api/oauth/consent`). */

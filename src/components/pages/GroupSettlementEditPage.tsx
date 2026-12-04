@@ -55,7 +55,7 @@ export function GroupSettlementEditPage({
   return (
     <SettlementForm
       groupId={groupId}
-      defaultCurrency={group.defaultCurrency}
+      settlementCurrency={group.settlementCurrency}
       currentUserId={me.userId}
       members={ms.members}
       photos={photos}

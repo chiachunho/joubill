@@ -6,7 +6,7 @@ const base = {
   inputFxRate: null,
   inputCurrency: "JPY",
   existing: { currency: "JPY", fxQuote: "USD" },
-  defaultCurrency: "TWD",
+  settlementCurrency: "TWD",
 };
 
 describe("keepsDormantPin", () => {
@@ -23,7 +23,7 @@ describe("keepsDormantPin", () => {
   });
 
   it("does not keep an active pin (quote equals the current default)", () => {
-    expect(keepsDormantPin({ ...base, defaultCurrency: "USD" })).toBe(false);
+    expect(keepsDormantPin({ ...base, settlementCurrency: "USD" })).toBe(false);
   });
 
   it("has nothing to keep without a pin", () => {

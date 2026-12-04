@@ -23,9 +23,9 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
     return NextResponse.json({ error: "group not found" }, { status: 404 });
   }
 
-  const balances = await computeGroupBalances(groupId, group.defaultCurrency);
+  const balances = await computeGroupBalances(groupId, group.settlementCurrency);
   if (balances.length === 0) {
-    return NextResponse.json({ currency: group.defaultCurrency, balances: [] });
+    return NextResponse.json({ currency: group.settlementCurrency, balances: [] });
   }
 
   const profileRows = await db
@@ -46,7 +46,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   const profiles = new Map(profileRows.map((p) => [p.id, p]));
 
   return NextResponse.json({
-    currency: group.defaultCurrency,
+    currency: group.settlementCurrency,
     balances: balances
       .sort((a, b) => b.amount - a.amount)
       .map((b) => ({

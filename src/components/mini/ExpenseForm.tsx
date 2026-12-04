@@ -117,7 +117,7 @@ type Initial = {
 
 type Props = {
   groupId: number;
-  defaultCurrency: string;
+  settlementCurrency: string;
   currentUserId: number;
   members: Member[];
   photos?: Record<number, string | null>;
@@ -152,7 +152,7 @@ function distributePayerAmounts(
 }
 
 function buildDefaults(props: Props): ExpenseFormValues {
-  const { members, initial, defaultCurrency, currentUserId } = props;
+  const { members, initial, settlementCurrency, currentUserId } = props;
   const initialSplits = initial?.splits ?? [];
   const initialShareType = initialSplits[0]?.shareType;
   // Use the stored shareType as-is when splitValues are available to restore inputs.
@@ -171,11 +171,13 @@ function buildDefaults(props: Props): ExpenseFormValues {
   const splitByDebtor = new Map(initialSplits.map((s) => [s.debtorId, s.splitValue ?? s.amount]));
   return {
     amount: initial ? initial.amount.toFixed(2) : "",
-    currency: (initial?.currency ?? defaultCurrency) as ExpenseFormValues["currency"],
+    currency: (initial?.currency ?? settlementCurrency) as ExpenseFormValues["currency"],
     // Restore a pinned rate only while it still targets the group's current
-    // default currency; a dormant pin (default changed since) starts blank.
+    // settlement currency; a dormant pin (default changed since) starts blank.
     fxRate:
-      initial?.fxRate != null && initial.fxQuote === defaultCurrency ? String(initial.fxRate) : "",
+      initial?.fxRate != null && initial.fxQuote === settlementCurrency
+        ? String(initial.fxRate)
+        : "",
     description: initial?.description ?? "",
     note: initial?.note ?? "",
     payers: initial?.payers.length
@@ -408,7 +410,7 @@ export function ExpenseForm(props: Props) {
   useEffect(() => {
     const restored =
       initial?.fxRate != null &&
-      initial.fxQuote === props.defaultCurrency &&
+      initial.fxQuote === props.settlementCurrency &&
       currency === initial.currency
         ? String(initial.fxRate)
         : "";
@@ -421,7 +423,7 @@ export function ExpenseForm(props: Props) {
   // Reference rate for the FX field (group custom rate if set, else market rate
   // as of the spend date). Goes through the surrounding store, so it works in
   // both the Mini App and the Web App.
-  const isForeignCurrency = currency !== props.defaultCurrency;
+  const isForeignCurrency = currency !== props.settlementCurrency;
   // `data` keeps the previous date's result while the new one loads, so nothing derived
   // from it is shown while `isFetching` (the ≈ line is a skeleton instead).
   const {
@@ -446,7 +448,7 @@ export function ExpenseForm(props: Props) {
   /** One person's amount in the record's currency, and ≈ in the group's when it differs. */
   const amountLine = (value: number) =>
     rateInUse != null
-      ? `${value.toFixed(2)} ${currency} ≈ ${(value * rateInUse).toFixed(2)} ${props.defaultCurrency}`
+      ? `${value.toFixed(2)} ${currency} ≈ ${(value * rateInUse).toFixed(2)} ${props.settlementCurrency}`
       : `${value.toFixed(2)} ${currency}`;
   const [createExpense] = useCreateExpenseMutation();
   const [updateExpense] = useUpdateExpenseMutation();
@@ -561,7 +563,7 @@ export function ExpenseForm(props: Props) {
       amount: parseFloat(values.amount),
       currency: values.currency,
       fxRate:
-        values.currency !== props.defaultCurrency && values.fxRate !== ""
+        values.currency !== props.settlementCurrency && values.fxRate !== ""
           ? parseFloat(values.fxRate)
           : null,
       description: values.description.trim() || null,
@@ -696,7 +698,7 @@ export function ExpenseForm(props: Props) {
                 return (
                   <FormItem>
                     <FormLabel>
-                      匯率（1 {currency} = ? {props.defaultCurrency}）
+                      匯率（1 {currency} = ? {props.settlementCurrency}）
                     </FormLabel>
                     <div className="relative">
                       <FormControl>
@@ -724,7 +726,7 @@ export function ExpenseForm(props: Props) {
                       <Skeleton className="h-4 w-48" />
                     ) : rateInUse != null && totalAmount > 0 ? (
                       <p className="text-xs num text-muted-foreground">
-                        ≈ {(totalAmount * rateInUse).toFixed(2)} {props.defaultCurrency}
+                        ≈ {(totalAmount * rateInUse).toFixed(2)} {props.settlementCurrency}
                       </p>
                     ) : null}
                     <FormMessage />
@@ -1019,7 +1021,8 @@ export function ExpenseForm(props: Props) {
                             )}
                           {shareType === "exact" && isIncluded && computed && rateInUse != null && (
                             <div className="mt-0.5 text-xs num text-muted-foreground">
-                              ≈ {(computed.amount * rateInUse).toFixed(2)} {props.defaultCurrency}
+                              ≈ {(computed.amount * rateInUse).toFixed(2)}{" "}
+                              {props.settlementCurrency}
                             </div>
                           )}
                           {shareType === "adjustment" && isIncluded && adjBases.has(f.userId) && (
