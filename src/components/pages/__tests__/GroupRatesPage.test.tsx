@@ -346,6 +346,48 @@ describe("GroupRatesPage: under 保留各幣別", () => {
     expect(screen.getByRole("button", { name: "刪除 KRW 自訂匯率" })).toBeInTheDocument();
   });
 
+  it("previews a switch back to 合併換算 with the rates deleted in the same save", async () => {
+    const request = renderPage([], {
+      "/api/groups/7/settings": { ...SETTINGS, settlementMode: "per_currency" },
+      "/api/groups/7/rates": (init: RequestInit | undefined) =>
+        init?.method && init.method !== "GET"
+          ? { ok: true }
+          : {
+              settlementCurrency: "TWD",
+              settlementMode: "per_currency",
+              recordCounts: { JPY: 9 },
+              rates: [{ ...JPY, recordCount: 9 }],
+            },
+      "/api/groups/7/settings/preview": PREVIEW,
+      "/api/groups/7/members": MEMBERS,
+    });
+    fireEvent.click(await screen.findByRole("radio", { name: /合併換算/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "刪除 JPY 自訂匯率" }));
+
+    // The deletion goes out after the PATCH, so the preview has to count it: without it the
+    // box showed the balances at the deleted rate, as if nothing changed.
+    const previewBodies = () =>
+      request.mock.calls
+        .filter(([path]) => path === "/api/groups/7/settings/preview")
+        .map(([, init]) => JSON.parse(String(init?.body)));
+    await waitFor(() =>
+      expect(previewBodies().at(-1)).toEqual({
+        settlementMode: "merged",
+        rateEdits: { put: [], remove: ["JPY"] },
+      }),
+    );
+
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(writes(request).filter(([method]) => method !== "POST")).toEqual([
+        ["PATCH", "/api/groups/7/settings", { settlementMode: "merged" }],
+        ["DELETE", "/api/groups/7/rates?base=JPY&quote=TWD", null],
+      ]),
+    );
+  });
+
   it("applies a changed rate to every record, without asking about old ones", async () => {
     const request = renderKept([JPY], { JPY: 9 });
     fireEvent.change(await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" }), {

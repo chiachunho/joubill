@@ -12,7 +12,7 @@ import {
 } from "./record-mutation";
 import { computeGroupBalances } from "./settlement";
 import { type BalanceChange, pairBalances, type SettlementMode } from "./settlement-mode";
-import { planRates, ratesAfter } from "./settlement-plan";
+import { applyRateEdits, planRates, ratesAfter, type RateEdits } from "./settlement-plan";
 
 /**
  * 結算貨幣 and 結算方式 changes (issue #201), planned once and used twice: by
@@ -38,6 +38,12 @@ export type SettlementDraft = {
   settlementMode?: SettlementMode;
   /** Rates into the (new) settlement currency, only with 保留各幣別. */
   draftRates?: Array<{ base: string; rate: number }>;
+  /**
+   * Preview only: the 自訂匯率 list's puts and deletions, which the page sends after the PATCH.
+   * They change no plan; the preview's "after" applies them on top (`applyRateEdits`), so a
+   * switch back to 合併換算 that also deletes rates shows the balances the save will leave.
+   */
+  rateEdits?: RateEdits;
 };
 
 type GroupState = { settlementCurrency: string; settlementMode: SettlementMode; timeZone: string };
@@ -276,7 +282,11 @@ export async function previewSettlementChange(
   if (!plan) return null;
   const { from, to } = plan;
   const afterCtx: GroupRateContext = {
-    overrides: buildOverrideMap(plan.finalRates),
+    overrides: buildOverrideMap(
+      draft.rateEdits
+        ? applyRateEdits(plan.finalRates, draft.rateEdits, to.settlementCurrency)
+        : plan.finalRates,
+    ),
     timeZone: to.timeZone,
     mode: to.settlementMode,
   };

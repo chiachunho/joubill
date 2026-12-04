@@ -201,6 +201,39 @@ test.describe("結算方式", () => {
     });
   });
 
+  test("switching back with a rate deleted previews the balance the save leaves", async ({
+    authedPage,
+    seeded,
+    dbPool,
+  }) => {
+    const { request } = authedPage;
+    const day = "2018-07-02";
+    await withMarketRates(dbPool, "SGD", { [day]: 20 }, async (market) => {
+      await lend(request, seeded, "SGD", { spentAt: day });
+      await patchSettings(request, seeded.groupId, {
+        settlementMode: "per_currency",
+        rates: [{ base: "SGD", rate: 23.5 }],
+      });
+
+      // The page sends the list's deletion with the switch; the record goes back to its day's
+      // market rate, not the group rate being deleted.
+      const p = await preview(request, seeded.groupId, {
+        settlementMode: "merged",
+        rateEdits: { put: [], remove: ["SGD"] },
+      });
+      expect(p.balances.find((b) => b.userId === seeded.userId)?.after).toBeCloseTo(
+        150 + 100 * market[day],
+        2,
+      );
+
+      // What 儲存 sends: the PATCH, then the DELETE (unlocked, everything is re-converted).
+      await patchSettings(request, seeded.groupId, { settlementMode: "merged" });
+      const del = await request.delete(`/api/groups/${seeded.groupId}/rates?base=SGD&quote=TWD`);
+      expect(del.ok(), await del.text()).toBe(true);
+      expect(await balances(request, seeded.groupId)).toEqual(afterOf(p));
+    });
+  });
+
   test("rates are refused with 合併換算, and nothing else in the request is saved", async ({
     authedPage,
     seeded,

@@ -135,15 +135,41 @@ export function GroupRatesPage({
           return rate === null ? [] : [{ base: r.base, rate }];
         })
       : [];
-  const typedRatesJson = JSON.stringify(typedRates);
+  // Switching back to 合併換算, the list's own puts and deletions go out after the PATCH, so the
+  // preview applies them too: deleting a rate there means its records go back to their own day's
+  // market rate, and the box has to show that. (Under 保留各幣別 they are the typed rates above,
+  // and a currency in use can't be deleted.)
+  const rateEdits =
+    pMode === "merged"
+      ? (() => {
+          const { changes } = planRateChanges(
+            pRows
+              .filter((r) => !r.auto)
+              .map((r) => ({ ...r, fallback: fallbacks[`${pCurrency}:${r.base}`] ?? r.fallback })),
+          );
+          return {
+            put: changes.flatMap((c) => (c.kind === "put" ? [{ base: c.base, rate: c.rate }] : [])),
+            remove: changes.flatMap((c) => (c.kind === "delete" ? [c.base] : [])),
+          };
+        })()
+      : null;
+  const typedRatesJson = JSON.stringify({ rates: typedRates, rateEdits });
   const debouncedRates = useDebounced(typedRatesJson, 400);
+  const debounced = JSON.parse(debouncedRates) as {
+    rates: typeof typedRates;
+    rateEdits: typeof rateEdits;
+  };
   const preview = useGetSettlementPreviewQuery(
     s && pMode !== pSavedMode
       ? {
           groupId: id,
           settlementMode: pMode,
           ...(draftCurrency && { settlementCurrency: draftCurrency }),
-          ...(pMode === "per_currency" && { rates: JSON.parse(debouncedRates) }),
+          ...(pMode === "per_currency" && { rates: debounced.rates }),
+          ...(debounced.rateEdits &&
+            (debounced.rateEdits.put.length > 0 || debounced.rateEdits.remove.length > 0) && {
+              rateEdits: debounced.rateEdits,
+            }),
         }
       : skipToken,
   );

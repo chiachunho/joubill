@@ -55,3 +55,23 @@ export function ratesAfter(
   }
   return Array.from(map.values());
 }
+
+/**
+ * The 自訂匯率 list's own changes, sent with the save after the settings PATCH (`PUT` / `DELETE
+ * …/rates`), as the preview applies them on top of the planned rates: `put` replaces a pair and
+ * its explicit inverse, `remove` drops both directions. Only for the preview: the save writes
+ * them itself, one request each.
+ */
+export type RateEdits = { put: Array<{ base: string; rate: number }>; remove: string[] };
+
+export function applyRateEdits(
+  rates: RateRowLike[],
+  edits: RateEdits,
+  settlementCurrency: string,
+): RateRowLike[] {
+  const sc = settlementCurrency;
+  const removed = new Set(edits.remove);
+  return ratesAfter(rates, edits.put, sc).filter(
+    (r) => !(r.quote === sc && removed.has(r.base)) && !(r.base === sc && removed.has(r.quote)),
+  );
+}
