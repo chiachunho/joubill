@@ -508,3 +508,29 @@ describe("notice_thread_changed", () => {
     expect(heading()).toBe("改了記帳通知發送位置");
   });
 });
+
+describe("group_renamed / group_photo_changed", () => {
+  it("are group events, so they never read as an expense snapshot", () => {
+    expect(isGroupEventPayload({ kind: "groupRenamed", from: "日本行", to: "北海道" })).toBe(true);
+    expect(isGroupEventPayload({ kind: "groupPhotoChanged" })).toBe(true);
+  });
+
+  it("name both titles, and say the picture changed", () => {
+    expect(
+      changeHeading(
+        {
+          action: "group_renamed",
+          recordType: "group",
+          groupEvent: { titleFrom: "日本行", titleTo: "北海道" },
+        },
+        true,
+      ),
+    ).toBe("把群組名稱從「日本行」改成「北海道」");
+    expect(changeHeading({ action: "group_renamed", recordType: "group" }, true)).toBe(
+      "改了群組名稱",
+    );
+    expect(changeHeading({ action: "group_photo_changed", recordType: "group" }, true)).toBe(
+      "換了群組頭貼",
+    );
+  });
+});

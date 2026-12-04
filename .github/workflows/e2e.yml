@@ -151,6 +151,8 @@ jobs:
           # Signs Mini App initData (e2e/mini.ts). Must equal the app's TELEGRAM_BOT_TOKEN;
           # when the secret is unset the Mini App cases skip instead of failing.
           E2E_TELEGRAM_BOT_TOKEN: ${{ secrets.E2E_TELEGRAM_BOT_TOKEN }}
+          # Lets the group-picture case store a photo; without it that one case skips.
+          E2E_TELEGRAM_STORAGE_CHAT_ID: ${{ secrets.E2E_TELEGRAM_STORAGE_CHAT_ID }}
           CI: true
         run: pnpm e2e
       - name: Post E2E results to the pull request

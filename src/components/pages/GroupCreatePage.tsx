@@ -17,13 +17,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { apiErrorText } from "@/lib/api-error";
+import { DEFAULT_CURRENCY_PURPOSE } from "@/lib/rate-draft";
 import {
   DEFAULT_TIME_ZONE,
   deviceTimeZone,
   TIMEZONE_PURPOSE,
   timeZoneOrDefault,
 } from "@/lib/timezone";
-import { SUPPORTED_CURRENCIES } from "@/lib/zod";
+import { GROUP_TITLE_MAX, SUPPORTED_CURRENCIES } from "@/lib/zod";
 import { useCreateGroupMutation } from "@/store/api";
 
 /** The device zone never changes while the page is open, so there is nothing to subscribe to. */
@@ -76,7 +77,7 @@ export function GroupCreatePage({ platform }: { platform: Platform }) {
         <Input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          maxLength={50}
+          maxLength={GROUP_TITLE_MAX}
           placeholder="例如：東京旅行"
           autoFocus
         />
@@ -96,6 +97,7 @@ export function GroupCreatePage({ platform }: { platform: Platform }) {
             ))}
           </SelectContent>
         </Select>
+        <p className="text-xs leading-relaxed text-muted-foreground">{DEFAULT_CURRENCY_PURPOSE}</p>
       </div>
 
       <div className="space-y-2">

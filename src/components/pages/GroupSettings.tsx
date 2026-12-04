@@ -12,6 +12,7 @@ import { AddMemberDialog } from "@/components/mini/AddMemberDialog";
 import { MergeMemberDialog } from "@/components/mini/MergeMemberDialog";
 import { NavRow } from "@/components/mini/NavRow";
 import { MemberNameDialog } from "@/components/mini/MemberNameDialog";
+import { GroupCard } from "@/components/mini/GroupCard";
 import { GroupSettingsSkeleton } from "@/components/mini/skeletons";
 import { Pill } from "@/components/mini/Pill";
 import { LoadError } from "@/components/mini/LoadError";
@@ -199,6 +200,8 @@ export function GroupSettings({
     <div className="space-y-6 py-4">
       {/* Header */}
       <PageHeader back={<platform.BackLink href={backHref} />} title="群組設定" />
+
+      <GroupCard groupId={id} />
 
       {/* 成員 */}
       <Section title={<>一起分帳 ({activeMembers.length})</>}>

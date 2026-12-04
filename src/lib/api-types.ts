@@ -107,6 +107,14 @@ export type MembersResponse = { members: Member[] };
 
 export type SettingsResponse = { defaultCurrency: string; timezone: string };
 
+/** GET /api/groups/[id]: what the 群組設定 card shows besides the picture (from `/avatars`). */
+export type GroupInfoResponse = {
+  id: number;
+  title: string;
+  /** A Telegram group's name and photo are the chat's, so the App can't change them. */
+  hasTelegramChat: boolean;
+};
+
 export type AvatarsResponse = {
   groupPhoto: string | null;
   userPhotos: Record<number, string | null>;

@@ -377,6 +377,40 @@ export async function logTimezoneChanged(
 }
 
 /**
+ * Logs a web group being renamed; both names are kept as they were then. Nothing is written
+ * when the name did not actually change.
+ */
+export async function logGroupRenamed(
+  groupId: number,
+  actor: Actor,
+  change: { from: string; to: string },
+): Promise<void> {
+  if (change.from === change.to) return;
+  await writeLog({
+    groupId,
+    recordId: null,
+    recordType: "group",
+    action: "group_renamed",
+    actor,
+    before: null,
+    after: { kind: "groupRenamed", from: change.from, to: change.to },
+  });
+}
+
+/** Logs a web group's picture being replaced. */
+export async function logGroupPhotoChanged(groupId: number, actor: Actor): Promise<void> {
+  await writeLog({
+    groupId,
+    recordId: null,
+    recordType: "group",
+    action: "group_photo_changed",
+    actor,
+    before: null,
+    after: { kind: "groupPhotoChanged" },
+  });
+}
+
+/**
  * Logs the 記帳通知發送位置 being changed: the topic names before and after, null for General.
  * The caller decides whether anything changed; an unchanged setting must not be logged.
  */
