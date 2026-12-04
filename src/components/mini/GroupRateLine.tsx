@@ -20,7 +20,9 @@ export function GroupRateLine({
   ratesHref: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+    // A caption of the 金額 row above it, not a field of its own: the forms stack fields with
+    // `gap-5`, and -mt-3.5 brings it to the 6px a field's caption sits at (`FormItem`'s space-y-1.5).
+    <div className="-mt-3.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
       {loading ? (
         <Skeleton className="h-4 w-40" />
       ) : (
