@@ -103,9 +103,6 @@ export async function updateExpense(
     ...input.splits.map((s) => s.debtorId),
   ]);
   const fx = await resolveUpdateFx(groupId, input, existing);
-  if (input.currency !== existing.currency) {
-    await ensureGroupRate(groupId, input.currency, ctx.actor);
-  }
 
   // logUpdated snapshots the record either side of the write, logs the diff and
   // refreshes the group message. Anything that edits a record goes through it.
@@ -142,6 +139,12 @@ export async function updateExpense(
       }
     }
   });
+
+  // After the write, so a refused edit creates no rate. The card already re-rendered; the
+  // next one picks the rate up.
+  if (input.currency !== existing.currency) {
+    await ensureGroupRate(groupId, input.currency, ctx.actor);
+  }
 
   // A refund shared back in this expense's proportions follows the new split.
   await syncRefundsOf(expenseId, ctx);

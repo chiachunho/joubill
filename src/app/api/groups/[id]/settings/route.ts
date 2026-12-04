@@ -10,6 +10,7 @@ import {
   applySettlementChange,
   InvalidDraftError,
   planSettlementChange,
+  type SettlementPlan,
 } from "@/lib/group-settlement-settings";
 import { changeGroupTimezone } from "@/lib/group-timezone";
 import { SETTLEMENT_MODES } from "@/lib/settlement-mode";
@@ -73,18 +74,10 @@ export const PATCH = withAuth(async (req: Request, { params }: Params) => {
   }
   const actor = { userId: auth.user.id, source: "app" } as const;
 
-  if (body.data.timezone !== undefined) {
-    const result = await changeGroupTimezone(groupId, body.data.timezone, actor);
-    if (!result.ok) {
-      return result.reason === "not_found"
-        ? NextResponse.json({ error: "group not found" }, { status: 404 })
-        : NextResponse.json({ error: "invalid timezone" }, { status: 400 });
-    }
-  }
-
+  // Planned (and validated) before anything is written, so a refused draft saves nothing.
   const newCurrency = requestedSettlementCurrency(body.data);
+  let plan: SettlementPlan | null = null;
   if (newCurrency !== undefined || body.data.settlementMode !== undefined || body.data.rates) {
-    let plan;
     try {
       plan = await planSettlementChange(groupId, {
         settlementCurrency: newCurrency,
@@ -98,8 +91,18 @@ export const PATCH = withAuth(async (req: Request, { params }: Params) => {
       throw err;
     }
     if (!plan) return NextResponse.json({ error: "group not found" }, { status: 404 });
-    await applySettlementChange(groupId, plan, actor);
   }
+
+  if (body.data.timezone !== undefined) {
+    const result = await changeGroupTimezone(groupId, body.data.timezone, actor);
+    if (!result.ok) {
+      return result.reason === "not_found"
+        ? NextResponse.json({ error: "group not found" }, { status: 404 })
+        : NextResponse.json({ error: "invalid timezone" }, { status: 400 });
+    }
+  }
+
+  if (plan) await applySettlementChange(groupId, plan, actor);
 
   const [updated] = await db.select(SELECT_SETTINGS).from(groups).where(eq(groups.id, groupId));
   if (!updated) return NextResponse.json({ error: "group not found" }, { status: 404 });

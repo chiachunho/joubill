@@ -199,11 +199,21 @@ test.describe("結算方式", () => {
     });
   });
 
-  test("rates are refused with 合併換算", async ({ authedPage, seeded }) => {
-    const res = await authedPage.request.patch(`/api/groups/${seeded.groupId}/settings`, {
-      data: { settlementMode: "merged", rates: [{ base: "JPY", rate: 0.2 }] },
+  test("rates are refused with 合併換算, and nothing else in the request is saved", async ({
+    authedPage,
+    seeded,
+  }) => {
+    const url = `/api/groups/${seeded.groupId}/settings`;
+    const res = await authedPage.request.patch(url, {
+      data: {
+        timezone: "Asia/Tokyo",
+        settlementMode: "merged",
+        rates: [{ base: "JPY", rate: 0.2 }],
+      },
     });
     expect(res.status()).toBe(400);
+    const after = (await (await authedPage.request.get(url)).json()) as { timezone: string };
+    expect(after.timezone).toBe("Asia/Taipei");
   });
 
   test("a currency new to a 保留各幣別 group gets its rate once, at today's market rate", async ({
@@ -238,11 +248,10 @@ test.describe("結算方式", () => {
     seeded,
     dbPool,
   }) => {
-    const today = todayIn(TZ);
-    await withMarketRates(dbPool, "AUD", { [today]: 21 }, async () => {
-      await lend(authedPage.request, seeded, "AUD");
-      expect(await groupRates(dbPool, seeded.groupId)).toEqual([]);
-    });
+    // No market rate needed: nothing converts here (the card's ≈ line is best effort), and
+    // seeding today's AUD row would race the case above, which owns it.
+    await lend(authedPage.request, seeded, "AUD");
+    expect(await groupRates(dbPool, seeded.groupId)).toEqual([]);
   });
 
   test("a used currency's rate can't be deleted, and nothing is locked", async ({

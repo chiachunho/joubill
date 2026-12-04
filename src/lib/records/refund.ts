@@ -254,9 +254,6 @@ export async function updateRefund(
     .where(eq(expenses.id, refundId));
   if (!existing) throw new NotFoundError("refund not found");
   const fx = await resolveUpdateFx(groupId, input, existing);
-  if (input.currency !== existing.currency) {
-    await ensureGroupRate(groupId, input.currency, ctx.actor);
-  }
 
   await logUpdated(apiOf(ctx), refundId, ctx.actor, async (tx) => {
     await assertUnchangedSince(tx, refundId, opts.expectedUpdatedAt);
@@ -291,6 +288,11 @@ export async function updateRefund(
       }
     }
   });
+
+  // After the write, so a refused edit creates no rate.
+  if (input.currency !== existing.currency) {
+    await ensureGroupRate(groupId, input.currency, ctx.actor);
+  }
 }
 
 /** The refunds recorded on an expense, oldest first. */

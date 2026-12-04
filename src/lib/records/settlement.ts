@@ -106,9 +106,6 @@ export async function updateSettlement(
 
   const fx = await resolveUpdateFx(groupId, input, existing);
   const amount = input.amount.toFixed(2);
-  if (input.currency !== existing.currency) {
-    await ensureGroupRate(groupId, input.currency, ctx.actor);
-  }
 
   await logUpdated(apiOf(ctx), settlementId, ctx.actor, async (tx) => {
     await assertUnchangedSince(tx, settlementId, opts.expectedUpdatedAt);
@@ -128,4 +125,9 @@ export async function updateSettlement(
     const { payers, splits } = legs(settlementId, input, amount);
     await replacePayersAndSplits(tx, settlementId, payers, splits);
   });
+
+  // After the write, so a refused edit creates no rate.
+  if (input.currency !== existing.currency) {
+    await ensureGroupRate(groupId, input.currency, ctx.actor);
+  }
 }

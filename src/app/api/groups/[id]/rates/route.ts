@@ -267,20 +267,12 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
   if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
   if (group.settlementMode === "per_currency") {
     if (lock) return lockRefused();
-    const affected = affectedCurrencyFor({ base, quote }, group.settlementCurrency);
-    if (affected) {
-      const [used] = await db
-        .select({ n: count() })
-        .from(expenses)
-        .where(and(eq(expenses.groupId, groupId), eq(expenses.currency, affected)));
-      if ((used?.n ?? 0) > 0) {
-        return NextResponse.json(
-          { error: `${affected} has records; its rate can be changed but not deleted` },
-          { status: 409 },
-        );
-      }
-    }
   }
+  // Checked again inside the delete's transaction, below, so a record written meanwhile counts.
+  const guardedCurrency =
+    group.settlementMode === "per_currency"
+      ? affectedCurrencyFor({ base, quote }, group.settlementCurrency)
+      : null;
 
   // Planning runs while the rate still exists, so locked records get frozen
   // at the rate being deleted — that's the point.
@@ -291,7 +283,14 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
     plan = result.plan;
   }
 
-  await db.transaction(async (tx) => {
+  const refused = await db.transaction(async (tx) => {
+    if (guardedCurrency) {
+      const [used] = await tx
+        .select({ n: count() })
+        .from(expenses)
+        .where(and(eq(expenses.groupId, groupId), eq(expenses.currency, guardedCurrency)));
+      if ((used?.n ?? 0) > 0) return true;
+    }
     if (plan) await applyRateLock(tx, plan);
     await tx
       .delete(groupExchangeRates)
@@ -302,7 +301,14 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
           eq(groupExchangeRates.quote, quote),
         ),
       );
+    return false;
   });
+  if (refused) {
+    return NextResponse.json(
+      { error: `${guardedCurrency} has records; its rate can be changed but not deleted` },
+      { status: 409 },
+    );
+  }
 
   if (plan) {
     // rate null: the agreed rate is gone, and the pins now hold what it was.

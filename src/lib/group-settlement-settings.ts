@@ -1,6 +1,7 @@
 import { and, count, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 
 import { db } from "@/db";
+import { ConflictError, NotFoundError } from "@/lib/auth/errors";
 import { expenses, groupExchangeRates, groups } from "@/db/schema";
 
 import { buildOverrideMap, type GroupRateContext, marketRate } from "./fx";
@@ -157,7 +158,17 @@ export async function applySettlementChange(
   const sc = to.settlementCurrency;
 
   await db.transaction(async (tx) => {
-    await tx.select({ id: groups.id }).from(groups).where(eq(groups.id, groupId)).for("update");
+    // The plan was made from what the group was before the lock. If someone saved in between,
+    // its rates and its "from" are stale: refuse rather than overwrite their change.
+    const [now] = await tx
+      .select({ currency: groups.settlementCurrency, mode: groups.settlementMode })
+      .from(groups)
+      .where(eq(groups.id, groupId))
+      .for("update");
+    if (!now) throw new NotFoundError("group not found");
+    if (now.currency !== from.settlementCurrency || now.mode !== from.settlementMode) {
+      throw new ConflictError("the group's settings changed while saving; reload and try again");
+    }
     await tx
       .update(groups)
       .set({ settlementCurrency: sc, settlementMode: to.settlementMode, updatedAt: new Date() })
