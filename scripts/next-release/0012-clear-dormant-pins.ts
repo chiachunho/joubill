@@ -1,28 +1,32 @@
 /**
  * Clear every dormant per-record rate (issue #208).
  *
+ * STAGED FOR THE NEXT RELEASE: move this file to `migrations/0012-clear-dormant-pins.ts`
+ * only after the release that adds `rate_pins_cleared` (and `migrations/0011`) is live.
+ * Run in that same release, the previous release, still serving during the build, would
+ * read these rows in its activity feed, take the payload for a record snapshot and fail.
+ * Until it runs, dormant pins are ignored by `resolveRate` and cleared by any 結算貨幣 change.
+ *
  * A record's own rate (`fx_rate` / `fx_quote`) used to go dormant when the group's 結算貨幣
  * changed, to come back if it was changed back. From this release a new 結算貨幣 clears them
  * instead, so the ones already dormant (`fx_quote` ≠ the group's settlement currency) are
  * cleared here too. Each group with any gets one `rate_pins_cleared` row holding every record's
  * old rate, so the numbers can still be looked up; no person did this, so `actor_id` is NULL,
- * which this migration first allows.
+ * which `migrations/0011-audit-actor-nullable.ts` allows.
  *
  * `updated_at` is left alone: a group with no audit rows takes its 最近更新 from it.
  *
  * Idempotent: a rerun finds nothing dormant and writes nothing. Works against the previous
- * release too: it never reads `actor_id` as non-null, and a cleared rate is what it already
- * did with a dormant one (convert at the group or market rate).
+ * release (the one that adds `rate_pins_cleared`): its feed reads these rows, and a cleared
+ * rate is what it already did with a dormant one (convert at the group or market rate).
  */
-import type { MigrationSql } from "../scripts/migrate";
+import type { MigrationSql } from "../migrate";
 
 export default async function up(sql: MigrationSql) {
   const [{ exists }] = await sql`
     SELECT to_regclass('public.expenses') IS NOT NULL
        AND to_regclass('public.record_audit_log') IS NOT NULL AS exists`;
   if (!exists) return;
-
-  await sql`ALTER TABLE record_audit_log ALTER COLUMN actor_id DROP NOT NULL`;
 
   await sql`
     WITH dormant AS (

@@ -165,7 +165,7 @@ test.describe("Record writes (database)", () => {
     );
     // The group moves to 保留各幣別, which pauses the pin (issue #201). Set directly, with a
     // group rate for each currency, so nothing needs a market rate. (A pin left by an old
-    // 結算貨幣 is no longer possible since issue #208, and migrations/0011, which another spec
+    // 結算貨幣 is no longer possible since issue #208, and the clearing migration, which another spec
     // runs, would clear one.)
     await dbPool.query("UPDATE groups SET settlement_mode='per_currency' WHERE id=$1", [g]);
     await dbPool.query(

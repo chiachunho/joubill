@@ -1,10 +1,10 @@
 import { neon } from "@neondatabase/serverless";
 
-import up from "../migrations/0011-clear-dormant-pins";
+import up from "../scripts/next-release/0012-clear-dormant-pins";
 import { expect, test } from "./fixtures";
 import { addExpense } from "./helpers";
 
-// migrations/0011 (issue #208): a record's own rate left dormant by an earlier 結算貨幣 change
+// The clearing migration staged in scripts/next-release/0012 (issue #208): a record's own rate left dormant by an earlier 結算貨幣 change
 // (fx_quote ≠ the group's settlement currency) is cleared, and the group gets one
 // `rate_pins_cleared` row with no actor holding the old rate. A pin quoted in the settlement
 // currency stays.

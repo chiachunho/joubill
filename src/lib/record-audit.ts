@@ -101,7 +101,7 @@ export type RateLockPayload = {
  * Per-record rates cleared in one go (issue #208), logged once for the group like a rate lock.
  * `cause` says why: 「全部改用」 on a group rate change (`base` the currency, `rate` the new group
  * rate, null when it was deleted), a new 結算貨幣 (`base` null, every currency), or
- * migrations/0011 clearing what earlier 結算貨幣 changes left dormant (no actor). `cleared`
+ * the migration clearing what earlier 結算貨幣 changes left dormant (no actor). `cleared`
  * keeps each record's rate as it was, so the number can still be looked up; the id lists let a
  * single record's history find the row, the same way as a rate lock.
  */

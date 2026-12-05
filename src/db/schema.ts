@@ -475,7 +475,7 @@ export const recordAuditLog = pgTable(
     // Every `AUDIT_ACTIONS` entry must fit (record-audit.test.ts checks): a longer one fails
     // the insert, and `writeLog` swallows the error.
     action: varchar("action", { length: 32 }).notNull(),
-    /** NULL only for what no person did: migrations/0011 clearing dormant rates. */
+    /** NULL only for what no person did: the migration clearing dormant rates (scripts/next-release/0012). */
     actorId: integer("actor_id").references(() => users.id),
     /** Which surface the change came from: 'bot' | 'app' | 'mcp'. */
     source: varchar("source", { length: 8 }).notNull(),
