@@ -48,7 +48,7 @@ import type {
 } from "@/lib/api-types";
 import type { CallFilter } from "@/lib/mcp-call-log";
 import type { CreateConnectionInput, UpdateConnectionInput } from "@/lib/mcp-connection-input";
-import type { ExistingChoice } from "@/lib/rate-draft";
+import type { OldRecordChoices } from "@/lib/rate-draft";
 import type { SettlementMode } from "@/lib/settlement-mode";
 import type { BeancountConfigInput } from "@/lib/zod";
 
@@ -57,6 +57,9 @@ import { withSlowRefetch } from "./slow-refetch";
 
 /** A group id as it appears in a URL or a page param; the cache tags normalise it to a string. */
 export type GroupId = string | number;
+
+/** 「舊紀錄要用哪個匯率」 per currency (issue #208), as the settings PATCH and preview take it. */
+type OldRecordsArg = Array<{ base: string } & OldRecordChoices>;
 
 const g = (groupId: GroupId) => String(groupId);
 
@@ -347,9 +350,11 @@ const baseApi = createApi({
         rateEdits?: {
           put: Array<{ base: string; rate: number }>;
           remove: string[];
-          /** Currencies whose old records' own rates the save clears (「全部改用」). */
+          /** Currencies whose old records' own rates the save clears (older clients; the page sends `oldRecords`). */
           clearPins?: string[];
         };
+        /** 「舊紀錄要用哪個匯率」 per currency (issue #208). */
+        oldRecords?: OldRecordsArg;
       }
     >({
       query: ({ groupId, ...body }) => ({
@@ -625,8 +630,9 @@ const baseApi = createApi({
         base: string;
         quote: string;
         rate: number;
-        /** What happens to the old records (issue #208): see `ExistingChoice`. */
-        existing: ExistingChoice;
+        /** What happens to the old records (issue #208), per group: see `OldRecordChoices`. */
+        followers: OldRecordChoices["followers"];
+        pinned: OldRecordChoices["pinned"];
       }
     >({
       query: ({ groupId, ...body }) => ({
@@ -638,10 +644,16 @@ const baseApi = createApi({
     }),
     deleteRate: build.mutation<
       unknown,
-      { groupId: GroupId; base: string; quote: string; existing: ExistingChoice }
+      {
+        groupId: GroupId;
+        base: string;
+        quote: string;
+        followers: OldRecordChoices["followers"];
+        pinned: OldRecordChoices["pinned"];
+      }
     >({
-      query: ({ groupId, base, quote, existing }) => ({
-        url: `/api/groups/${groupId}/rates?base=${base}&quote=${quote}&existing=${existing}`,
+      query: ({ groupId, base, quote, followers, pinned }) => ({
+        url: `/api/groups/${groupId}/rates?base=${base}&quote=${quote}&followers=${followers}&pinned=${pinned}`,
         method: "DELETE",
       }),
       invalidatesTags: (_r, _e, { groupId }) => derivedFromRatesTags(groupId),
@@ -1036,6 +1048,8 @@ export const api = baseApi.injectEndpoints({
         timezone?: string;
         settlementMode?: SettlementMode;
         rates?: Array<{ base: string; rate: number }>;
+        /** With a switch back to 合併換算: what each currency's old records use (issue #208). */
+        oldRecords?: OldRecordsArg;
       }
     >({
       query: ({ groupId, ...body }) => ({

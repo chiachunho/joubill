@@ -7,8 +7,9 @@
 import type { RateRow } from "@/lib/api-types";
 
 /**
- * What to do with the records a group rate change reaches (issue #208), chosen per currency in
- * 「舊紀錄要用哪個匯率」 and sent as `existing`:
+ * The older single value for what a group rate change does to the old records (issue #208), still
+ * taken by `PUT` / `DELETE …/rates` as `existing` (the page sends `followers` / `pinned`, see
+ * `OldRecordChoices`):
  * - `keep`: records without a rate of their own are pinned at their current rate (a lock), so
  *   only records made from now on use the new one;
  * - `auto`: they follow the new rate; records with a rate of their own are left alone;
@@ -79,8 +80,9 @@ export function switchRates(
 
 /**
  * The rates a switch back to 合併換算 keeps (issue #208), sent as the PATCH's `rates`: every
- * row not struck through, as the field shows it (typed, else its fallback). The server deletes
- * every other group rate, so those currencies go back to each record's own day's market rate.
+ * row not struck through, as the field shows it (typed, else its fallback). The list stays as
+ * it was on the switch, so a rate is deleted only when its row is struck; the server deletes
+ * every group rate not sent, and 「舊紀錄要用哪個匯率」 says what the old records then use.
  */
 export function keptRates(rows: DraftRow[]): Array<{ base: string; rate: number }> {
   return rows.flatMap((r) => {
@@ -88,14 +90,6 @@ export function keptRates(rows: DraftRow[]): Array<{ base: string; rate: number 
     const rate = parseRate(r.input.trim() === "" ? (r.fallback ?? "") : r.input);
     return rate === null ? [] : [{ base: r.base, rate }];
   });
-}
-
-/**
- * The list as a switch of 結算方式 leaves it (issue #208). Back to 合併換算 every saved rate
- * starts struck through, to be kept only with 復原; back to the saved mode they all return.
- */
-export function rowsForModeSwitch(rows: DraftRow[], backToMerged: boolean): DraftRow[] {
-  return rows.map((r) => (r.saved ? { ...r, removed: backToMerged } : r));
 }
 
 /**
@@ -192,89 +186,174 @@ export function pickableCurrencies(
   return all.filter((c) => c !== settlementCurrency && !taken.has(c));
 }
 
-/** A changed currency's old records (issue #208): those with no rate of their own, and those with one. */
+/** A currency's old records (issue #208): those with no rate of their own, and those with one. */
 export type OldRecordCounts = { auto: number; pinned: number };
 
 /**
- * The choices 「舊紀錄要用哪個匯率」 offers for one currency, in order. All three only when it has
- * both kinds; with one kind 「沒填匯率的改用」 and 「全部改用」 are the same thing, so only
- * 「維持」 and 「全部改用」; with no old records, nothing is asked.
+ * 「舊紀錄要用哪個匯率」 for one currency: what its records use now and what they would follow
+ * after the save. `from` is the rate the records without a rate of their own use now (the group
+ * rate; null = each one's own day's market rate); `to` the one they would follow after the save
+ * (the new group rate; null = market). `switchBack`: the save also switches 保留各幣別 back to
+ * 合併換算, where the records' own rates are paused now and the choice is whether they come back.
  */
-export function existingOptions(c: OldRecordCounts): ExistingChoice[] {
-  if (c.auto > 0 && c.pinned > 0) return ["keep", "auto", "all"];
-  if (c.auto + c.pinned > 0) return ["keep", "all"];
-  return [];
-}
+export type OldRateQuestion = {
+  base: string;
+  from: number | null;
+  to: number | null;
+  switchBack: boolean;
+};
 
-/** The option shown as picked: `auto` reads as 「全部改用」 where the two are the same. */
-export function shownChoice(choice: ExistingChoice, c: OldRecordCounts): ExistingChoice {
-  return existingOptions(c).includes(choice) ? choice : choice === "auto" ? "all" : "keep";
-}
+/** One of the two groups of old records, and its choice: keep converting as now, or change. */
+export const OLD_RECORD_CHOICES = ["keep", "change"] as const;
+export type OldRecordChoice = (typeof OLD_RECORD_CHOICES)[number];
+export type OldRecordChoices = { followers: OldRecordChoice; pinned: OldRecordChoice };
 
-/**
- * What a change sends as `existing`. `auto` whenever nothing is asked: every record is being
- * re-converted anyway (a new 結算貨幣 or 結算方式, or 保留各幣別, where the server takes only
- * `auto`), or the counts aren't known. Otherwise the pick, narrowed to what it does: 「維持」 with
- * no record to pin, or 「全部改用」 with no rate to clear, is plain `auto` (an empty lock would
- * still log a 鎖定了匯率 event).
- */
-export function existingToSend(opts: {
-  choice: ExistingChoice;
-  counts: OldRecordCounts | undefined;
-  rewritesAll: boolean;
-}): ExistingChoice {
-  const { counts, rewritesAll } = opts;
-  if (rewritesAll || !counts) return "auto";
-  // What the box shows as picked, so a pick made before the counts changed sends what it reads.
-  const choice = shownChoice(opts.choice, counts);
-  if (choice === "keep") return counts.auto > 0 ? "keep" : "auto";
-  if (choice === "all") return counts.pinned > 0 ? "all" : "auto";
-  return "auto";
-}
+/** Nothing picked yet: both groups keep what they convert at now, so no balance moves. */
+export const DEFAULT_OLD_RECORD_CHOICES: OldRecordChoices = { followers: "keep", pinned: "keep" };
 
 /**
- * One option of 「舊紀錄要用哪個匯率」: its label and the grey line saying what it does
- * (issue #208). The box never says 鎖定; each option names its result.
+ * The older single `existing` value, still taken by `PUT` / `DELETE …/rates`: `keep` = nothing
+ * changes, `auto` = only the followers follow, `all` = both groups follow (pins cleared).
  */
-export function existingOptionText(
-  change: RateChange,
+export function choicesFromExisting(existing: ExistingChoice): OldRecordChoices {
+  return {
+    followers: existing === "keep" ? "keep" : "change",
+    pinned: existing === "all" ? "change" : "keep",
+  };
+}
+
+/** Whether the rate the followers use stays the same (only on a switch back, with the rate kept). */
+function sameRate(q: OldRateQuestion): boolean {
+  return q.from === q.to;
+}
+
+/** Which of the two groups are asked about: a group with no records, or nothing to change, isn't. */
+export function askedGroups(
+  q: OldRateQuestion,
   c: OldRecordCounts,
-  choice: ExistingChoice,
-): { label: string; hint: string } {
-  const target = change.kind === "put" ? ` ${fmtRate(change.rate)}` : "當天市場匯率";
-  const total = c.auto + c.pinned;
-  switch (choice) {
-    case "keep":
-      return {
-        label: "維持現在的匯率",
-        hint:
-          c.auto === 0
-            ? `${c.pinned} 筆都是自己填的匯率，照舊。`
-            : `沒填匯率的 ${c.auto} 筆固定在現在的匯率，之後再改 ${change.base} 匯率也不會跟著變。`,
-      };
-    case "auto":
-      return {
-        label: `沒填匯率的 ${c.auto} 筆改用${target}`,
-        hint: `自己填過匯率的 ${c.pinned} 筆照舊。`,
-      };
-    case "all":
-      return {
-        label: `全部 ${total} 筆改用${target}`,
-        hint:
-          c.pinned > 0
-            ? `${c.pinned} 筆自己填的匯率會清掉，動態紀錄查得到原本的數字。`
-            : change.kind === "put"
-              ? `之後再改 ${change.base} 匯率，也會跟著變。`
-              : "每筆照它那天的市場匯率換算。",
-      };
-  }
+): { followers: boolean; pinned: boolean } {
+  return { followers: c.auto > 0 && !sameRate(q), pinned: c.pinned > 0 };
 }
 
-/** The heading of one currency's options: 「JPY 改成 0.22」 or 「JPY 刪除自訂匯率」. */
-export function existingLegend(change: RateChange): string {
-  return change.kind === "put"
-    ? `${change.base} 改成 ${fmtRate(change.rate)}`
-    : `${change.base} 刪除自訂匯率`;
+/**
+ * The questions for a save under 合併換算: one per changed rate. `from` is the saved rate
+ * (a new row has none: its records use the market rate now).
+ */
+export function questionsForChanges(changes: RateChange[], rows: DraftRow[]): OldRateQuestion[] {
+  return changes.map((c) => {
+    if (c.kind === "delete")
+      return { base: c.base, from: c.savedRate, to: null, switchBack: false };
+    const saved = rows.find((r) => r.base === c.base && r.saved?.base === c.base)?.saved;
+    return { base: c.base, from: saved?.rate ?? null, to: c.rate, switchBack: false };
+  });
+}
+
+/**
+ * The questions for a switch from 保留各幣別 back to 合併換算 (issue #208): one per foreign
+ * currency the group has records in. `from` is its saved rate (what every record uses now), `to`
+ * the rate the list keeps for it (none when struck or missing: the market rate).
+ */
+export function questionsForSwitchBack(args: {
+  rows: DraftRow[];
+  recordCounts: Record<string, number>;
+  settlementCurrency: string;
+}): OldRateQuestion[] {
+  const { rows, recordCounts, settlementCurrency } = args;
+  return Object.entries(recordCounts)
+    .filter(([c, n]) => c !== settlementCurrency && n > 0)
+    .map(([base]) => base)
+    .sort()
+    .map((base) => {
+      const row = rows.find((r) => r.base === base);
+      const kept = row && !row.removed ? keptRates([row])[0]?.rate : undefined;
+      return { base, from: row?.saved?.rate ?? null, to: kept ?? null, switchBack: true };
+    });
+}
+
+/**
+ * What the save sends for one question: the pick, narrowed to what it does, so an empty lock or
+ * an empty clear (which would still log an event) is never asked for. A group nobody was asked
+ * about follows the save's own rule: under 合併換算 the followers follow and the pinned stay; on
+ * a switch back both follow (the pinned get their own rate back).
+ */
+export function oldRecordsToSend(
+  q: OldRateQuestion,
+  c: OldRecordCounts,
+  picked: OldRecordChoices,
+): OldRecordChoices {
+  const asked = askedGroups(q, c);
+  return {
+    followers: asked.followers ? picked.followers : "change",
+    pinned: asked.pinned ? picked.pinned : q.switchBack ? "change" : "keep",
+  };
+}
+
+/** The heading of one currency's questions: 「JPY 0.21 → 0.22」, 「KRW 刪除自訂匯率 0.024」. */
+export function questionLegend(q: OldRateQuestion): string {
+  const { base, from, to } = q;
+  if (from === null && to === null) return `${base} 當天市場匯率`;
+  if (sameRate(q)) return `${base} ${fmtRate(from!)} 留著`;
+  if (to === null) return `${base} 刪除自訂匯率 ${fmtRate(from!)}`;
+  if (from === null) return `${base} 當天市場匯率 → ${fmtRate(to)}`;
+  return `${base} ${fmtRate(from)} → ${fmtRate(to)}`;
+}
+
+/** The title of a group: 「跟著群組匯率的」 / 「用市場匯率的」 / 「自己填過匯率的」. */
+export function groupTitle(q: OldRateQuestion, group: "followers" | "pinned"): string {
+  if (group === "pinned")
+    return q.switchBack ? "自己填過匯率的（保留各幣別時暫停）" : "自己填過匯率的";
+  return q.from === null ? "用市場匯率的" : "跟著群組匯率的";
+}
+
+/**
+ * One option of a group (issue #208): its label and the grey line saying what it does. Every
+ * group defaults to 「不變」, which keeps each record converting at what it uses now.
+ */
+export function oldRecordOptionText(
+  q: OldRateQuestion,
+  c: OldRecordCounts,
+  group: "followers" | "pinned",
+  choice: OldRecordChoice,
+): { label: string; hint?: string } {
+  const now = q.from === null ? "各自那天的市場匯率" : fmtRate(q.from);
+  const target = q.to === null ? "當天市場匯率" : fmtRate(q.to);
+  if (group === "followers") {
+    if (choice === "keep") {
+      return {
+        label: `不變，固定在${q.from === null ? "" : " "}${now}`,
+        hint:
+          q.from === null
+            ? `每筆記下它那天的市場匯率，之後再改 ${q.base} 匯率也不會跟著變。`
+            : `之後再改 ${q.base} 匯率，這 ${c.auto} 筆也不會跟著變。`,
+      };
+    }
+    return {
+      label: `改用${q.to === null ? "" : " "}${target}`,
+      hint:
+        q.to === null ? "每筆照它那天的市場匯率換算。" : `之後再改 ${q.base} 匯率，會繼續跟著變。`,
+    };
+  }
+  if (!q.switchBack) {
+    return choice === "keep"
+      ? { label: "不變，照紀錄上的匯率" }
+      : {
+          label: `改用${q.to === null ? "" : " "}${target}`,
+          hint: "紀錄上的匯率會清掉，動態紀錄查得到原本的數字。",
+        };
+  }
+  if (choice === "change") {
+    return { label: "恢復紀錄上的匯率", hint: "各筆換回自己填的匯率。" };
+  }
+  if (sameRate(q) && q.from !== null) {
+    return {
+      label: `不變，繼續用 ${now}`,
+      hint: "紀錄上原本填的匯率會清掉，動態紀錄查得到原本的數字。",
+    };
+  }
+  return {
+    label: `不變，固定在${q.from === null ? "" : " "}${now}`,
+    hint: `紀錄上原本填的匯率會換成${q.from === null ? "那天的市場匯率" : ` ${now}`}，動態紀錄查得到原本的數字。`,
+  };
 }
 
 /**

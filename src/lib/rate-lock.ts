@@ -23,9 +23,18 @@ export function noApplicablePin(cols: { fxRate: AnyColumn; fxQuote: AnyColumn },
 
 type IdsByRate = Array<{ ids: number[]; rate: string }>;
 
+/**
+ * Which records a lock pins: `unpinned`, those with no rate of their own for the quote (a rate
+ * lock); `pinned`, those with one, whose rate is overwritten (a switch from 保留各幣別 back to
+ * 合併換算 that keeps them at the rate they use there, issue #208).
+ */
+export type LockTarget = "unpinned" | "pinned";
+
 export type RateLockPlan = {
   /** The currency whose records are being pinned. */
   base: string;
+  /** Omitted = `unpinned`. */
+  target?: LockTarget;
   quote: string;
   expenseUpdates: IdsByRate;
   settlementUpdates: IdsByRate;
@@ -57,7 +66,12 @@ export async function planRateLock(
   currency: string,
   quote: string,
   rateCtx: GroupRateContext,
+  target: LockTarget = "unpinned",
 ): Promise<RateLockPlan> {
+  const which =
+    target === "unpinned"
+      ? noApplicablePin(expenses, quote)
+      : and(eq(expenses.fxQuote, quote), isNotNull(expenses.fxRate));
   // Both real expenses and repayments live in `expenses`; `type` tells them
   // apart so the rates UI can keep reporting the two counts separately.
   const [expenseRows, settlementRows] = await Promise.all([
@@ -70,7 +84,7 @@ export async function planRateLock(
           // Refunds are converted like the expenses they came back on.
           inArray(expenses.type, ["expense", "refund"]),
           eq(expenses.currency, currency),
-          noApplicablePin(expenses, quote),
+          which,
         ),
       ),
     db
@@ -81,7 +95,7 @@ export async function planRateLock(
           eq(expenses.groupId, groupId),
           eq(expenses.type, "settlement"),
           eq(expenses.currency, currency),
-          noApplicablePin(expenses, quote),
+          which,
         ),
       ),
   ]);
@@ -109,6 +123,7 @@ export async function planRateLock(
 
   return {
     base: currency,
+    target,
     quote,
     expenseUpdates: await groupByRate(expenseRows),
     settlementUpdates: await groupByRate(settlementRows),
@@ -141,18 +156,16 @@ export function planFitsGroup(
 /**
  * The plan cut down to the records that still qualify, as they are now: still in the plan's
  * currency (one moved to another currency would get this currency's rate), and still without
- * a pin of their own for the plan's quote (one typed meanwhile is the person's, not the lock's).
- * Mirrors `noApplicablePin`. A record that is gone simply drops out.
+ * a pin of their own for the plan's quote (one typed meanwhile is the person's, not the lock's),
+ * or, for a `pinned` plan, still with one. Mirrors `noApplicablePin`. A record that is gone simply
+ * drops out.
  */
 export function prunePlan(plan: RateLockPlan, current: LockCandidate[]): RateLockPlan {
+  const hasPin = (r: LockCandidate) =>
+    r.fxRate != null && r.fxQuote != null && r.fxQuote === plan.quote;
+  const wanted = (plan.target ?? "unpinned") === "pinned";
   const still = new Set(
-    current
-      .filter(
-        (r) =>
-          r.currency === plan.base &&
-          (r.fxRate == null || r.fxQuote == null || r.fxQuote !== plan.quote),
-      )
-      .map((r) => r.id),
+    current.filter((r) => r.currency === plan.base && hasPin(r) === wanted).map((r) => r.id),
   );
   const prune = (updates: IdsByRate): IdsByRate =>
     updates
@@ -186,17 +199,40 @@ export async function applyRateLock(
   groupId: number,
   plan: RateLockPlan,
 ): Promise<RateLockPlan> {
-  const [group] = await tx
-    .select({
-      settlementCurrency: groups.settlementCurrency,
-      settlementMode: groups.settlementMode,
-    })
-    .from(groups)
-    .where(eq(groups.id, groupId))
-    .for("update");
-  if (!group || !planFitsGroup(plan, group)) {
-    throw new ConflictError("the group's settings changed while saving; reload and try again");
-  }
+  return (await writeLock(tx, groupId, plan)).written;
+}
+
+/**
+ * Write a `pinned` plan: overwrite those records' own rates, as `applyRateLock` writes a lock, and
+ * return what each one was, so the caller can log it as cleared (`rate_pins_cleared`).
+ */
+export async function applyPinOverwrite(
+  tx: DbTransaction,
+  groupId: number,
+  plan: RateLockPlan,
+): Promise<{ written: RateLockPlan; previous: ClearedPin[] }> {
+  const { written, current } = await writeLock(tx, groupId, plan);
+  const ids = new Set([...lockedIds(written).expenseIds, ...lockedIds(written).settlementIds]);
+  return {
+    written,
+    previous: current
+      .filter((r) => ids.has(r.id))
+      .map((r) => ({
+        id: r.id,
+        type: r.type,
+        currency: r.currency,
+        rate: Number(r.fxRate),
+        quote: r.fxQuote!,
+      })),
+  };
+}
+
+async function writeLock(
+  tx: DbTransaction,
+  groupId: number,
+  plan: RateLockPlan,
+): Promise<{ written: RateLockPlan; current: Array<LockCandidate & { type: string }> }> {
+  await lockGroupFor(tx, groupId, plan.quote);
 
   const ids = [...lockedIds(plan).expenseIds, ...lockedIds(plan).settlementIds];
   const current =
@@ -205,6 +241,7 @@ export async function applyRateLock(
       : await tx
           .select({
             id: expenses.id,
+            type: expenses.type,
             currency: expenses.currency,
             fxRate: expenses.fxRate,
             fxQuote: expenses.fxQuote,
@@ -220,7 +257,7 @@ export async function applyRateLock(
       .set({ fxRate: u.rate, fxQuote: written.quote, updatedAt: new Date() })
       .where(and(eq(expenses.groupId, groupId), inArray(expenses.id, u.ids)));
   }
-  return written;
+  return { written, current };
 }
 
 /**

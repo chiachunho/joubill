@@ -1,21 +1,24 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  askedGroups,
   autoRows,
+  choicesFromExisting,
   type DraftRow,
-  existingLegend,
-  existingOptions,
-  existingOptionText,
-  existingToSend,
+  groupTitle,
   keptRates,
   listedRates,
+  type OldRateQuestion,
+  oldRecordOptionText,
+  oldRecordsToSend,
   parseRate,
   pickableCurrencies,
   planRateChanges,
-  rowsForModeSwitch,
+  questionLegend,
+  questionsForChanges,
+  questionsForSwitchBack,
   rowsFromRates,
   settlementCurrencyChangeHint,
-  shownChoice,
   switchRates,
 } from "@/lib/rate-draft";
 
@@ -112,97 +115,121 @@ describe("pickableCurrencies", () => {
   });
 });
 
-describe("existingOptions", () => {
-  it("offers all three only when there are both kinds of old record", () => {
-    expect(existingOptions({ auto: 9, pinned: 3 })).toEqual(["keep", "auto", "all"]);
+describe("old-record questions (issue #208)", () => {
+  const change: OldRateQuestion = { base: "JPY", from: 0.21, to: 0.22, switchBack: false };
+  const added: OldRateQuestion = { base: "JPY", from: null, to: 0.22, switchBack: false };
+  const deleted: OldRateQuestion = { base: "KRW", from: 0.024, to: null, switchBack: false };
+  const kept: OldRateQuestion = { base: "JPY", from: 0.21, to: 0.21, switchBack: true };
+  const dropped: OldRateQuestion = { base: "KRW", from: 0.024, to: null, switchBack: true };
+
+  it("reads each question from the list", () => {
+    const rows = [saved("JPY", 0.21, "0.22"), saved("KRW", 0.024), saved("USD", 31)];
+    const struck = rows.map((r) => (r.base === "KRW" ? { ...r, removed: true } : r));
+    const added = [
+      ...struck,
+      { key: "new-1", base: "EUR", input: "35", saved: null, removed: false },
+    ];
+    expect(questionsForChanges(planRateChanges(added).changes, added)).toEqual([
+      { base: "JPY", from: 0.21, to: 0.22, switchBack: false },
+      { base: "KRW", from: 0.024, to: null, switchBack: false },
+      { base: "EUR", from: null, to: 35, switchBack: false },
+    ]);
   });
 
-  it("merges 「沒填匯率的改用」 into 「全部改用」 when only one kind exists", () => {
-    expect(existingOptions({ auto: 9, pinned: 0 })).toEqual(["keep", "all"]);
-    // Every record has its own rate: today's box never showed, so nothing could be changed in bulk.
-    expect(existingOptions({ auto: 0, pinned: 3 })).toEqual(["keep", "all"]);
-  });
-
-  it("asks nothing when the currency has no old records", () => {
-    expect(existingOptions({ auto: 0, pinned: 0 })).toEqual([]);
-  });
-});
-
-describe("shownChoice", () => {
-  it("shows 「全部改用」 for a pick of 「沒填匯率的改用」 that is no longer offered", () => {
-    expect(shownChoice("auto", { auto: 9, pinned: 0 })).toBe("all");
-    expect(shownChoice("auto", { auto: 9, pinned: 3 })).toBe("auto");
-  });
-});
-
-describe("existingToSend", () => {
-  const both = { auto: 9, pinned: 3 };
-
-  it("sends the pick", () => {
-    expect(existingToSend({ choice: "keep", counts: both, rewritesAll: false })).toBe("keep");
-    expect(existingToSend({ choice: "auto", counts: both, rewritesAll: false })).toBe("auto");
-    expect(existingToSend({ choice: "all", counts: both, rewritesAll: false })).toBe("all");
-  });
-
-  it("sends auto when every record is re-converted anyway, or the counts aren't known", () => {
-    expect(existingToSend({ choice: "keep", counts: both, rewritesAll: true })).toBe("auto");
-    expect(existingToSend({ choice: "all", counts: undefined, rewritesAll: false })).toBe("auto");
-  });
-
-  it("does not lock or clear when there is nothing to lock or clear", () => {
+  it("asks one question per foreign currency with records on a switch back", () => {
+    const rows = [saved("JPY", 0.21), { ...saved("KRW", 0.024), removed: true }];
     expect(
-      existingToSend({ choice: "keep", counts: { auto: 0, pinned: 3 }, rewritesAll: false }),
-    ).toBe("auto");
+      questionsForSwitchBack({
+        rows,
+        recordCounts: { TWD: 4, KRW: 2, JPY: 3, USD: 0 },
+        settlementCurrency: "TWD",
+      }),
+    ).toEqual([
+      { base: "JPY", from: 0.21, to: 0.21, switchBack: true },
+      { base: "KRW", from: 0.024, to: null, switchBack: true },
+    ]);
+  });
+
+  it("asks only about a group that has records and something to change", () => {
+    expect(askedGroups(change, { auto: 2, pinned: 1 })).toEqual({ followers: true, pinned: true });
+    expect(askedGroups(change, { auto: 0, pinned: 1 })).toEqual({ followers: false, pinned: true });
+    // A rate kept as it is on a switch back: the followers go on using it.
+    expect(askedGroups(kept, { auto: 6, pinned: 2 })).toEqual({ followers: false, pinned: true });
+  });
+
+  it("sends what each group does, and the save's own rule for a group not asked", () => {
+    const keep = { followers: "keep", pinned: "keep" } as const;
+    expect(oldRecordsToSend(change, { auto: 2, pinned: 1 }, keep)).toEqual(keep);
+    expect(oldRecordsToSend(change, { auto: 0, pinned: 0 }, keep)).toEqual({
+      followers: "change",
+      pinned: "keep",
+    });
+    expect(oldRecordsToSend(kept, { auto: 6, pinned: 0 }, keep)).toEqual({
+      followers: "change",
+      pinned: "change",
+    });
     expect(
-      existingToSend({ choice: "all", counts: { auto: 9, pinned: 0 }, rewritesAll: false }),
-    ).toBe("auto");
+      oldRecordsToSend(change, { auto: 2, pinned: 1 }, { followers: "keep", pinned: "change" }),
+    ).toEqual({ followers: "keep", pinned: "change" });
   });
 
-  it("sends what the box shows when the counts changed after the pick", () => {
-    // 「沒填匯率的改用」 picked, then every old record turned out to have its own rate: the box
-    // now reads 「全部改用」, so the rates are cleared.
-    expect(
-      existingToSend({ choice: "auto", counts: { auto: 0, pinned: 3 }, rewritesAll: false }),
-    ).toBe("all");
-  });
-});
-
-describe("existingOptionText", () => {
-  const put = { kind: "put", base: "JPY", rate: 0.22 } as const;
-  const del = { kind: "delete", base: "KRW", savedRate: 0.024 } as const;
-
-  it("names each option by its result", () => {
-    const c = { auto: 9, pinned: 3 };
-    expect(existingOptionText(put, c, "keep")).toEqual({
-      label: "維持現在的匯率",
-      hint: "沒填匯率的 9 筆固定在現在的匯率，之後再改 JPY 匯率也不會跟著變。",
-    });
-    expect(existingOptionText(put, c, "auto")).toEqual({
-      label: "沒填匯率的 9 筆改用 0.22",
-      hint: "自己填過匯率的 3 筆照舊。",
-    });
-    expect(existingOptionText(put, c, "all")).toEqual({
-      label: "全部 12 筆改用 0.22",
-      hint: "3 筆自己填的匯率會清掉，動態紀錄查得到原本的數字。",
-    });
+  it("maps the older single choice onto the two groups", () => {
+    expect(choicesFromExisting("keep")).toEqual({ followers: "keep", pinned: "keep" });
+    expect(choicesFromExisting("auto")).toEqual({ followers: "change", pinned: "keep" });
+    expect(choicesFromExisting("all")).toEqual({ followers: "change", pinned: "change" });
   });
 
-  it("says 當天市場匯率 for a deleted rate", () => {
-    expect(existingOptionText(del, { auto: 2, pinned: 0 }, "all")).toEqual({
-      label: "全部 2 筆改用當天市場匯率",
+  it("heads each currency with the rate before and after", () => {
+    expect(questionLegend(change)).toBe("JPY 0.21 → 0.22");
+    expect(questionLegend(added)).toBe("JPY 當天市場匯率 → 0.22");
+    expect(questionLegend(deleted)).toBe("KRW 刪除自訂匯率 0.024");
+    expect(questionLegend(kept)).toBe("JPY 0.21 留著");
+  });
+
+  it("names the groups by what they use now", () => {
+    expect(groupTitle(change, "followers")).toBe("跟著群組匯率的");
+    expect(groupTitle(added, "followers")).toBe("用市場匯率的");
+    expect(groupTitle(change, "pinned")).toBe("自己填過匯率的");
+    expect(groupTitle(kept, "pinned")).toBe("自己填過匯率的（保留各幣別時暫停）");
+  });
+
+  it("writes the old rate into 「不變」 and the new one into 「改用」", () => {
+    const c = { auto: 2, pinned: 1 };
+    expect(oldRecordOptionText(change, c, "followers", "keep")).toEqual({
+      label: "不變，固定在 0.21",
+      hint: "之後再改 JPY 匯率，這 2 筆也不會跟著變。",
+    });
+    expect(oldRecordOptionText(change, c, "followers", "change")).toEqual({
+      label: "改用 0.22",
+      hint: "之後再改 JPY 匯率，會繼續跟著變。",
+    });
+    expect(oldRecordOptionText(added, c, "followers", "keep").label).toBe(
+      "不變，固定在各自那天的市場匯率",
+    );
+    expect(oldRecordOptionText(deleted, c, "followers", "change")).toEqual({
+      label: "改用當天市場匯率",
       hint: "每筆照它那天的市場匯率換算。",
     });
+    expect(oldRecordOptionText(change, c, "pinned", "keep")).toEqual({
+      label: "不變，照紀錄上的匯率",
+    });
+    expect(oldRecordOptionText(change, c, "pinned", "change")).toEqual({
+      label: "改用 0.22",
+      hint: "紀錄上的匯率會清掉，動態紀錄查得到原本的數字。",
+    });
   });
 
-  it("says the records keep their own rate when every one has one", () => {
-    expect(existingOptionText(put, { auto: 0, pinned: 3 }, "keep").hint).toBe(
-      "3 筆都是自己填的匯率，照舊。",
-    );
-  });
-
-  it("heads each currency with the change", () => {
-    expect(existingLegend(put)).toBe("JPY 改成 0.22");
-    expect(existingLegend(del)).toBe("KRW 刪除自訂匯率");
+  it("offers the paused own rates back on a switch back", () => {
+    const c = { auto: 3, pinned: 1 };
+    expect(oldRecordOptionText(kept, c, "pinned", "keep")).toEqual({
+      label: "不變，繼續用 0.21",
+      hint: "紀錄上原本填的匯率會清掉，動態紀錄查得到原本的數字。",
+    });
+    expect(oldRecordOptionText(dropped, c, "pinned", "keep")).toEqual({
+      label: "不變，固定在 0.024",
+      hint: "紀錄上原本填的匯率會換成 0.024，動態紀錄查得到原本的數字。",
+    });
+    expect(oldRecordOptionText(dropped, c, "pinned", "change").label).toBe("恢復紀錄上的匯率");
   });
 });
 
@@ -273,14 +300,8 @@ describe("switching back to 合併換算", () => {
     "TWD",
   );
 
-  it("strikes every saved rate, and brings them back on the way back", () => {
-    const struck = rowsForModeSwitch(rows, true);
-    expect(struck.map((r) => r.removed)).toEqual([true, true]);
-    expect(rowsForModeSwitch(struck, false).map((r) => r.removed)).toEqual([false, false]);
-  });
-
   it("keeps only the rows not struck, as the field shows them", () => {
-    const struck = rowsForModeSwitch(rows, true);
+    const struck = rows.map((r) => ({ ...r, removed: true }));
     expect(keptRates(struck)).toEqual([]);
     const restored = struck.map((r) => (r.base === "JPY" ? { ...r, removed: false } : r));
     expect(keptRates(restored)).toEqual([{ base: "JPY", rate: 0.22 }]);
