@@ -123,7 +123,8 @@ export async function loadGroupRateOverrides(groupId: number): Promise<RateOverr
 /**
  * Per-record pinned rate (expenses and settlements share the fx columns):
  * applies only when the stored fx_quote matches the target quote currency
- * (a later settlement-currency change makes the pin dormant rather than
+ * (a pin for another quote, which a settlement-currency change no longer leaves behind since
+ * issue #208 clears them, is ignored rather than
  * silently wrong). Pure so it can be unit-tested.
  */
 export function pinnedRate(

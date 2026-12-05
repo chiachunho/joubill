@@ -283,13 +283,17 @@ export function settlementCurrencyChangeHint(
   from: string,
   to: string,
   mode: "merged" | "per_currency" = "merged",
+  /** Records with a rate of their own, which the save clears (issue #208); unknown = none said. */
+  pinned = 0,
 ): string {
+  const cleared =
+    pinned > 0 ? `${pinned} 筆紀錄自己填的匯率會清除，動態紀錄查得到原本的數字；` : "";
   // Under 保留各幣別 the save resets every foreign currency in use to one group rate at today's
   // market rate (`planSettlementChange`), instead of leaving records on per-day market rates.
   if (mode === "per_currency") {
-    return `儲存後整本帳改換算成 ${to}：換成 ${from} 的自訂匯率會刪除，用過的外幣都改用今天的市場匯率當新的匯率（存了之後可以在下面改）。`;
+    return `儲存後整本帳改換算成 ${to}：換成 ${from} 的自訂匯率會刪除，${cleared}用過的外幣都改用今天的市場匯率當新的匯率（存了之後可以在下面改）。`;
   }
-  return `儲存後整本帳改換算成 ${to}：換成 ${from} 的自訂匯率會刪除，紀錄上自己填的匯率暫停使用（改回 ${from} 時恢復），都改用紀錄當天的市場匯率。`;
+  return `儲存後整本帳改換算成 ${to}：換成 ${from} 的自訂匯率會刪除，${cleared}都改用紀錄當天的市場匯率。`;
 }
 
 /**

@@ -379,7 +379,12 @@ export function GroupRatesPage({
             </p>
             {currencyChanging && (
               <p className="text-xs leading-relaxed text-muted-foreground">
-                {settlementCurrencyChangeHint(savedCurrency, currency, mode)}
+                {settlementCurrencyChangeHint(
+                  savedCurrency,
+                  currency,
+                  mode,
+                  preview.data?.clearedPins ?? 0,
+                )}
               </p>
             )}
           </div>

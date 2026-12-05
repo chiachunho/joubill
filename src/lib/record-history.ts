@@ -62,7 +62,7 @@ export type ActivityEntry = {
    * one record's history the rate that record had (`ownRate`).
    */
   pinsCleared?: {
-    cause: "rate_changed" | "settlement_currency_changed";
+    cause: "rate_changed" | "settlement_currency_changed" | "dormant_cleared";
     base: string | null;
     quote: string;
     rate: number | null;

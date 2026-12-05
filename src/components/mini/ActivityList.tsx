@@ -134,7 +134,8 @@ function Row({
 }) {
   const who = entry.actor
     ? labelUser({ ...entry.actor, userId: entry.actor.userId }, currentUserId)
-    : "?";
+    : // No person: migrations/0011 clearing dormant rates.
+      "系統";
 
   const [date, time] = stampLabel(entry.at).split(" ");
   const stamp = { date, time };

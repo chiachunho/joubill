@@ -245,6 +245,15 @@ describe("settlementCurrencyChangeHint", () => {
     expect(hint).toContain("今天的市場匯率");
     expect(hint).not.toContain("紀錄當天");
   });
+
+  it("says how many records' own rates are cleared, and nothing about them when none", () => {
+    expect(settlementCurrencyChangeHint("TWD", "USD", "merged", 3)).toContain(
+      "3 筆紀錄自己填的匯率會清除",
+    );
+    expect(settlementCurrencyChangeHint("TWD", "USD")).not.toContain("自己填");
+    // Nothing comes back on a later change back any more.
+    expect(settlementCurrencyChangeHint("TWD", "USD")).not.toContain("恢復");
+  });
 });
 
 describe("switching back to 合併換算", () => {
