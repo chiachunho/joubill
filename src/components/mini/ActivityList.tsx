@@ -134,7 +134,7 @@ function Row({
 }) {
   const who = entry.actor
     ? labelUser({ ...entry.actor, userId: entry.actor.userId }, currentUserId)
-    : // No person: the migration clearing dormant rates (scripts/next-release/0012).
+    : // No person: the migration clearing dormant rates (migrations/0012).
       "系統";
 
   const [date, time] = stampLabel(entry.at).split(" ");
