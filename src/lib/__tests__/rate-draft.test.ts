@@ -7,6 +7,8 @@ import {
   existingOptions,
   existingOptionText,
   existingToSend,
+  keptRates,
+  rowsForModeSwitch,
   shownChoice,
   listedRates,
   parseRate,
@@ -242,5 +244,32 @@ describe("settlementCurrencyChangeHint", () => {
     const hint = settlementCurrencyChangeHint("TWD", "USD", "per_currency");
     expect(hint).toContain("今天的市場匯率");
     expect(hint).not.toContain("紀錄當天");
+  });
+});
+
+describe("switching back to 合併換算", () => {
+  const rows = rowsFromRates(
+    [
+      { id: 1, base: "JPY", quote: "TWD", rate: 0.22, updatedAt: "", recordCount: 3 },
+      { id: 2, base: "KRW", quote: "TWD", rate: 0.024, updatedAt: "", recordCount: 0 },
+    ],
+    "TWD",
+  );
+
+  it("strikes every saved rate, and brings them back on the way back", () => {
+    const struck = rowsForModeSwitch(rows, true);
+    expect(struck.map((r) => r.removed)).toEqual([true, true]);
+    expect(rowsForModeSwitch(struck, false).map((r) => r.removed)).toEqual([false, false]);
+  });
+
+  it("keeps only the rows not struck, as the field shows them", () => {
+    const struck = rowsForModeSwitch(rows, true);
+    expect(keptRates(struck)).toEqual([]);
+    const restored = struck.map((r) => (r.base === "JPY" ? { ...r, removed: false } : r));
+    expect(keptRates(restored)).toEqual([{ base: "JPY", rate: 0.22 }]);
+    const emptied = restored.map((r) =>
+      r.base === "JPY" ? { ...r, input: "", fallback: "0.21" } : r,
+    );
+    expect(keptRates(emptied)).toEqual([{ base: "JPY", rate: 0.21 }]);
   });
 });

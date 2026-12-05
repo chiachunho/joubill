@@ -472,34 +472,54 @@ describe("GroupRatesPage: under 保留各幣別", () => {
     expect(screen.getByRole("button", { name: "刪除 KRW 自訂匯率" })).toBeInTheDocument();
   });
 
-  it("previews a switch back to 合併換算 with the rates deleted in the same save", async () => {
-    const request = renderPage([], {
-      "/api/groups/7/settings": { ...SETTINGS, settlementMode: "per_currency" },
-      "/api/groups/7/rates": (init: RequestInit | undefined) =>
-        init?.method && init.method !== "GET"
-          ? { ok: true }
-          : {
-              settlementCurrency: "TWD",
-              settlementMode: "per_currency",
-              recordCounts: { JPY: 9 },
-              rates: [{ ...JPY, recordCount: 9 }],
-            },
-      "/api/groups/7/settings/preview": PREVIEW,
-      "/api/groups/7/members": MEMBERS,
-    });
-    fireEvent.click(await screen.findByRole("radio", { name: /合併換算/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "刪除 JPY 自訂匯率" }));
+  const keptGroup = {
+    "/api/groups/7/settings": { ...SETTINGS, settlementMode: "per_currency" },
+    "/api/groups/7/rates": (init: RequestInit | undefined) =>
+      init?.method && init.method !== "GET"
+        ? { ok: true }
+        : {
+            settlementCurrency: "TWD",
+            settlementMode: "per_currency",
+            recordCounts: { JPY: 9 },
+            rates: [{ ...JPY, recordCount: 9 }],
+          },
+    "/api/groups/7/settings/preview": PREVIEW,
+    "/api/groups/7/members": MEMBERS,
+  };
+  const previewBodiesOf = (request: ReturnType<typeof fakeRequest>) =>
+    request.mock.calls
+      .filter(([path]) => path === "/api/groups/7/settings/preview")
+      .map(([, init]) => JSON.parse(String(init?.body)));
 
-    // The deletion goes out after the PATCH, so the preview has to count it: without it the
-    // box showed the balances at the deleted rate, as if nothing changed.
-    const previewBodies = () =>
-      request.mock.calls
-        .filter(([path]) => path === "/api/groups/7/settings/preview")
-        .map(([, init]) => JSON.parse(String(init?.body)));
+  it("strikes every rate on a switch back to 合併換算, and saves the switch alone", async () => {
+    const request = renderPage([], keptGroup);
+    fireEvent.click(await screen.findByRole("radio", { name: /合併換算/ }));
+
+    // Back to each record's own day's market rate unless kept (issue #208).
+    expect(await screen.findByRole("button", { name: "復原 JPY 自訂匯率" })).toBeInTheDocument();
     await waitFor(() =>
-      expect(previewBodies().at(-1)).toEqual({
+      expect(previewBodiesOf(request).at(-1)).toEqual({ settlementMode: "merged" }),
+    );
+
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    // The server deletes the rates with the switch: no DELETE of its own.
+    await waitFor(() =>
+      expect(writes(request)).toEqual([
+        ["PATCH", "/api/groups/7/settings", { settlementMode: "merged" }],
+      ]),
+    );
+  });
+
+  it("keeps a rate restored on the switch back, in the same PATCH", async () => {
+    const request = renderPage([], keptGroup);
+    fireEvent.click(await screen.findByRole("radio", { name: /合併換算/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "復原 JPY 自訂匯率" }));
+    await waitFor(() =>
+      expect(previewBodiesOf(request).at(-1)).toEqual({
         settlementMode: "merged",
-        rateEdits: { put: [], remove: ["JPY"] },
+        rates: [{ base: "JPY", rate: 0.22 }],
       }),
     );
 
@@ -508,10 +528,22 @@ describe("GroupRatesPage: under 保留各幣別", () => {
     fireEvent.click(save);
     await waitFor(() =>
       expect(writes(request)).toEqual([
-        ["PATCH", "/api/groups/7/settings", { settlementMode: "merged" }],
-        ["DELETE", "/api/groups/7/rates?base=JPY&quote=TWD&existing=auto", null],
+        [
+          "PATCH",
+          "/api/groups/7/settings",
+          { settlementMode: "merged", rates: [{ base: "JPY", rate: 0.22 }] },
+        ],
       ]),
     );
+  });
+
+  it("brings the struck rates back when 保留各幣別 is picked again", async () => {
+    renderPage([], keptGroup);
+    fireEvent.click(await screen.findByRole("radio", { name: /合併換算/ }));
+    await screen.findByRole("button", { name: "復原 JPY 自訂匯率" });
+    fireEvent.click(screen.getByRole("radio", { name: /保留各幣別/ }));
+    expect(screen.queryByRole("button", { name: "復原 JPY 自訂匯率" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "儲存" })).toBeDisabled();
   });
 
   it("applies a changed rate to every record, without asking about old ones", async () => {

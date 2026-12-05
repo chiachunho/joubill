@@ -12,7 +12,9 @@ export type RateRowLike = { base: string; quote: string; rate: number };
 /**
  * Before any market rate is fetched:
  *   - `kept`: the stored rates that survive. A new settlement currency deletes every rate not
- *     quoted in it (issue #195).
+ *     quoted in it (issue #195); a switch from 保留各幣別 back to 合併換算 deletes them all
+ *     (issue #208): records go back to their own day's market rate unless the save sends a rate
+ *     for their currency (`drafted`, written on top).
  *   - `needMarket`: the foreign currencies in use that get today's market rate. Only under
  *     保留各幣別: after a new settlement currency every one of them (their rates are reset), on
  *     a mode switch only those with no rate. A currency with a typed rate never needs one.
@@ -21,13 +23,20 @@ export function planRates(args: {
   stored: RateRowLike[];
   fromCurrency: string;
   toCurrency: string;
+  /** Omitted = the same as `toMode` (no switch). */
+  fromMode?: SettlementMode;
   toMode: SettlementMode;
   inUse: string[];
   drafted: ReadonlyMap<string, number>;
 }): { kept: RateRowLike[]; needMarket: string[] } {
   const { toCurrency: sc, toMode, drafted } = args;
   const currencyChanges = sc !== args.fromCurrency;
-  const kept = currencyChanges ? args.stored.filter((r) => r.quote === sc) : [...args.stored];
+  const backToMerged = args.fromMode === "per_currency" && toMode === "merged";
+  const kept = backToMerged
+    ? []
+    : currencyChanges
+      ? args.stored.filter((r) => r.quote === sc)
+      : [...args.stored];
   const keptMap = buildOverrideMap(kept);
   const needMarket = currenciesNeedingRate(
     toMode,

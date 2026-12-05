@@ -28,7 +28,9 @@ import { applyRateEdits, planRates, ratesAfter, type RateEdits } from "./settlem
  *   - Switching to 保留各幣別 keeps the group's rates and adds one, at today's market rate,
  *     for each foreign currency in use that has none. `draftRates` (what the person typed on
  *     the page) win over the market rate, for any currency.
- *   - Switching back to 合併換算 keeps the rates as group rates; per-record pins apply again.
+ *   - Switching back to 合併換算 deletes the group's rates (issue #208), except the ones the save
+ *     sends in `draftRates`: records go back to their own day's market rate, as before the switch.
+ *     Per-record pins apply again.
  *   - A market rate that can't be fetched is left out (`unavailable`): that currency converts
  *     at each record's own day's market rate until `ensureGroupRate` succeeds on a later write.
  */
@@ -36,7 +38,10 @@ import { applyRateEdits, planRates, ratesAfter, type RateEdits } from "./settlem
 export type SettlementDraft = {
   settlementCurrency?: string;
   settlementMode?: SettlementMode;
-  /** Rates into the (new) settlement currency, only with 保留各幣別. */
+  /**
+   * Rates into the (new) settlement currency: with 保留各幣別, or with a switch back to 合併換算
+   * (the rates to keep, every other one is deleted).
+   */
   draftRates?: Array<{ base: string; rate: number }>;
   /**
    * Preview only: the 自訂匯率 list's puts and deletions, which the page sends after the PATCH.
@@ -96,9 +101,12 @@ export async function planSettlementChange(
   };
   const sc = to.settlementCurrency;
 
+  const backToMerged = group.settlementMode === "per_currency" && to.settlementMode === "merged";
   if (draft.draftRates?.length) {
-    if (to.settlementMode !== "per_currency") {
-      throw new InvalidDraftError("rates are only taken with settlementMode per_currency");
+    if (to.settlementMode !== "per_currency" && !backToMerged) {
+      throw new InvalidDraftError(
+        "rates are only taken with settlementMode per_currency or a switch back to merged",
+      );
     }
     if (draft.draftRates.some((r) => r.base === sc)) {
       throw new InvalidDraftError("a rate's base must differ from the settlement currency");
@@ -118,6 +126,7 @@ export async function planSettlementChange(
     stored: stored.map((r) => ({ ...r, rate: Number(r.rate) })),
     fromCurrency: group.settlementCurrency,
     toCurrency: sc,
+    fromMode: group.settlementMode,
     toMode: to.settlementMode,
     inUse: to.settlementMode === "per_currency" ? await currenciesInUse(groupId) : [],
     drafted,
@@ -183,7 +192,11 @@ export async function applySettlementChange(
       .update(groups)
       .set({ settlementCurrency: sc, settlementMode: to.settlementMode, updatedAt: new Date() })
       .where(eq(groups.id, groupId));
-    if (currencyChanges) {
+    if (modeChanges && to.settlementMode === "merged") {
+      // Back to 合併換算 (issue #208): the rates 保留各幣別 needed go, so records return to their
+      // own day's market rate; the ones the save keeps are in `plan.writes`, written below.
+      await tx.delete(groupExchangeRates).where(eq(groupExchangeRates.groupId, groupId));
+    } else if (currencyChanges) {
       // A group custom rate converts into the settlement currency, so a new one leaves every
       // rate quoted in another currency with nothing to do: they are deleted rather than kept
       // dormant (issue #195). Per-record pins are a different thing and are left alone; they go

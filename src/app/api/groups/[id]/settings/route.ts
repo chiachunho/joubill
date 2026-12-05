@@ -50,8 +50,9 @@ const patchSchema = z
     timezone: z.string().refine(isValidTimeZone, "invalid timezone").optional(),
     /** 結算方式 (issue #201). */
     settlementMode: z.enum(SETTLEMENT_MODES).optional(),
-    /** Group rates into the (new) settlement currency saved with the change; only with
-     *  保留各幣別. A foreign currency in use that has none gets today's market rate. */
+    /** Group rates into the (new) settlement currency saved with the change: with 保留各幣別
+     *  (a foreign currency in use that has none gets today's market rate), or with a switch back
+     *  to 合併換算 (the rates to keep; every other group rate is deleted, issue #208). */
     rates: draftRatesSchema.optional(),
   })
   .refine(

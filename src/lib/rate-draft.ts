@@ -78,6 +78,27 @@ export function switchRates(
 }
 
 /**
+ * The rates a switch back to 合併換算 keeps (issue #208), sent as the PATCH's `rates`: every
+ * row not struck through, as the field shows it (typed, else its fallback). The server deletes
+ * every other group rate, so those currencies go back to each record's own day's market rate.
+ */
+export function keptRates(rows: DraftRow[]): Array<{ base: string; rate: number }> {
+  return rows.flatMap((r) => {
+    if (r.removed || r.base === "") return [];
+    const rate = parseRate(r.input.trim() === "" ? (r.fallback ?? "") : r.input);
+    return rate === null ? [] : [{ base: r.base, rate }];
+  });
+}
+
+/**
+ * The list as a switch of 結算方式 leaves it (issue #208). Back to 合併換算 every saved rate
+ * starts struck through, to be kept only with 復原; back to the saved mode they all return.
+ */
+export function rowsForModeSwitch(rows: DraftRow[], backToMerged: boolean): DraftRow[] {
+  return rows.map((r) => (r.saved ? { ...r, removed: backToMerged } : r));
+}
+
+/**
  * The rate each listed currency will use, as the field shows it (typed, else its fallback),
  * for the preview's `?`: 「過去的 JPY 紀錄都改用 0.2087 換算」.
  */

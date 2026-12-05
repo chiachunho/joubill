@@ -7,6 +7,34 @@ const usdInUsd = { base: "JPY", quote: "USD", rate: 0.0067 };
 const none = new Map<string, number>();
 
 describe("planRates", () => {
+  it("switching back to 合併換算 keeps no rate: records return to their own day's market rate", () => {
+    expect(
+      planRates({
+        stored: [jpy],
+        fromCurrency: "TWD",
+        toCurrency: "TWD",
+        fromMode: "per_currency",
+        toMode: "merged",
+        inUse: ["JPY", "TWD"],
+        drafted: new Map(),
+      }),
+    ).toEqual({ kept: [], needMarket: [] });
+  });
+
+  it("keeps the rates under 合併換算 when the mode doesn't change", () => {
+    expect(
+      planRates({
+        stored: [jpy],
+        fromCurrency: "TWD",
+        toCurrency: "TWD",
+        fromMode: "merged",
+        toMode: "merged",
+        inUse: ["JPY", "TWD"],
+        drafted: new Map(),
+      }).kept,
+    ).toEqual([jpy]);
+  });
+
   it("switching to 保留各幣別 keeps the rates and fills only the currencies without one", () => {
     expect(
       planRates({
