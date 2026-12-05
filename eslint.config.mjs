@@ -56,8 +56,10 @@ const config = [
   {
     rules: {
       "@typescript-eslint/consistent-type-imports": ["error", { fixStyle: "inline-type-imports" }],
-      // Import cycles are checked by src/lib/__tests__/import-cycles.test.ts instead of
-      // `import/no-cycle`, which took over 80% of a two-minute lint run here.
+      // CLAUDE.md keeps some modules dependency-free leaves (`expenseCard.ts`,
+      // `src/bot/api.ts`) so the bot and the records layer never import each other.
+      // The slowest rule here by far (most of a ~2.5 min `pnpm lint`), kept on purpose.
+      "import/no-cycle": "error",
       "import/no-duplicates": "error",
       eqeqeq: ["error", "smart"],
     },
