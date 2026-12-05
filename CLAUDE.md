@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 pnpm dev            # Next.js dev server on http://localhost:3000
 pnpm build          # Production build
 pnpm typecheck      # tsc --noEmit
-pnpm lint           # ESLint (flat config, eslint.config.mjs); also import order (simple-import-sort; `--fix` sorts), type-aware promise rules and `import/no-cycle` (slow, ~2.5 min)
+pnpm lint           # ESLint (flat config, eslint.config.mjs); also import order (simple-import-sort; `--fix` sorts), type-aware promise rules and `import-x/no-cycle`
 pnpm format         # Prettier (writes)
 pnpm format:check   # Prettier (read-only; what PR check runs — keep the tree formatted)
 
@@ -475,7 +475,7 @@ Three things to keep in mind when touching this:
 
 - **Deletes must snapshot first.** Call `loadNoticeRecord` _before_ deleting the row — the record, its creator and its `notice_message_id` are gone afterwards. Both the bot's `del_exp` callback and the API's `DELETE` do this.
 - **The tombstone's attribution is load-bearing.** `formatDeletedNotice` names what went, who recorded it and who removed it. That is what stands in for the per-record owner lock this app deliberately doesn't have (see "Who may edit or delete a record") — don't quietly reduce it to "已刪除".
-- **Silence is inherited.** Messages are silent because `silenceSends` (`src/bot/api.ts`) stamps `disable_notification: true` on every `send*` call, both on the bot's own api and on `getBotApi()` (the handler-free api the records layer sends through, kept in a leaf module so the records layer never imports the bot's commands; `import/no-cycle` in `pnpm lint` fails a loop). Nothing in `notify.ts` sets it explicitly, so removing that transformer would un-silence every one of them.
+- **Silence is inherited.** Messages are silent because `silenceSends` (`src/bot/api.ts`) stamps `disable_notification: true` on every `send*` call, both on the bot's own api and on `getBotApi()` (the handler-free api the records layer sends through, kept in a leaf module so the records layer never imports the bot's commands; `import-x/no-cycle` in `pnpm lint` fails a loop). Nothing in `notify.ts` sets it explicitly, so removing that transformer would un-silence every one of them.
 
 Deep links: the card's App 編輯 uses `?startapp=group_<chatId>_exp_<id>`, a settlement notice `_stl_<id>` — both parsed in `src/lib/auth/index.ts`, surfaced as `activeExpenseId` / `activeSettlementId` by `/api/me/groups`, and redirected in `GroupsHome` (`src/components/pages/GroupsHome.tsx`, shared by `/mini` and `/app`). A `startapp=join_<code>` link (`joinLink` in `deep-link.ts`) is the third payload: `parseStartParam` returns a `kind: "join"` result, `getAuth` carries only the normalised code as `inviteFromParam` (surfaced as `activeInviteCode`) and **never joins at auth time**, and `GroupsHome` sends the viewer to `<basePath>/join/<code>` so they see the preview and confirm. The ⊗ 刪除 button on both is the same `del_exp:<id>` callback, group-scoped and (per the policy above) not owner-gated.
 

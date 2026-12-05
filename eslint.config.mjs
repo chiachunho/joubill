@@ -1,5 +1,7 @@
 import coreWebVitals from "eslint-config-next/core-web-vitals";
 import typescript from "eslint-config-next/typescript";
+import { createTypeScriptImportResolver } from "eslint-import-resolver-typescript";
+import importX, { createNodeResolver } from "eslint-plugin-import-x";
 import simpleImportSort from "eslint-plugin-simple-import-sort";
 
 import designTokens from "./scripts/eslint-design-tokens.mjs";
@@ -56,13 +58,29 @@ const config = [
   {
     rules: {
       "@typescript-eslint/consistent-type-imports": ["error", { fixStyle: "inline-type-imports" }],
-      // CLAUDE.md keeps some modules dependency-free leaves (`expenseCard.ts`,
-      // `src/bot/api.ts`) so the bot and the records layer never import each other.
-      // The slowest rule here by far (most of a ~2.5 min `pnpm lint`), kept on purpose.
-      "import/no-cycle": "error",
       "import/no-duplicates": "error",
       eqeqeq: ["error", "smart"],
     },
+  },
+  {
+    // CLAUDE.md keeps some modules dependency-free leaves (`expenseCard.ts`, `src/bot/api.ts`)
+    // so the bot and the records layer never import each other. import-x's no-cycle, not
+    // eslint-plugin-import's (which eslint-config-next brings): the same check took ~130 s
+    // there and ~12 s here.
+    //
+    // `import-x/parsers` is load-bearing: without it import-x can't read the .ts files it
+    // follows, sees no imports in them, and reports no cycle at all, without an error. After
+    // changing this block, put a cycle back in on purpose and check that lint fails.
+    plugins: { "import-x": importX },
+    settings: {
+      "import-x/parsers": { "@typescript-eslint/parser": [".ts", ".tsx"] },
+      "import-x/extensions": [".ts", ".tsx", ".js", ".mjs"],
+      "import-x/resolver-next": [
+        createTypeScriptImportResolver({ alwaysTryTypes: true, project: "tsconfig.json" }),
+        createNodeResolver(),
+      ],
+    },
+    rules: { "import-x/no-cycle": "error" },
   },
   {
     // docs/design-system.md, enforced: radii and colours from the theme in src/app/globals.css,
