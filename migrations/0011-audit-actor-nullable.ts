@@ -6,7 +6,8 @@
  * this one: its `rate_pins_cleared` rows would otherwise reach the previous release, still
  * serving while this one builds, whose activity feed can't read them.
  *
- * Relaxing a constraint works against both releases: nothing writes NULL yet.
+ * Relaxing a constraint works against both releases: nothing wrote NULL in the release that
+ * shipped this.
  * Idempotent: dropping NOT NULL twice is a no-op.
  */
 import type { MigrationSql } from "../scripts/migrate";
