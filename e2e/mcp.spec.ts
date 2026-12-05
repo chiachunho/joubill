@@ -467,7 +467,8 @@ test.describe("MCP server", () => {
       // Not signed in: /login must bring the person back to the receipts, not the group list.
       const target = link.pathname + link.search;
       await page.goto(target);
-      await page.waitForURL(/\/login\?next=/);
+      // Two handlers navigate to /login on a 401; wait on the URL, not one navigation.
+      await expect(page).toHaveURL(/\/login\?next=/);
       expect(decodeURIComponent(page.url())).toContain(target);
 
       await page

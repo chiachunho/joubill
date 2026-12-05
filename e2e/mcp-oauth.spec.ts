@@ -289,7 +289,10 @@ test.describe("MCP OAuth", () => {
 
     await page.goto(`/app/oauth/consent?${query}`);
     // Not signed in: the page sends the visitor to /login and remembers where to come back to.
-    await page.waitForURL(/\/login\?next=/);
+    // Both the store's 401 handler and the page's useLoginRedirect navigate there, so one
+    // navigation can abort the other: wait on the URL, not on a single navigation (which
+    // fails with net::ERR_ABORTED when it is the aborted one).
+    await expect(page).toHaveURL(/\/login\?next=/);
     expect(decodeURIComponent(page.url())).toContain("/app/oauth/consent");
 
     await page
