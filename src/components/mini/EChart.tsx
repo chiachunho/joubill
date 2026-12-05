@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import type { EChartsOption } from "echarts";
 import type * as echartsCoreNs from "echarts/core";
+import { useEffect, useRef } from "react";
 
 type EchartsCore = typeof echartsCoreNs;
 type ECharts = ReturnType<EchartsCore["init"]>;
@@ -65,7 +65,7 @@ export function EChart({
     let cancelled = false;
     let cleanupResize: (() => void) | undefined;
 
-    loadEcharts().then((echarts) => {
+    void loadEcharts().then((echarts) => {
       if (cancelled || !el) return;
       const inst = echarts.init(el, null, { renderer: "svg" });
       instanceRef.current = inst;

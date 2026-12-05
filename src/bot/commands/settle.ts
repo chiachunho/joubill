@@ -1,8 +1,8 @@
 import { Composer } from "grammy";
 
-import { settleView } from "../groupViews";
-import { pickGroup } from "../groupPicker";
 import type { BotContext } from "../context";
+import { pickGroup } from "../groupPicker";
+import { settleView } from "../groupViews";
 
 export const settleCommand = new Composer<BotContext>();
 

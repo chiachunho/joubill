@@ -1,7 +1,7 @@
 import { and, eq, gt, isNull, or } from "drizzle-orm";
 
 import { db } from "@/db";
-import { groupInvites, groups, type GroupInvite } from "@/db/schema";
+import { type GroupInvite, groupInvites, groups } from "@/db/schema";
 import { generateInviteCode, normalizeInviteCode } from "@/lib/invite";
 
 export { INVITE_NOT_FOUND } from "@/lib/invite";

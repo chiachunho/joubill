@@ -1,6 +1,6 @@
+import { clientCredentials } from "@/lib/oauth";
 import { authenticateClient, revokeByToken } from "@/lib/oauth-db";
 import { oauthError, oauthJson, preflight, withOauth } from "@/lib/oauth-http";
-import { clientCredentials } from "@/lib/oauth";
 import { enforceOauthRateLimit } from "@/lib/rate-limit";
 import { RATE_RULES } from "@/lib/rate-limits";
 

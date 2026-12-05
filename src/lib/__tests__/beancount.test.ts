@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  type BeancountAccounts,
+  type BeancountRecord,
   defaultEventAccount,
   eventAccountLeaf,
   groupToBeancount,
   recordToBeancount,
   resolveBeancountAccounts,
-  type BeancountAccounts,
-  type BeancountRecord,
 } from "@/lib/beancount";
 import { beancountRangeParams, parseBeancountRange } from "@/lib/beancount-range";
 

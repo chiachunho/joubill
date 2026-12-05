@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 
 import { db } from "@/db";
-import { authIdentities, users } from "@/db/schema";
 import type { User } from "@/db/schema";
+import { authIdentities, users } from "@/db/schema";
 
 interface TelegramUserData {
   id: number;

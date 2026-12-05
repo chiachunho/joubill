@@ -1,14 +1,14 @@
-import { type Api } from "grammy";
 import { eq } from "drizzle-orm";
+import { type Api } from "grammy";
 
 import { db } from "@/db";
-import { expensePayers, expenseSplits, expenses } from "@/db/schema";
-import { n, splitEqual } from "@/lib/money";
+import { expensePayers, expenses, expenseSplits } from "@/db/schema";
 import { ensureGroupRate } from "@/lib/group-rate-auto";
-import { logUpdated, type Actor } from "@/lib/record-mutation";
+import { n, splitEqual } from "@/lib/money";
+import { type Actor, logUpdated } from "@/lib/record-mutation";
 import { syncRefundsOf } from "@/lib/records/refund";
 
-import { loadSplitState, splitRowsFor, type SplitEntry } from "./expenseCard";
+import { loadSplitState, type SplitEntry, splitRowsFor } from "./expenseCard";
 
 /**
  * Every write the bot makes to an existing expense.

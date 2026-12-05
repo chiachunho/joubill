@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
+import { describe, expect, it } from "vitest";
+
 import {
   noChatColumns,
   requireTelegramChatId,

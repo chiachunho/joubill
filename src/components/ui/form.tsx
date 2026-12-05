@@ -1,7 +1,7 @@
 "use client";
 
-import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
+import * as React from "react";
 import {
   Controller,
   type ControllerProps,
@@ -11,8 +11,8 @@ import {
   useFormContext,
 } from "react-hook-form";
 
-import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 const Form = FormProvider;
 
@@ -102,4 +102,4 @@ function FormMessage({
   );
 }
 
-export { Form, FormItem, FormLabel, FormControl, FormMessage, FormField, useFormField };
+export { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, useFormField };

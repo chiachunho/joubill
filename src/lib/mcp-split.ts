@@ -1,7 +1,7 @@
 import { splitEqual } from "@/lib/money";
 import {
-  expenseInputSchema,
   type ExpenseInput,
+  expenseInputSchema,
   type SHARE_TYPES,
   type SupportedCurrency,
 } from "@/lib/zod";

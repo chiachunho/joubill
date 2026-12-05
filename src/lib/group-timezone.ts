@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { groups } from "@/db/schema";
 
-import { logTimezoneChanged, type Actor } from "./record-mutation";
+import { type Actor, logTimezoneChanged } from "./record-mutation";
 import { isValidTimeZone } from "./timezone";
 
 export type TimezoneChange =

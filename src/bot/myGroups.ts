@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/db";
-import { expenses, groupMembers, groups, type Group } from "@/db/schema";
+import { expenses, type Group, groupMembers, groups } from "@/db/schema";
 
 /**
  * The groups a person belongs to, read for commands typed in a private chat (see

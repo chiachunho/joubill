@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { recordPostings, type BeancountRecord } from "@/lib/beancount";
-import { summariseRecord, type RecordSnapshot } from "@/lib/record-audit";
+import { type BeancountRecord, recordPostings } from "@/lib/beancount";
+import { type RecordSnapshot, summariseRecord } from "@/lib/record-audit";
 import { formatDeletedNotice, formatRefundNotice } from "@/lib/record-notice";
 import { customShares, defaultRefundDescription, ratioShares } from "@/lib/refund";
 import { refundInputSchema } from "@/lib/zod";

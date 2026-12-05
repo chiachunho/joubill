@@ -5,8 +5,8 @@ import { db } from "@/db";
 import { groupMembers } from "@/db/schema";
 import { upsertTelegramUser } from "@/lib/auth/upsertTelegramUser";
 
-import type { BotContext } from "../context";
 import { sendGroupWelcome } from "../commands/start";
+import type { BotContext } from "../context";
 
 /**
  * Whether a ChatMember status means "currently in the chat".

@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "grammy";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ensureGroupRate } from "@/lib/group-rate-auto";
 import { updateRecordNotice } from "@/lib/notify";

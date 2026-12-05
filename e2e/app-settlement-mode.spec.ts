@@ -4,7 +4,7 @@ import type { APIRequestContext } from "@playwright/test";
 import { todayIn } from "../src/lib/day";
 import { formatMoney } from "../src/lib/money";
 import { fmtRate } from "../src/lib/rate-draft";
-import { expect, test, type Seeded } from "./fixtures";
+import { expect, type Seeded, test } from "./fixtures";
 import { addExpense, auditActions, balances, editExpense } from "./helpers";
 
 // Issue #201, the backend of 結算方式: 合併換算 converts each record at its own rate, 保留各幣別

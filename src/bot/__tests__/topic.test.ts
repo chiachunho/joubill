@@ -1,7 +1,7 @@
+import type { Message } from "grammy/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GROUP_ONLY } from "@/lib/buttons";
-import type { Message } from "grammy/types";
 
 import {
   NO_TOPICS_TEXT,

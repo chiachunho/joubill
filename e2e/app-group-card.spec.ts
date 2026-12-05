@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 
+import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-serverless";
-import type { Page } from "@playwright/test";
 
 import * as schema from "../src/db/schema";
 import { expect, test } from "./fixtures";

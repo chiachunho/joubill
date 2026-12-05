@@ -1,6 +1,6 @@
-import { call, mkToken, rpc } from "./mcp";
 import { expect, test } from "./fixtures";
 import { addExpense } from "./helpers";
+import { call, mkToken, rpc } from "./mcp";
 
 // 個人設定 → 連結的應用程式 (issue #150): the settings page, and where a record that came in
 // through the MCP server says so. The MCP calls themselves are covered in mcp.spec.ts.

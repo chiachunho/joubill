@@ -1,51 +1,51 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 
+import type { ActivitySource } from "@/lib/activity-source";
+import { apiErrorStatus } from "@/lib/api-error";
 import type {
-  AccountMergePreview,
-  McpConnectionItem,
-  McpCallsResponse,
-  McpConnectionsResponse,
-  OauthConsentDecision,
-  OauthConsentInfo,
-  CreateMcpConnectionResponse,
   AcceptInviteResponse,
+  AccountMergePreview,
   ActivityResponse,
   AvatarsResponse,
   BalanceResponse,
   BeancountConfigResponse,
   BeancountExportSummary,
   CreateGroupResponse,
+  CreateMcpConnectionResponse,
   DeleteGroupResponse,
   DeleteRequestResponse,
   EffectiveRateResponse,
   ExpenseDetail,
   ExpensesResponse,
   GroupChatResponse,
-  GroupNotificationsResponse,
   GroupInfoResponse,
+  GroupNotificationsResponse,
   GroupPhotosResponse,
-  MyGroupNotificationsResponse,
-  NotificationSettings,
-  MyBalancesResponse,
+  IdentitiesResponse,
   InvitePreviewResponse,
   InviteResponse,
+  McpCallsResponse,
+  McpConnectionItem,
+  McpConnectionsResponse,
+  MembersResponse,
   MeResponse,
   MergePreviewResponse,
-  MembersResponse,
+  MyBalancesResponse,
+  MyGroupNotificationsResponse,
+  NotificationSettings,
+  OauthConsentDecision,
+  OauthConsentInfo,
   ProfileResponse,
   ProfileUpdate,
   PushSubscriptionsResponse,
-  IdentitiesResponse,
   RatesResponse,
-  SettingsResponse,
-  SettlementPreviewResponse,
   RefundDetail,
   RefundParent,
+  SettingsResponse,
   SettlementDetail,
+  SettlementPreviewResponse,
   StatsResponse,
 } from "@/lib/api-types";
-import type { ActivitySource } from "@/lib/activity-source";
-import { apiErrorStatus } from "@/lib/api-error";
 import type { CallFilter } from "@/lib/mcp-call-log";
 import type { CreateConnectionInput, UpdateConnectionInput } from "@/lib/mcp-connection-input";
 import type { ExistingChoice } from "@/lib/rate-draft";
@@ -868,7 +868,7 @@ export const api = baseApi.injectEndpoints({
       async onQueryStarted({ groupId }, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
-          dispatch(baseApi.util.upsertQueryData("getBeancountConfig", groupId, data));
+          void dispatch(baseApi.util.upsertQueryData("getBeancountConfig", groupId, data));
         } catch {
           // the page shows the error from the mutation itself
         }
@@ -890,7 +890,7 @@ export const api = baseApi.injectEndpoints({
       async onQueryStarted({ groupId }, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
-          dispatch(baseApi.util.upsertQueryData("getInvite", groupId, data));
+          void dispatch(baseApi.util.upsertQueryData("getInvite", groupId, data));
         } catch {
           // the panel shows the error from the mutation itself; the old code is still live
         }

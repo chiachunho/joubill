@@ -1,7 +1,7 @@
 export { deleteRecord } from "./delete";
-export { addReceipts, countReceipts } from "./receipts";
 export { createExpense, updateExpense } from "./expense";
-export { createSettlement, updateSettlement } from "./settlement";
+export { addReceipts, countReceipts } from "./receipts";
+export type { RefundSummary } from "./refund";
 export {
   createRefund,
   deleteRefundsOf,
@@ -13,5 +13,5 @@ export {
   syncRefundsOf,
   updateRefund,
 } from "./refund";
-export type { RefundSummary } from "./refund";
+export { createSettlement, updateSettlement } from "./settlement";
 export type { RecordContext, UpdateOptions } from "./types";

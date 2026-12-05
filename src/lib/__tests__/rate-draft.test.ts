@@ -8,14 +8,14 @@ import {
   existingOptionText,
   existingToSend,
   keptRates,
-  rowsForModeSwitch,
-  shownChoice,
   listedRates,
   parseRate,
   pickableCurrencies,
   planRateChanges,
+  rowsForModeSwitch,
   rowsFromRates,
   settlementCurrencyChangeHint,
+  shownChoice,
   switchRates,
 } from "@/lib/rate-draft";
 

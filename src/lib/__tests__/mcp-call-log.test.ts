@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { ToolErrorCode } from "@/lib/mcp/result";
 import {
   callGroupId,
   callOutcome,
@@ -11,7 +12,6 @@ import {
   SUCCESS_OUTCOMES,
   WRITE_TOOLS,
 } from "@/lib/mcp-call-log";
-import type { ToolErrorCode } from "@/lib/mcp/result";
 
 describe("callOutcome", () => {
   it("uses the error code of a failed call", () => {

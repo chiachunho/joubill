@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
+import { type ComponentType, type KeyboardEvent, type ReactNode, useRef } from "react";
+
 import { cn } from "@/lib/utils";
 
 export type SegmentOption<T extends string> = {

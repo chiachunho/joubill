@@ -1,6 +1,6 @@
-import { connectionStatus } from "@/lib/mcp-connection-input";
 import type { McpConnectionItem } from "@/lib/api-types";
 import { dayLabel } from "@/lib/format";
+import { connectionStatus } from "@/lib/mcp-connection-input";
 
 /** The wording of the two permission levels, in one place for the list, the forms and the tests. */
 export const ACCESS_LABEL = { read: "唯讀", write: "可記帳" } as const;

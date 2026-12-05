@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import { Check, ExternalLink } from "lucide-react";
+import { useState } from "react";
 
 import { Panel } from "@/components/mini/Panel";
 import { BeancountSettingsSkeleton } from "@/components/mini/skeletons";

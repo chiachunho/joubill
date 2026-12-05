@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  formatMcpLine,
   formatDeletedNotice,
+  formatMcpLine,
   formatSettlementNotice,
   type NoticePerson,
   type NoticeRecord,

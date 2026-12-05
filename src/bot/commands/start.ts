@@ -6,8 +6,8 @@ import { clientEnv } from "@/lib/env";
 import { HELP_URL } from "@/lib/help-url";
 import { displayName } from "@/lib/profile";
 
-import { escapeHtml } from "../format";
 import type { BotContext } from "../context";
+import { escapeHtml } from "../format";
 
 export const startCommand = new Composer<BotContext>();
 

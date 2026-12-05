@@ -1,5 +1,5 @@
-import { readFileSync } from "fs";
 import createMDX from "@next/mdx";
+import { readFileSync } from "fs";
 
 // The app version shown in Settings is the semver from package.json, bumped and
 // tagged (v<version>) by the dev→main release workflow

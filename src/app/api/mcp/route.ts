@@ -1,8 +1,8 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { NextResponse } from "next/server";
 
-import { getMcpAuth } from "@/lib/auth/mcp";
 import { HttpError } from "@/lib/auth/errors";
+import { getMcpAuth } from "@/lib/auth/mcp";
 import { createMcpServer } from "@/lib/mcp/server";
 import { metadataUrl } from "@/lib/oauth-http";
 

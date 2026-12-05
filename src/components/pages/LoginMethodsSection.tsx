@@ -1,26 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { ChevronRight, KeyRound, Link2, Merge, Unlink } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 
-import { Panel, Section } from "@/components/mini/Panel";
+import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { ErrorNote } from "@/components/mini/ErrorNote";
 import { IconTile } from "@/components/mini/IconTile";
-import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
+import { Panel, Section } from "@/components/mini/Panel";
 import type { Platform } from "@/components/pages/platform";
 import { MERGE_TICKET_NOT_FOUND } from "@/lib/account-merge";
 import { apiErrorText } from "@/lib/api-error";
-import { isInAppBrowser } from "@/lib/in-app-browser";
 import {
   canUnlink,
   isLoginProvider,
   LINK_ERROR_PARAM,
   linkableNow,
   linkErrorMessage,
-  PROVIDER_LABEL,
   type LoginProvider,
+  PROVIDER_LABEL,
 } from "@/lib/identities";
+import { isInAppBrowser } from "@/lib/in-app-browser";
 import { forgetLinking, peekLinking } from "@/lib/linking-attempt";
 import { useGetIdentitiesQuery, useUnlinkIdentityMutation } from "@/store/api";
 

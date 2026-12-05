@@ -1,11 +1,11 @@
-import { eq, and } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { db } from "@/db";
 import { groups } from "@/db/schema";
 
 import { telegramChatId, whereTelegramChat } from "./chat";
-import { noticeThreadOf, topicName, type NoticeThread } from "./topic-text";
-import { logNoticeThreadChanged, type Actor } from "./record-mutation";
+import { type Actor, logNoticeThreadChanged } from "./record-mutation";
+import { type NoticeThread, noticeThreadOf, topicName } from "./topic-text";
 
 export type NoticeThreadChange =
   | { ok: true; changed: boolean; from: NoticeThread | null; to: NoticeThread | null }

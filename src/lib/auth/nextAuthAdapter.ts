@@ -2,8 +2,8 @@ import { and, eq, isNull } from "drizzle-orm";
 import type { Adapter, AdapterAccount, AdapterSession, AdapterUser } from "next-auth/adapters";
 
 import { db } from "@/db";
-import { authIdentities, sessions, users } from "@/db/schema";
 import type { User } from "@/db/schema";
+import { authIdentities, sessions, users } from "@/db/schema";
 
 function toAdapterUser(user: User): AdapterUser {
   return {

@@ -6,9 +6,8 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
 
 import type { McpAuth } from "@/lib/auth/mcp";
-import { createMcpServer } from "@/lib/mcp/server";
-
 import { MCP_PATH } from "@/lib/help-url";
+import { createMcpServer } from "@/lib/mcp/server";
 
 const root = path.resolve(__dirname, "../../..");
 const json = (file: string) => JSON.parse(readFileSync(path.join(root, file), "utf8"));

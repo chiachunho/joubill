@@ -1,8 +1,8 @@
 import type { APIRequestContext } from "@playwright/test";
 
 import { pkcePair } from "../src/lib/oauth";
-import { call, rpc } from "./mcp";
 import { expect, test } from "./fixtures";
+import { call, rpc } from "./mcp";
 import { miniBotToken, openMini } from "./mini";
 
 // OAuth for Claude.ai / ChatGPT connectors (issue #152): discovery, registration, the

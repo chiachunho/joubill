@@ -1,21 +1,21 @@
-import { InlineKeyboard } from "grammy";
 import { and, desc, eq, sql } from "drizzle-orm";
+import { InlineKeyboard } from "grammy";
 
 import { db } from "@/db";
-import { expensePayers, expenseSplits, expenses, groupMembers, groups, users } from "@/db/schema";
-import { loadGroupRateContext, resolveRate } from "@/lib/fx";
+import { expensePayers, expenses, expenseSplits, groupMembers, groups, users } from "@/db/schema";
 import { BTN, button, choice, sharesLessLabel, sharesMoreLabel } from "@/lib/buttons";
-import { cardBody } from "@/lib/expense-card-text";
 import { expenseLink } from "@/lib/deep-link";
+import { cardBody } from "@/lib/expense-card-text";
+import { loadGroupRateContext, resolveRate } from "@/lib/fx";
 import { labelUser } from "@/lib/label";
-import { loadCreatedVia } from "@/lib/record-via";
-import { formatMcpLine } from "@/lib/record-notice";
 import { n, splitEqual } from "@/lib/money";
+import { formatMcpLine } from "@/lib/record-notice";
+import { loadCreatedVia } from "@/lib/record-via";
 import { computeSplits } from "@/lib/splits";
 
+import type { BotContext } from "./context";
 import { escapeHtml } from "./format";
 import { USER_COLUMNS } from "./profiles";
-import type { BotContext } from "./context";
 
 export type DbUser = {
   id: number;

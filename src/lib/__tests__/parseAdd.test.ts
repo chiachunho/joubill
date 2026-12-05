@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
 import type { MessageEntity } from "grammy/types";
+import { describe, expect, it } from "vitest";
 
 import {
   evalAmountExpr,

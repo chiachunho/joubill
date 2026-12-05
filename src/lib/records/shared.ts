@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 
 import { db } from "@/db";
-import { expensePayers, expenseSplits, expenses, groups } from "@/db/schema";
+import { expensePayers, expenses, expenseSplits, groups } from "@/db/schema";
 import { findUsersNotInGroup } from "@/lib/auth";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/auth/errors";
 import { fxColumnsFor } from "@/lib/fx";

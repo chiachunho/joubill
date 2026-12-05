@@ -1,10 +1,10 @@
 "use client";
 
-import { use, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
+import { use, useMemo } from "react";
 
-import { LoadError } from "@/components/mini/LoadError";
 import { ExpenseForm } from "@/components/mini/ExpenseForm";
+import { LoadError } from "@/components/mini/LoadError";
 import { FormSkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
 import { describeError } from "@/lib/api-error";
@@ -12,8 +12,8 @@ import { focusesReceipts } from "@/lib/record-path";
 import {
   useGetAvatarsQuery,
   useGetExpenseQuery,
-  useGetMeQuery,
   useGetMembersQuery,
+  useGetMeQuery,
 } from "@/store/api";
 
 export function GroupExpenseEditPage({

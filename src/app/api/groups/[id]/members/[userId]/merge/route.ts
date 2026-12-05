@@ -1,15 +1,14 @@
-import { after, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { getBot } from "@/bot";
-
 import { db } from "@/db";
 import { expenses } from "@/db/schema";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
-import { mergeUserInto, previewMerge } from "@/lib/member-merge-db";
 import { refreshClaimedNotices } from "@/lib/claim-notices";
+import { mergeUserInto, previewMerge } from "@/lib/member-merge-db";
 import { logDeleted, logMemberClaimed } from "@/lib/record-mutation";
 import { requireId } from "@/lib/route-params";
 import { idSchema } from "@/lib/zod";

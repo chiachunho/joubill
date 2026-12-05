@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import { Calendar as CalendarIcon } from "lucide-react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -13,8 +13,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { StatsRangeKey } from "@/lib/stats-core";
 import { dayToLocalDate, localDateToDay } from "@/lib/day";
+import type { StatsRangeKey } from "@/lib/stats-core";
 
 export type StatsRangeValue = {
   key: StatsRangeKey;

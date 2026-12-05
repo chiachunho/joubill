@@ -4,18 +4,18 @@ import { z } from "zod";
 
 import { db } from "@/db";
 import { groupMembers, groups } from "@/db/schema";
-import { assertMemberOfAll } from "@/lib/mcp-connections-db";
 import { getAuth } from "@/lib/auth";
 import { BadRequestError, ForbiddenError } from "@/lib/auth/errors";
 import { withAuth } from "@/lib/auth/route";
+import { appUrl } from "@/lib/help-url";
+import { withLegacyCurrency } from "@/lib/legacy-currency";
+import { assertMemberOfAll } from "@/lib/mcp-connections-db";
+import { redirectLabel } from "@/lib/oauth";
 import { createCode, parseAuthorizeRequest, redirectWith } from "@/lib/oauth-db";
 import { issuer } from "@/lib/oauth-http";
-import { redirectLabel } from "@/lib/oauth";
 import { enforceOauthRateLimit } from "@/lib/rate-limit";
 import { RATE_RULES } from "@/lib/rate-limits";
-import { appUrl } from "@/lib/help-url";
 import { idSchema } from "@/lib/zod";
-import { withLegacyCurrency } from "@/lib/legacy-currency";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

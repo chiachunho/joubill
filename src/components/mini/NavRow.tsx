@@ -1,6 +1,6 @@
-import type { ComponentType, ReactNode } from "react";
-import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import Link from "next/link";
+import type { ComponentType, ReactNode } from "react";
 
 import { IconTile } from "@/components/mini/IconTile";
 

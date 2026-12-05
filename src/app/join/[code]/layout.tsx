@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
+import { WebStoreProvider } from "@/app/app/StoreProvider";
 import { AuthProvider } from "@/components/AuthProvider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { NO_INDEX } from "@/lib/seo";
-import { WebStoreProvider } from "@/app/app/StoreProvider";
 
 export const metadata: Metadata = { title: "加入群組", ...NO_INDEX };
 

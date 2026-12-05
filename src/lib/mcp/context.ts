@@ -2,11 +2,11 @@ import { asc, eq } from "drizzle-orm";
 
 import { db } from "@/db";
 import { groupMembers, groups, users } from "@/db/schema";
-import { assertGrant, type McpAccess } from "@/lib/mcp-grant";
 import { assertGroupMember } from "@/lib/auth";
-import type { McpAuth } from "@/lib/auth/mcp";
 import { NotFoundError } from "@/lib/auth/errors";
+import type { McpAuth } from "@/lib/auth/mcp";
 import { memberLabels } from "@/lib/label";
+import { assertGrant, type McpAccess } from "@/lib/mcp-grant";
 import { enforceMcpRateLimit } from "@/lib/rate-limit";
 
 export type McpMember = {

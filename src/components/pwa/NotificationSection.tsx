@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
 import { Bell, BellOff, ChevronRight, Send } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
-import { Panel, Section } from "@/components/mini/Panel";
 import { IconTile } from "@/components/mini/IconTile";
+import { Panel, Section } from "@/components/mini/Panel";
 import { Switch } from "@/components/ui/switch";
 import { NEVER } from "@/lib/onboarding-prompts";
 import { writePromptRecord } from "@/lib/prompt-storage";

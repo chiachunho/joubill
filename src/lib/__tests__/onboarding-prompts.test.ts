@@ -4,9 +4,9 @@ import {
   MAX_SNOOZES,
   NEVER,
   nextPrompt,
+  type PromptInput,
   snooze,
   SNOOZE_DAYS,
-  type PromptInput,
 } from "@/lib/onboarding-prompts";
 import type { PwaEnv } from "@/lib/pwa";
 

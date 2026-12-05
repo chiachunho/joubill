@@ -7,7 +7,7 @@ import { users } from "@/db/schema";
 import type { ProfileResponse } from "@/lib/api-types";
 import { getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
-import { loadAvatarInputs, resolveAvatar, type AvatarInputs } from "@/lib/avatars";
+import { type AvatarInputs, loadAvatarInputs, resolveAvatar } from "@/lib/avatars";
 import { isAvatarSource, normaliseDisplayName } from "@/lib/profile";
 
 export const runtime = "nodejs";

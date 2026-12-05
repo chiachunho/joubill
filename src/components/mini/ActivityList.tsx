@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   ChevronRight,
   Clock,
@@ -12,16 +11,17 @@ import {
   Link2,
   Link2Off,
   Lock,
+  type LucideIcon,
   Pencil,
   Sparkles,
   UserCheck,
-  type LucideIcon,
 } from "lucide-react";
+import Link from "next/link";
 
-import { Panel, Section } from "@/components/mini/Panel";
-import { IconTile } from "@/components/mini/IconTile";
-import { RefundIcon } from "@/components/mini/RefundIcon";
 import { Avatar } from "@/components/mini/Avatar";
+import { IconTile } from "@/components/mini/IconTile";
+import { Panel, Section } from "@/components/mini/Panel";
+import { RefundIcon } from "@/components/mini/RefundIcon";
 import { activityFeedHref, recordHistoryHref } from "@/lib/activity-link";
 import { viaText } from "@/lib/app-ui";
 import { dayLabel, stampLabel } from "@/lib/format";

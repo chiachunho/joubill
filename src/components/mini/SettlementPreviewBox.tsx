@@ -1,12 +1,12 @@
 "use client";
 
-import type { ComponentType, ReactNode } from "react";
 import { ArrowRight, Scale } from "lucide-react";
+import type { ComponentType, ReactNode } from "react";
 
 import { InfoPopover } from "@/components/mini/InfoPopover";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatMoney } from "@/lib/money";
 import type { SettlementPreviewResponse } from "@/lib/api-types";
+import { formatMoney } from "@/lib/money";
 import { SETTLEMENT_SWITCH_HELP_PATH } from "@/lib/settlement-mode";
 
 /**

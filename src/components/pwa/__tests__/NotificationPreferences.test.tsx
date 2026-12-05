@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -7,7 +8,7 @@ import {
   NotificationDefaultSection,
   NotificationTypesSection,
 } from "@/components/pwa/NotificationPreferences";
-import { StoreWrapper, fakeRequest } from "@/store/test-utils";
+import { fakeRequest, StoreWrapper } from "@/store/test-utils";
 
 afterEach(cleanup);
 

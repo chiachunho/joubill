@@ -6,9 +6,9 @@ import { changeNoticeThread, renameNoticeThread } from "@/lib/group-notice-threa
 import { labelUser } from "@/lib/label";
 import {
   NOTICE_THREAD_PURPOSE,
+  type NoticeThread,
   noticeThreadOf,
   topicName,
-  type NoticeThread,
 } from "@/lib/topic-text";
 
 import { actorOf } from "../actor";

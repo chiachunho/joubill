@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { useState, useSyncExternalStore } from "react";
 
 import { InfoPopover } from "@/components/mini/InfoPopover";
 import { PageHeader } from "@/components/mini/PageHeader";
 import { SettlementModeTiles } from "@/components/mini/SettlementModeTiles";
+import { TimeZoneSelect } from "@/components/mini/TimeZoneSelect";
 import type { Platform } from "@/components/pages/platform";
 import { useLoginRedirect } from "@/components/pages/use-login-redirect";
-import { TimeZoneSelect } from "@/components/mini/TimeZoneSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {

@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
 import { and, count, eq } from "drizzle-orm";
+import { NextResponse } from "next/server";
 
 import { db } from "@/db";
 import { groupMembers, users } from "@/db/schema";
