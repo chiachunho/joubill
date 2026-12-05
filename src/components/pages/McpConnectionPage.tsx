@@ -1,27 +1,27 @@
 "use client";
 
-import { use, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight } from "lucide-react";
+import { use, useState } from "react";
 
 import {
   AppAccessPicker,
   AppScopePicker,
-  scopeIsValid,
   type Scope,
+  scopeIsValid,
 } from "@/components/mini/AppFormFields";
-import { PageHeader } from "@/components/mini/PageHeader";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
-import { LinkedAppsSkeleton } from "@/components/mini/skeletons";
 import { LoadError } from "@/components/mini/LoadError";
-import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/mini/PageHeader";
+import { LinkedAppsSkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
 import { useLoginRedirect } from "@/components/pages/use-login-redirect";
-import { connectionStatus } from "@/lib/mcp-connection-input";
-import { expiryLabel, lastUsedLabel, sameScope, usableConnections } from "@/lib/app-ui";
+import { Button } from "@/components/ui/button";
 import { apiErrorText, describeError } from "@/lib/api-error";
 import type { McpConnectionItem } from "@/lib/api-types";
+import { expiryLabel, lastUsedLabel, sameScope, usableConnections } from "@/lib/app-ui";
+import { connectionStatus } from "@/lib/mcp-connection-input";
 import {
   useGetMcpConnectionsQuery,
   useGetMeQuery,

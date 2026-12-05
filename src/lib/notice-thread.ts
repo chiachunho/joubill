@@ -1,10 +1,10 @@
-import type { Api } from "grammy";
 import { and, eq } from "drizzle-orm";
+import type { Api } from "grammy";
 
 import { db } from "@/db";
 import { groups } from "@/db/schema";
 
-import { telegramChatId, type GroupChat } from "./chat";
+import { type GroupChat, telegramChatId } from "./chat";
 import { threadGoneNotice } from "./topic-text";
 
 export type { NoticeThread } from "./topic-text";

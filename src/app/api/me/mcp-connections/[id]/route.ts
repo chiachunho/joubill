@@ -3,10 +3,10 @@ import { NextResponse } from "next/server";
 
 import { db } from "@/db";
 import { mcpConnections } from "@/db/schema";
-import { updateConnectionSchema } from "@/lib/mcp-connection-input";
-import { assertMemberOfAll, publicConnectionColumns } from "@/lib/mcp-connections-db";
 import { getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
+import { updateConnectionSchema } from "@/lib/mcp-connection-input";
+import { assertMemberOfAll, publicConnectionColumns } from "@/lib/mcp-connections-db";
 import { requireId } from "@/lib/route-params";
 
 export const runtime = "nodejs";

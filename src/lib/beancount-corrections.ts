@@ -9,10 +9,10 @@
  */
 
 import {
-  beancountDate,
-  recordPostings,
   type BeancountAccounts,
+  beancountDate,
   type BeancountRecord,
+  recordPostings,
 } from "@/lib/beancount";
 import type { RecordSnapshot } from "@/lib/record-audit";
 

@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  type MergeAccount,
   mergedProfileFields,
+  type MergeProfile,
   planBeancountConfigs,
   planMembership,
   suggestKeep,
   validateAccountMerge,
-  type MergeAccount,
-  type MergeProfile,
 } from "../account-merge";
-import { planMerge, type MergeSplitRow } from "../member-merge";
+import { type MergeSplitRow, planMerge } from "../member-merge";
 
 const account = (over: Partial<MergeAccount> & { id: number }): MergeAccount => ({
   telegramId: null,

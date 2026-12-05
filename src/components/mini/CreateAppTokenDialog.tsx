@@ -1,14 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import { Check, Copy } from "lucide-react";
+import { useState } from "react";
 
 import {
   AppAccessPicker,
   AppScopePicker,
-  scopeIsValid,
   type Scope,
+  scopeIsValid,
 } from "@/components/mini/AppFormFields";
+import { SegmentedControl } from "@/components/mini/SegmentedControl";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,12 +20,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { DEFAULT_EXPIRY_DAYS, EXPIRY_CHOICES } from "@/lib/app-ui";
 import { apiErrorText } from "@/lib/api-error";
-import { cn } from "@/lib/utils";
+import { DEFAULT_EXPIRY_DAYS, EXPIRY_CHOICES } from "@/lib/app-ui";
 import { useCopy } from "@/lib/use-copy";
+import { cn } from "@/lib/utils";
 import { useCreateMcpConnectionMutation } from "@/store/api";
-import { SegmentedControl } from "@/components/mini/SegmentedControl";
 
 type Groups = { id: number; title: string; settlementCurrency: string }[];
 

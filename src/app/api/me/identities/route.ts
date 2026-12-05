@@ -3,10 +3,10 @@ import { NextResponse } from "next/server";
 
 import { db } from "@/db";
 import { authIdentities } from "@/db/schema";
+import type { IdentitiesResponse } from "@/lib/api-types";
 import { getAuth } from "@/lib/auth";
 import { githubEnabled, googleEnabled, lineEnabled } from "@/lib/auth/providers";
 import { withAuth } from "@/lib/auth/route";
-import type { IdentitiesResponse } from "@/lib/api-types";
 import { LOGIN_PROVIDERS, type LoginProvider } from "@/lib/identities";
 
 export const runtime = "nodejs";

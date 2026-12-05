@@ -1,6 +1,6 @@
-import { getBot } from "@/bot";
+import { getBotApi } from "@/bot/api";
 import { botUsername } from "@/lib/bot-username";
-import { telegramChatId, type GroupChat } from "@/lib/chat";
+import { type GroupChat, telegramChatId } from "@/lib/chat";
 import { expenseLink } from "@/lib/deep-link";
 import { appUrl } from "@/lib/help-url";
 import { expenseEditPath } from "@/lib/record-path";
@@ -35,7 +35,7 @@ export async function receiptLinks(
   if (chatId === null) return { uploadUrl };
   let username: string | null = null;
   try {
-    username = await botUsername(getBot().api);
+    username = await botUsername(getBotApi());
   } catch (err) {
     console.error("[mcp] receiptLinks: no bot username", err);
   }

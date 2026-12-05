@@ -3,8 +3,8 @@ import { Composer, InlineKeyboard } from "grammy";
 import { button } from "@/lib/buttons";
 import { clientEnv } from "@/lib/env";
 
-import { openAppKeyboard } from "../groupViews";
 import type { BotContext } from "../context";
+import { openAppKeyboard } from "../groupViews";
 
 export const appCommand = new Composer<BotContext>();
 

@@ -11,20 +11,20 @@ import {
   recordAuditLog,
   users,
 } from "@/db/schema";
-import { lockGroupMemberNames } from "@/lib/member-name-lock";
+import { labelUser } from "@/lib/label";
 import {
   findSelfSettlements,
+  type MergeCheck,
+  type MergeExpenseMeta,
+  type MergePayerRow,
+  type MergePlan,
+  type MergeSplitRow,
+  type MergeSummary,
   planMerge,
   summariseMerge,
   validateMerge,
-  type MergeCheck,
-  type MergeExpenseMeta,
-  type MergePlan,
-  type MergePayerRow,
-  type MergeSplitRow,
-  type MergeSummary,
 } from "@/lib/member-merge";
-import { labelUser } from "@/lib/label";
+import { lockGroupMemberNames } from "@/lib/member-name-lock";
 import { n } from "@/lib/money";
 
 type Executor = Pick<typeof db, "select" | "selectDistinct">;

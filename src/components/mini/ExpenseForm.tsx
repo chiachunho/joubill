@@ -1,20 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { skipToken } from "@reduxjs/toolkit/query";
+import { ArrowLeft, Calendar as CalendarIcon, Check, ChevronRight, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
-import { skipToken } from "@reduxjs/toolkit/query";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, Calendar as CalendarIcon, Check, ChevronRight, Plus, X } from "lucide-react";
 
-import { Panel } from "@/components/mini/Panel";
+import { useAuthMode } from "@/components/AuthProvider";
 import { Avatar } from "@/components/mini/Avatar";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
+import { ErrorNote } from "@/components/mini/ErrorNote";
+import { GroupRateLine } from "@/components/mini/GroupRateLine";
 import { MemberSelect } from "@/components/mini/MemberSelect";
+import { NoteBox, NoteToggle, useNoteToggle } from "@/components/mini/NoteField";
+import { Panel } from "@/components/mini/Panel";
 import { ReceiptPhotos, useReceiptPhotos } from "@/components/mini/ReceiptPhotos";
 import { RefundIcon } from "@/components/mini/RefundIcon";
-import { Skeleton } from "@/components/ui/skeleton";
+import { SegmentedControl } from "@/components/mini/SegmentedControl";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,9 +31,6 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { NoteBox, NoteToggle, useNoteToggle } from "@/components/mini/NoteField";
-import { SegmentedControl } from "@/components/mini/SegmentedControl";
-import { ErrorNote } from "@/components/mini/ErrorNote";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
@@ -38,22 +39,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { dayToLocalDate, localDateToDay } from "@/lib/day";
-import { apiErrorStatus, deleteErrorMessage, saveErrorMessage } from "@/lib/api-error";
-import { rateSourceLabel } from "@/lib/rate-source-label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { recordHistoryHref } from "@/lib/activity-link";
-import { stampLabel } from "@/lib/format";
-import { viaText } from "@/lib/app-ui";
-import { FORMER_MEMBER, labelUser, memberLabels } from "@/lib/label";
-import { computeSplits } from "@/lib/splits";
-import { fmtGrouped, n, splitEqual } from "@/lib/money";
+import { apiErrorStatus, deleteErrorMessage, saveErrorMessage } from "@/lib/api-error";
 import type { RefundSummary } from "@/lib/api-types";
-import { cn } from "@/lib/utils";
-import { useAuthMode } from "@/components/AuthProvider";
-import { GroupRateLine } from "@/components/mini/GroupRateLine";
+import { viaText } from "@/lib/app-ui";
+import { dayToLocalDate, localDateToDay } from "@/lib/day";
+import { stampLabel } from "@/lib/format";
+import { FORMER_MEMBER, labelUser, memberLabels } from "@/lib/label";
+import { fmtGrouped, n, splitEqual } from "@/lib/money";
+import { rateSourceLabel } from "@/lib/rate-source-label";
 import type { SettlementMode } from "@/lib/settlement-mode";
+import { computeSplits } from "@/lib/splits";
 import { useTelegramBackButton } from "@/lib/use-tg-back-button";
-import { SUPPORTED_CURRENCIES, expenseFormSchema, type ExpenseFormValues } from "@/lib/zod";
+import { cn } from "@/lib/utils";
+import { expenseFormSchema, type ExpenseFormValues, SUPPORTED_CURRENCIES } from "@/lib/zod";
 import {
   useCreateExpenseMutation,
   useDeleteExpenseMutation,

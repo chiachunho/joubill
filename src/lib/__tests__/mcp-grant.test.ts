@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { assertGrant, grantCovers, type Grant } from "@/lib/mcp-grant";
 import { ForbiddenError } from "@/lib/auth/errors";
+import { assertGrant, type Grant, grantCovers } from "@/lib/mcp-grant";
 
 const grant = (over: Partial<Grant> = {}): Grant => ({
   connectionId: 1,

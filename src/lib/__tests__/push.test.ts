@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatPushNotice, recordPushUrl, type PushNoticeInput } from "@/lib/push-notice";
+import { formatPushNotice, type PushNoticeInput, recordPushUrl } from "@/lib/push-notice";
 import { pushKind, pushRecipients } from "@/lib/push-plan";
 import type { RecordSnapshot } from "@/lib/record-audit";
 

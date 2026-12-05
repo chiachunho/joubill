@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { readPwaEnv, type PwaEnv } from "@/lib/pwa";
+import { type PwaEnv, readPwaEnv } from "@/lib/pwa";
 
 /**
  * The current device's `PwaEnv`, or null until mounted: the server can't know, and

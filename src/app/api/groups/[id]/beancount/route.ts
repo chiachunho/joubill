@@ -6,8 +6,8 @@ import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import type { BeancountAccounts } from "@/lib/beancount";
 import { loadBeancountSettings } from "@/lib/beancount-export";
-import { beancountConfigInputSchema, type BeancountConfigInput } from "@/lib/zod";
 import { requireId } from "@/lib/route-params";
+import { type BeancountConfigInput, beancountConfigInputSchema } from "@/lib/zod";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

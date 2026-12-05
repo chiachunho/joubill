@@ -1,10 +1,11 @@
 import "@testing-library/jest-dom/vitest";
+
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LinkedAppsPage } from "@/components/pages/LinkedAppsPage";
-import { McpConnectionPage } from "@/components/pages/McpConnectionPage";
 import { LinkedAppsSection } from "@/components/pages/LinkedAppsSection";
+import { McpConnectionPage } from "@/components/pages/McpConnectionPage";
 import { miniPlatform } from "@/components/pages/platform.mini";
 import type { McpConnectionItem } from "@/lib/api-types";
 import { fakeRequest, StoreWrapper } from "@/store/test-utils";

@@ -2,6 +2,7 @@ import { Bot } from "grammy";
 
 import { serverEnv } from "@/lib/env";
 
+import { silenceSends } from "./api";
 import { addCommand } from "./commands/add";
 import { appCommand } from "./commands/app";
 import { balanceCommand } from "./commands/balance";
@@ -12,17 +13,17 @@ import { exportCommand } from "./commands/export";
 import { helpCommand } from "./commands/help";
 import { joinCommand } from "./commands/join";
 import { linkCommand } from "./commands/link";
-import { timezoneCommand } from "./commands/timezone";
-import { topicCommand } from "./commands/topic";
-import { unlinkCommand } from "./commands/unlink";
 import { listCommand } from "./commands/list";
 import { privatePick } from "./commands/privatePick";
 import { receiptUploadHandler } from "./commands/receiptUpload";
 import { settleCommand } from "./commands/settle";
 import { startCommand } from "./commands/start";
+import { timezoneCommand } from "./commands/timezone";
+import { topicCommand } from "./commands/topic";
+import { unlinkCommand } from "./commands/unlink";
+import type { BotContext } from "./context";
 import { chatMigration } from "./handlers/chatMigration";
 import { forwardJoin } from "./handlers/forwardJoin";
-import type { BotContext } from "./context";
 import { registerUser } from "./middleware/registerUser";
 import { trackMembership } from "./middleware/trackMembership";
 
@@ -37,14 +38,7 @@ export function getBot(): Bot<BotContext> {
 
   const bot = new Bot<BotContext>(serverEnv().TELEGRAM_BOT_TOKEN);
 
-  // Send all bot messages silently (no notification ping). Applies to every
-  // send* method unless the call explicitly sets disable_notification.
-  bot.api.config.use((prev, method, payload, signal) => {
-    if (method.startsWith("send") && payload && !("disable_notification" in payload)) {
-      (payload as Record<string, unknown>).disable_notification = true;
-    }
-    return prev(method, payload, signal);
-  });
+  silenceSends(bot.api);
 
   // Must precede registerUser: it upserts a groups row for the incoming chat id,
   // which would create an empty duplicate under the post-upgrade supergroup id.

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
-import { pushSupport, type PushSupport, type PwaEnv } from "@/lib/pwa";
+import { type PushSupport, pushSupport, type PwaEnv } from "@/lib/pwa";
 import {
   useDeletePushSubscriptionMutation,
   useGetPushSubscriptionsQuery,
@@ -126,7 +126,7 @@ export function usePushDevice(env: PwaEnv): PushDevice {
   useEffect(() => {
     if (support !== "supported") return;
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const reg = await navigator.serviceWorker.getRegistration("/");
         const sub = await reg?.pushManager.getSubscription();

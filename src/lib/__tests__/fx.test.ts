@@ -4,13 +4,13 @@ import {
   buildOverrideMap,
   cacheableRateDay,
   getRate,
+  type GroupRateContext,
   overrideKey,
   parseFxResponse,
   pinnedRate,
+  type RateOverrides,
   resolveRate,
   spentAtForNow,
-  type GroupRateContext,
-  type RateOverrides,
 } from "../fx";
 
 describe("parseFxResponse", () => {

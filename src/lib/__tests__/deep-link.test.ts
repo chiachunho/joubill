@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { generateInviteCode } from "@/lib/invite";
-
 import {
   expenseLink,
   groupLink,
@@ -10,6 +8,7 @@ import {
   refundLink,
   settlementLink,
 } from "@/lib/deep-link";
+import { generateInviteCode } from "@/lib/invite";
 
 const BOT = "joubill_bot";
 /** Group chat ids are negative — the most common way a naive pattern breaks. */

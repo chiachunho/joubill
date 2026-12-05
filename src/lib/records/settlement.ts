@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 
 import { db } from "@/db";
-import { expensePayers, expenseSplits, expenses } from "@/db/schema";
+import { expensePayers, expenses, expenseSplits } from "@/db/schema";
 import { BadRequestError, NotFoundError } from "@/lib/auth/errors";
 import { groupTimeZone, resolveRecordFx, spentAtForNow } from "@/lib/fx";
 import { ensureGroupRate, type NewGroupRate } from "@/lib/group-rate-auto";

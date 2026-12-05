@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { ChevronLeft, UserCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, UserCircle } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import type { Platform } from "@/components/pages/platform";
 import { appUrl } from "@/lib/help-url";
@@ -13,7 +13,7 @@ import { useTelegramBackButton } from "@/lib/use-tg-back-button";
 function useTelegramSelfPhoto(): string | null {
   const [photo, setPhoto] = useState<string | null>(null);
   useEffect(() => {
-    import("@twa-dev/sdk").then(({ default: WebApp }) => {
+    void import("@twa-dev/sdk").then(({ default: WebApp }) => {
       setPhoto(WebApp.initDataUnsafe.user?.photo_url ?? null);
     });
   }, []);

@@ -1,18 +1,18 @@
-import { eq, inArray, sql } from "drizzle-orm";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { groupExchangeRates, groupMembers, groups } from "@/db/schema";
-import { buildOverrideMap, overrideKey } from "@/lib/fx";
-import { grantCovers } from "@/lib/mcp-grant";
 import type { McpAuth } from "@/lib/auth/mcp";
+import { buildOverrideMap, overrideKey } from "@/lib/fx";
+import { withLegacyCurrency } from "@/lib/legacy-currency";
+import { grantCovers } from "@/lib/mcp-grant";
 import { enforceMcpRateLimit } from "@/lib/rate-limit";
-import { idSchema, SUPPORTED_CURRENCIES } from "@/lib/zod";
 import { computeGroupBalances, minimizeTransfers } from "@/lib/settlement";
+import { idSchema, SUPPORTED_CURRENCIES } from "@/lib/zod";
 
 import { openGroup } from "../context";
 import { guarded, ok } from "../result";
-import { withLegacyCurrency } from "@/lib/legacy-currency";
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
 

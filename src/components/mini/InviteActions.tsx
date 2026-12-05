@@ -1,17 +1,17 @@
 "use client";
 
-import { useState } from "react";
 import { Check, Copy, KeyRound, RefreshCw, Share2 } from "lucide-react";
+import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
+import type { InviteHint } from "@/components/pages/platform";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiErrorText, describeError } from "@/lib/api-error";
-import { cn } from "@/lib/utils";
 import { formatInviteCode, inviteLink } from "@/lib/invite";
 import { useCopy } from "@/lib/use-copy";
+import { cn } from "@/lib/utils";
 import { useGetInviteQuery, useResetInviteMutation } from "@/store/api";
-import type { InviteHint } from "@/components/pages/platform";
 
 type CopyKind = "link" | "mini" | "code";
 

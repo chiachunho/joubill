@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { ChevronLeft, LogOut, UserCircle } from "lucide-react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
-import { ChevronLeft, LogOut, UserCircle } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import { Panel } from "@/components/mini/Panel";
 import type { Platform } from "@/components/pages/platform";

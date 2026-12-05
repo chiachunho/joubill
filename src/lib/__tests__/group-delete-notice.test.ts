@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   APPROVE_DELETE,
   declinedNotice,
-  deleteRequestMessage,
   deletedNotice,
+  deleteRequestMessage,
   REJECT_DELETE,
 } from "@/lib/group-delete-notice";
 

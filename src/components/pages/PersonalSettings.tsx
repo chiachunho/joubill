@@ -1,19 +1,19 @@
 "use client";
 
-import { useState } from "react";
-import { BookOpen, ChevronRight, FileText, Pencil, ShieldCheck, User } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { BookOpen, ChevronRight, FileText, Pencil, ShieldCheck, User } from "lucide-react";
+import { useState } from "react";
 
-import { PageHeader } from "@/components/mini/PageHeader";
-import { Panel, Section } from "@/components/mini/Panel";
 import { Avatar } from "@/components/mini/Avatar";
-import { IconTile } from "@/components/mini/IconTile";
 import { AvatarSourceDialog } from "@/components/mini/AvatarSourceDialog";
 import { DisplayNameDialog } from "@/components/mini/DisplayNameDialog";
+import { IconTile } from "@/components/mini/IconTile";
+import { LoadError } from "@/components/mini/LoadError";
+import { PageHeader } from "@/components/mini/PageHeader";
+import { Panel, Section } from "@/components/mini/Panel";
+import { PersonalSettingsSkeleton } from "@/components/mini/skeletons";
 import { LinkedAppsSection } from "@/components/pages/LinkedAppsSection";
 import { LoginMethodsSection } from "@/components/pages/LoginMethodsSection";
-import { PersonalSettingsSkeleton } from "@/components/mini/skeletons";
-import { LoadError } from "@/components/mini/LoadError";
 import type { Platform } from "@/components/pages/platform";
 import { useLoginRedirect } from "@/components/pages/use-login-redirect";
 import { describeError } from "@/lib/api-error";

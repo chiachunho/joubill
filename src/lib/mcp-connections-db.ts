@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 
 import { db } from "@/db";
-import { mcpConnections, groupMembers } from "@/db/schema";
+import { groupMembers, mcpConnections } from "@/db/schema";
 import { BadRequestError } from "@/lib/auth/errors";
 
 /** The columns a client may see: everything but the token hash. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { exportRecordsToCsv, type ExportRecord } from "@/lib/export";
+import { type ExportRecord, exportRecordsToCsv } from "@/lib/export";
 
 const base: ExportRecord = {
   type: "expense",

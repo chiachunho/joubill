@@ -1,10 +1,11 @@
 import "@testing-library/jest-dom/vitest";
+
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { GroupDetailPage } from "@/components/pages/GroupDetailPage";
 import type { Platform } from "@/components/pages/platform";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { EXPENSE_ONLY_MINE_KEY } from "@/lib/expense-view";
 import { Failure, fakeRequest, StoreWrapper } from "@/store/test-utils";
 

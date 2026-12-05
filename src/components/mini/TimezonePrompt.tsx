@@ -3,7 +3,6 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { useLocalPref } from "@/lib/use-local-pref";
 import {
   describeTimeZone,
   deviceTimeZone as readDeviceTimeZone,
@@ -11,6 +10,7 @@ import {
   TIMEZONE_PURPOSE,
   timezonePromptKey,
 } from "@/lib/timezone";
+import { useLocalPref } from "@/lib/use-local-pref";
 import { useGetSettingsQuery, useUpdateGroupTimezoneMutation } from "@/store/api";
 
 /**

@@ -4,8 +4,8 @@ import { Api } from "grammy";
 import { db } from "@/db";
 import { authIdentities, users } from "@/db/schema";
 import { serverEnv } from "@/lib/env";
+import { type AvatarCandidate, type AvatarInput, avatarOptions, pickAvatar } from "@/lib/profile";
 import { pathPhotoUrl } from "@/lib/tg-photo-sign";
-import { avatarOptions, pickAvatar, type AvatarCandidate, type AvatarInput } from "@/lib/profile";
 
 /**
  * Server side of avatar selection (issue #101): loads what `pickAvatar` needs and calls it, so

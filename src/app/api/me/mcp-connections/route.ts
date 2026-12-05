@@ -3,12 +3,12 @@ import { NextResponse } from "next/server";
 
 import { db } from "@/db";
 import { mcpConnections } from "@/db/schema";
-import { createConnectionSchema, MAX_APP_CONNECTIONS } from "@/lib/mcp-connection-input";
-import { assertMemberOfAll, publicConnectionColumns } from "@/lib/mcp-connections-db";
-import { generateToken, hashToken, tokenDisplayPrefix } from "@/lib/mcp-token";
 import { getAuth } from "@/lib/auth";
 import { BadRequestError } from "@/lib/auth/errors";
 import { withAuth } from "@/lib/auth/route";
+import { createConnectionSchema, MAX_APP_CONNECTIONS } from "@/lib/mcp-connection-input";
+import { assertMemberOfAll, publicConnectionColumns } from "@/lib/mcp-connections-db";
+import { generateToken, hashToken, tokenDisplayPrefix } from "@/lib/mcp-token";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

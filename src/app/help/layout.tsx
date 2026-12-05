@@ -1,9 +1,10 @@
 "use client";
 
+import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Menu, X } from "lucide-react";
+
 import { Logo } from "@/components/Logo";
 import { HELP_GROUPS as groups } from "@/lib/help-pages";
 import { cn } from "@/lib/utils";

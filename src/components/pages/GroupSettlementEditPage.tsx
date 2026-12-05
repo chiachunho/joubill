@@ -9,8 +9,8 @@ import type { Platform } from "@/components/pages/platform";
 import { describeError } from "@/lib/api-error";
 import {
   useGetAvatarsQuery,
-  useGetMeQuery,
   useGetMembersQuery,
+  useGetMeQuery,
   useGetSettlementQuery,
 } from "@/store/api";
 

@@ -23,6 +23,7 @@ config({ path: ".env", quiet: true });
 
 import { readdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 
 import { migrationId, pendingMigrations } from "../src/lib/migration-plan";

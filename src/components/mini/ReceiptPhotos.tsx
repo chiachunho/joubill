@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ImagePlus, Loader2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuthMode } from "@/components/AuthProvider";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { MAX_RECEIPTS } from "@/lib/receipt-limits";
 import { tmaRawFetch } from "@/lib/tma-fetch";
 import { webRawFetch } from "@/lib/web-fetch";

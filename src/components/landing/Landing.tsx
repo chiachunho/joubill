@@ -1,12 +1,15 @@
-import Link from "next/link";
 import { GitFork, Star } from "lucide-react";
+import Link from "next/link";
 
 import { Logo } from "@/components/Logo";
 import { TelegramGlyph } from "@/components/TelegramIcon";
 import { Button } from "@/components/ui/button";
+import { BTN } from "@/lib/buttons";
+import { todayIn } from "@/lib/day";
 import {
   AUTHOR_NAME,
   AUTHOR_URL,
+  formatStars,
   REPO_ARCHITECTURE_URL,
   REPO_DEPLOYMENT_URL,
   REPO_FORK_URL,
@@ -14,10 +17,7 @@ import {
   REPO_NAME,
   REPO_OWNER,
   REPO_URL,
-  formatStars,
 } from "@/lib/github-repo";
-import { BTN } from "@/lib/buttons";
-import { todayIn } from "@/lib/day";
 import { HELP_PATH, PRIVACY_PATH, TERMS_PATH } from "@/lib/help-url";
 import { DEFAULT_TIME_ZONE } from "@/lib/timezone";
 import { SUPPORTED_CURRENCIES } from "@/lib/zod";

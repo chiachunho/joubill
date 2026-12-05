@@ -1,12 +1,12 @@
 "use client";
 
-import { use, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { use, useState } from "react";
 
 import { Avatar } from "@/components/mini/Avatar";
-import { JoinSkeleton } from "@/components/mini/skeletons";
 import { RadioCard } from "@/components/mini/RadioCard";
+import { JoinSkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
 import { useLoginRedirect } from "@/components/pages/use-login-redirect";
 import { Button } from "@/components/ui/button";
@@ -57,7 +57,7 @@ export function JoinPage({
       // or removed since this page loaded, and the preview is not otherwise invalidated.
       // A pick the new list no longer offers falls back to 都不是 on its own (`claimed`), while
       // one that is still listed survives a transient failure, so a retry still claims it.
-      refetch();
+      void refetch();
     }
   }
 

@@ -1,17 +1,17 @@
 import { Composer, InlineKeyboard } from "grammy";
 
+import { db } from "@/db";
+import type { User as DbUser } from "@/db/schema";
+import { groupMembers } from "@/db/schema";
+import { upsertTelegramUser } from "@/lib/auth/upsertTelegramUser";
 import { button, GROUP_ONLY } from "@/lib/buttons";
 import { groupLink } from "@/lib/deep-link";
-import { db } from "@/db";
-import { groupMembers } from "@/db/schema";
-import type { User as DbUser } from "@/db/schema";
-import { upsertTelegramUser } from "@/lib/auth/upsertTelegramUser";
-import { escapeHtml, mention } from "../format";
 import { labelUser } from "@/lib/label";
 import { parseMentions, replyTargetUser } from "@/lib/parseMentions";
 
-import { canVerifyMembership, verifyInChat, type Presence } from "../membership";
 import type { BotContext } from "../context";
+import { escapeHtml, mention } from "../format";
+import { canVerifyMembership, type Presence, verifyInChat } from "../membership";
 
 export const joinCommand = new Composer<BotContext>();
 

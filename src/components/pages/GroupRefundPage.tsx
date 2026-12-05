@@ -1,5 +1,6 @@
 "use client";
 
+import { skipToken } from "@reduxjs/toolkit/query";
 import { use, useMemo } from "react";
 
 import { LoadError } from "@/components/mini/LoadError";
@@ -10,12 +11,11 @@ import { describeError } from "@/lib/api-error";
 import { expenseEditPath } from "@/lib/record-path";
 import {
   useGetAvatarsQuery,
-  useGetMeQuery,
   useGetMembersQuery,
+  useGetMeQuery,
   useGetRefundParentQuery,
   useGetRefundQuery,
 } from "@/store/api";
-import { skipToken } from "@reduxjs/toolkit/query";
 
 /**
  * The refund form's page body (issue #178), shared by `/mini` and `/app`: a new refund on

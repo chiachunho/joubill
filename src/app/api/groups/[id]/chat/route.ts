@@ -1,6 +1,6 @@
-import { after, NextResponse } from "next/server";
-import type { Api } from "grammy";
 import { eq } from "drizzle-orm";
+import type { Api } from "grammy";
+import { after, NextResponse } from "next/server";
 
 import { getBot } from "@/bot";
 import { db } from "@/db";

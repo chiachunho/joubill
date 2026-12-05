@@ -1,5 +1,5 @@
-import { configDefaults, defineConfig } from "vitest/config";
 import tsconfigPaths from "vite-tsconfig-paths";
+import { configDefaults, defineConfig } from "vitest/config";
 
 const env = {
   // Dummy env so modules that import @/db (which calls serverEnv() at load)

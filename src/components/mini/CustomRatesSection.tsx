@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { Plus, Trash2, Undo2 } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 import { ErrorNote } from "@/components/mini/ErrorNote";
 import { Panel, Section } from "@/components/mini/Panel";
@@ -19,11 +19,11 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   type DraftRow,
+  type ExistingChoice,
   existingLegend,
-  fmtRate,
   existingOptions,
   existingOptionText,
-  type ExistingChoice,
+  fmtRate,
   type OldRecordCounts,
   pickableCurrencies,
   type RateChange,

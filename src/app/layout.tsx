@@ -1,9 +1,11 @@
-import type { Metadata, Viewport } from "next";
+import "./globals.css";
+
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import type { Metadata, Viewport } from "next";
+
 import { LAUNCH_SCRIPT } from "@/lib/pwa";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, siteOrigin } from "@/lib/seo";
-import "./globals.css";
 
 export const metadata: Metadata = {
   // Relative URLs below (canonical, the social card) resolve against this. Unset, they stay

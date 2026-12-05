@@ -3,8 +3,8 @@ import { NextResponse } from "next/server";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { createSettlement } from "@/lib/records";
-import { settlementInputSchema } from "@/lib/zod";
 import { requireId } from "@/lib/route-params";
+import { settlementInputSchema } from "@/lib/zod";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

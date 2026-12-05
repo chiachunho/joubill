@@ -1,10 +1,10 @@
+import type { Pool } from "@neondatabase/serverless";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-serverless";
-import type { APIRequestContext, Page } from "@playwright/test";
-import type { Pool } from "@neondatabase/serverless";
 
 import * as schema from "../src/db/schema";
-import { expect, test, type Seeded } from "./fixtures";
+import { expect, type Seeded, test } from "./fixtures";
 import { addExpense } from "./helpers";
 
 // Issues #195 / #196: 貨幣與匯率 is saved by one 儲存, and a custom rate is edited in its own line.

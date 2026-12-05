@@ -1,9 +1,8 @@
 "use client";
 
-import { type KeyboardEvent, useRef } from "react";
 import { Check } from "lucide-react";
+import { type KeyboardEvent, useRef } from "react";
 
-import { cn } from "@/lib/utils";
 import {
   exampleForeignCurrency,
   SETTLEMENT_MODE_LABEL,
@@ -11,6 +10,7 @@ import {
   SETTLEMENT_MODES,
   type SettlementMode,
 } from "@/lib/settlement-mode";
+import { cn } from "@/lib/utils";
 
 /**
  * 結算方式 as two tiles side by side (issue #201), on 建立群組 and 貨幣與匯率. Each tile carries

@@ -1,5 +1,5 @@
-import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
 
 import type { McpAuth } from "@/lib/auth/mcp";
 import { MAX_RECEIPTS } from "@/lib/receipt-upload";
@@ -7,7 +7,6 @@ import { addReceipts, countReceipts } from "@/lib/records";
 import { idSchema } from "@/lib/zod";
 
 import { openGroup } from "../context";
-import { guarded, ok, ToolError } from "../result";
 import {
   imagesSchema,
   imageWarnings,
@@ -17,6 +16,7 @@ import {
   withWarnings,
 } from "../receipt-images";
 import { receiptLinks } from "../receipt-links";
+import { guarded, ok, ToolError } from "../result";
 import { mcpActor } from "./write";
 
 const ATTACH = { readOnlyHint: false, destructiveHint: false, openWorldHint: true } as const;

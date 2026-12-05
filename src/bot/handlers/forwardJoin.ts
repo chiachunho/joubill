@@ -1,12 +1,12 @@
+import { eq } from "drizzle-orm";
 import { Composer, InlineKeyboard } from "grammy";
 
 import { db } from "@/db";
 import { groupMembers, groups, users } from "@/db/schema";
+import { upsertTelegramUser } from "@/lib/auth/upsertTelegramUser";
 import { TOAST } from "@/lib/buttons";
 import { requireTelegramChatId } from "@/lib/chat";
-import { upsertTelegramUser } from "@/lib/auth/upsertTelegramUser";
 import { displayName } from "@/lib/profile";
-import { eq } from "drizzle-orm";
 
 import type { BotContext } from "../context";
 import { escapeHtml } from "../format";

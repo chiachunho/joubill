@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { Smartphone } from "lucide-react";
+import { useState } from "react";
 
-import { Section } from "@/components/mini/Panel";
 import { IconTile } from "@/components/mini/IconTile";
+import { Section } from "@/components/mini/Panel";
 import { AddToHomeScreenDialog } from "@/components/pwa/AddToHomeScreenDialog";
 import { Button } from "@/components/ui/button";
 import { promptInstall, useHasInstallPrompt } from "@/lib/install-prompt";

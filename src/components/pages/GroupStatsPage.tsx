@@ -1,37 +1,37 @@
 "use client";
 
-import { use, useMemo, useState } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
 import type { EChartsOption } from "echarts";
+import { use, useMemo, useState } from "react";
 
 import {
   DateRangeSelect,
   RANGE_LABELS,
   type StatsRangeValue,
 } from "@/components/mini/DateRangeSelect";
+import { EChart } from "@/components/mini/EChart";
+import { LoadError } from "@/components/mini/LoadError";
+import { MemberSelect } from "@/components/mini/MemberSelect";
 import { PageHeader } from "@/components/mini/PageHeader";
 import { Panel, Section } from "@/components/mini/Panel";
-import { EChart } from "@/components/mini/EChart";
-import { MemberSelect } from "@/components/mini/MemberSelect";
 import { StatsSkeleton } from "@/components/mini/skeletons";
-import { LoadError } from "@/components/mini/LoadError";
 import type { Platform } from "@/components/pages/platform";
 import { describeError } from "@/lib/api-error";
-import { fmt } from "@/lib/format";
-import { formatMoney } from "@/lib/money";
-import { labelUser } from "@/lib/label";
 import { dayToLocalDate } from "@/lib/day";
-import { customRangeToQuery } from "@/lib/stats-core";
+import { fmt } from "@/lib/format";
+import { labelUser } from "@/lib/label";
+import { formatMoney } from "@/lib/money";
 import {
   monthAxisLabels,
   monthTooltipLabel,
   netSignPieces,
   netTrendMinInterval,
 } from "@/lib/stats-chart";
+import { customRangeToQuery } from "@/lib/stats-core";
 import {
   useGetAvatarsQuery,
-  useGetMeQuery,
   useGetMembersQuery,
+  useGetMeQuery,
   useGetStatsQuery,
 } from "@/store/api";
 

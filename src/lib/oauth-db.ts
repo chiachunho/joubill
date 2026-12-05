@@ -5,14 +5,14 @@ import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   mcpConnections,
+  type OauthClient,
   oauthClients,
   oauthCodes,
   oauthTokens,
-  type OauthClient,
 } from "@/db/schema";
-import { MAX_APP_CONNECTIONS } from "@/lib/mcp-connection-input";
 import { BadRequestError } from "@/lib/auth/errors";
 import { serverEnv } from "@/lib/env";
+import { MAX_APP_CONNECTIONS } from "@/lib/mcp-connection-input";
 import { hashToken } from "@/lib/mcp-token";
 import {
   type Access,

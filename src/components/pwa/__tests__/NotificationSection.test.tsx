@@ -1,10 +1,11 @@
 import "@testing-library/jest-dom/vitest";
+
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { NotificationSection } from "@/components/pwa/NotificationSection";
 import type { PushDevice } from "@/lib/use-push-device";
-import { StoreWrapper, fakeRequest } from "@/store/test-utils";
+import { fakeRequest, StoreWrapper } from "@/store/test-utils";
 
 let device: PushDevice;
 

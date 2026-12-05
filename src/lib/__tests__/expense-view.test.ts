@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  type ExpenseLike,
   expenseUserBalance,
   isRelatedToUser,
   isSettlement,
-  type ExpenseLike,
 } from "../expense-view";
 
 // Alice (1) paid 300; split equally three ways (1, 2, 3) at 100 each.

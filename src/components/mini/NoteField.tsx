@@ -3,8 +3,8 @@
 import * as React from "react";
 
 import { Textarea } from "@/components/ui/textarea";
-import { NOTE_MAX } from "@/lib/zod";
 import { cn } from "@/lib/utils";
+import { NOTE_MAX } from "@/lib/zod";
 
 /** The count shows only from here on, so it doesn't sit under every short note. */
 export const NOTE_COUNT_FROM = 900;

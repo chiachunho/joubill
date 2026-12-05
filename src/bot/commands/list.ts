@@ -1,8 +1,8 @@
 import { Composer } from "grammy";
 
-import { listView } from "../groupViews";
-import { pickGroup } from "../groupPicker";
 import type { BotContext } from "../context";
+import { pickGroup } from "../groupPicker";
+import { listView } from "../groupViews";
 
 export const listCommand = new Composer<BotContext>();
 

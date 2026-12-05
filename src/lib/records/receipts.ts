@@ -1,13 +1,13 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 
+import { db } from "@/db";
 import { expenseReceipts, expenses } from "@/db/schema";
 import { BadRequestError, NotFoundError } from "@/lib/auth/errors";
-import { logUpdated } from "@/lib/record-mutation";
-import { resolveReceiptFileIds } from "@/lib/receipts";
 import { MAX_RECEIPTS } from "@/lib/receipt-upload";
+import { resolveReceiptFileIds } from "@/lib/receipts";
+import { logUpdated } from "@/lib/record-mutation";
 
 import { apiOf, type RecordContext } from "./types";
-import { db } from "@/db";
 
 /**
  * How many receipts an expense (or a refund) has now, legacy single-file column included, and

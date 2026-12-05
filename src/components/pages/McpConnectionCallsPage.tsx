@@ -1,17 +1,17 @@
 "use client";
 
-import { use, useState } from "react";
-import Link from "next/link";
 import { ChevronRight, History } from "lucide-react";
+import Link from "next/link";
+import { use, useState } from "react";
 
 import { EmptyState } from "@/components/mini/EmptyState";
+import { LoadError } from "@/components/mini/LoadError";
+import { LoadMoreFooter } from "@/components/mini/LoadMoreFooter";
 import { PageHeader } from "@/components/mini/PageHeader";
 import { Panel } from "@/components/mini/Panel";
-import { LoadMoreFooter } from "@/components/mini/LoadMoreFooter";
 import { Pill } from "@/components/mini/Pill";
-import { McpCallRowsSkeleton } from "@/components/mini/skeletons";
-import { LoadError } from "@/components/mini/LoadError";
 import { SegmentedControl } from "@/components/mini/SegmentedControl";
+import { McpCallRowsSkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
 import { useLoginRedirect } from "@/components/pages/use-login-redirect";
 import { recordHistoryHref } from "@/lib/activity-link";
@@ -20,13 +20,13 @@ import {
   CALL_FILTER_LABEL,
   CALL_FILTERS,
   CALL_LOG_DAYS,
+  type CallFilter,
   formatDuration,
   linksToRecord,
   outcomeInfo,
-  type CallFilter,
 } from "@/lib/mcp-call-log";
-import { cn } from "@/lib/utils";
 import { useAutoLoadMore } from "@/lib/use-auto-load-more";
+import { cn } from "@/lib/utils";
 import { useGetMcpCallsInfiniteQuery, useGetMcpConnectionsQuery, useGetMeQuery } from "@/store/api";
 
 // A preview or a duplicate is neither success nor failure: it reads as the neutral muted tone.
