@@ -471,13 +471,12 @@ export const recordAuditLog = pgTable(
     recordId: integer("record_id"),
     /** 'expense' | 'settlement' | 'refund' | 'group' */
     recordType: varchar("record_type", { length: 16 }).notNull(),
-    /** 'created' | 'updated' | 'deleted' | 'rate_locked' | 'member_joined' | 'invite_reset' | 'chat_linked' | 'chat_unlinked' | 'timezone_changed' | 'notice_thread_changed' | 'group_renamed' | 'group_photo_changed' | 'member_claimed' | 'account_merged' | 'settlement_mode_changed' | 'settlement_currency_changed' | 'group_rate_created' */
+    /** 'created' | 'updated' | 'deleted' | 'rate_locked' | 'member_joined' | 'invite_reset' | 'chat_linked' | 'chat_unlinked' | 'timezone_changed' | 'notice_thread_changed' | 'group_renamed' | 'group_photo_changed' | 'member_claimed' | 'account_merged' | 'settlement_mode_changed' | 'settlement_currency_changed' | 'group_rate_created' | 'rate_pins_cleared' */
     // Every `AUDIT_ACTIONS` entry must fit (record-audit.test.ts checks): a longer one fails
     // the insert, and `writeLog` swallows the error.
     action: varchar("action", { length: 32 }).notNull(),
-    actorId: integer("actor_id")
-      .notNull()
-      .references(() => users.id),
+    /** NULL only for what no person did: the migration clearing dormant rates (scripts/next-release/0012). */
+    actorId: integer("actor_id").references(() => users.id),
     /** Which surface the change came from: 'bot' | 'app' | 'mcp'. */
     source: varchar("source", { length: 8 }).notNull(),
     /**

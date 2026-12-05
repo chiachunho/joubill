@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "@/db";
@@ -35,6 +35,8 @@ const querySchema = z.object({
  * With `?counts=1`, the response also includes `affectedExpenses` /
  * `affectedSettlements` — the group's existing records in `base` that a group
  * custom rate would re-convert (those without an applicable pinned rate).
+ * `pinnedRecords` counts the ones that do have their own rate for that quote (issue #208): the
+ * settings page offers to clear them too (「全部改用」). Always 0 under 保留各幣別, where pins are paused.
  * Used by the settings page to warn before saving or deleting a group rate;
  * the expense form omits it to skip the two COUNT queries.
  */
@@ -69,13 +71,17 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
       rate: 1,
       source: "same",
       marketRate: 1,
-      ...(wantCounts && { affectedExpenses: 0, affectedSettlements: 0 }),
+      ...(wantCounts && { affectedExpenses: 0, affectedSettlements: 0, pinnedRecords: 0 }),
     });
   }
 
-  let counts: { affectedExpenses: number; affectedSettlements: number } | null = null;
+  let counts: {
+    affectedExpenses: number;
+    affectedSettlements: number;
+    pinnedRecords: number;
+  } | null = null;
   if (wantCounts) {
-    const [[affected], [affectedSettled]] = await Promise.all([
+    const [[affected], [affectedSettled], [pinned]] = await Promise.all([
       db
         .select({ count: count() })
         .from(expenses)
@@ -100,10 +106,24 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
             group.mode === "per_currency" ? undefined : noApplicablePin(expenses, quote),
           ),
         ),
+      group.mode === "per_currency"
+        ? Promise.resolve([{ count: 0 }])
+        : db
+            .select({ count: count() })
+            .from(expenses)
+            .where(
+              and(
+                eq(expenses.groupId, groupId),
+                eq(expenses.currency, base),
+                eq(expenses.fxQuote, quote),
+                isNotNull(expenses.fxRate),
+              ),
+            ),
     ]);
     counts = {
       affectedExpenses: affected.count,
       affectedSettlements: affectedSettled.count,
+      pinnedRecords: pinned.count,
     };
   }
 

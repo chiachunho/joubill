@@ -48,6 +48,7 @@ import type { ActivitySource } from "@/lib/activity-source";
 import { apiErrorStatus } from "@/lib/api-error";
 import type { CallFilter } from "@/lib/mcp-call-log";
 import type { CreateConnectionInput, UpdateConnectionInput } from "@/lib/mcp-connection-input";
+import type { ExistingChoice } from "@/lib/rate-draft";
 import type { SettlementMode } from "@/lib/settlement-mode";
 import type { BeancountConfigInput } from "@/lib/zod";
 
@@ -343,7 +344,12 @@ const baseApi = createApi({
         /** Rates into the (draft) settlement currency; only with 保留各幣別. */
         rates?: Array<{ base: string; rate: number }>;
         /** The rate list's own puts and deletions, which the save sends after the PATCH. */
-        rateEdits?: { put: Array<{ base: string; rate: number }>; remove: string[] };
+        rateEdits?: {
+          put: Array<{ base: string; rate: number }>;
+          remove: string[];
+          /** Currencies whose old records' own rates the save clears (「全部改用」). */
+          clearPins?: string[];
+        };
       }
     >({
       query: ({ groupId, ...body }) => ({
@@ -619,8 +625,8 @@ const baseApi = createApi({
         base: string;
         quote: string;
         rate: number;
-        /** Pin every existing record at its current rate first, so only future ones change. */
-        lockExisting: boolean;
+        /** What happens to the old records (issue #208): see `ExistingChoice`. */
+        existing: ExistingChoice;
       }
     >({
       query: ({ groupId, ...body }) => ({
@@ -632,10 +638,10 @@ const baseApi = createApi({
     }),
     deleteRate: build.mutation<
       unknown,
-      { groupId: GroupId; base: string; quote: string; lock: boolean }
+      { groupId: GroupId; base: string; quote: string; existing: ExistingChoice }
     >({
-      query: ({ groupId, base, quote, lock }) => ({
-        url: `/api/groups/${groupId}/rates?base=${base}&quote=${quote}${lock ? "&lock=1" : ""}`,
+      query: ({ groupId, base, quote, existing }) => ({
+        url: `/api/groups/${groupId}/rates?base=${base}&quote=${quote}&existing=${existing}`,
         method: "DELETE",
       }),
       invalidatesTags: (_r, _e, { groupId }) => derivedFromRatesTags(groupId),

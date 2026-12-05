@@ -84,6 +84,11 @@ export type GroupRateContext = {
   overrides: RateOverrides;
   timeZone: string;
   mode: SettlementMode;
+  /**
+   * Preview only (issue #208): currencies whose records' own rates a save is about to clear
+   * (「全部改用」), so the preview converts them as if they had none.
+   */
+  clearedPins?: ReadonlySet<string>;
 };
 
 /** Load a group's rate context (two small queries per request). */
@@ -118,7 +123,8 @@ export async function loadGroupRateOverrides(groupId: number): Promise<RateOverr
 /**
  * Per-record pinned rate (expenses and settlements share the fx columns):
  * applies only when the stored fx_quote matches the target quote currency
- * (a later settlement-currency change makes the pin dormant rather than
+ * (a pin for another quote, which a settlement-currency change no longer leaves behind since
+ * issue #208 clears them, is ignored rather than
  * silently wrong). Pure so it can be unit-tested.
  */
 export function pinnedRate(
@@ -283,6 +289,9 @@ export async function resolveRate(
   day: string,
   ctx: GroupRateContext,
 ): Promise<number> {
-  const pin = usesRecordPins(ctx.mode) ? pinnedRate(record, quote) : null;
+  const pin =
+    usesRecordPins(ctx.mode) && !ctx.clearedPins?.has(record.currency)
+      ? pinnedRate(record, quote)
+      : null;
   return pin ?? getRate(record.currency, quote, day, ctx);
 }

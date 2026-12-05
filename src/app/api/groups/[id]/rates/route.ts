@@ -8,11 +8,16 @@ import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { loadGroupRateContext } from "@/lib/fx";
 import { n } from "@/lib/money";
-import { logRateLock } from "@/lib/record-mutation";
+import { logRateLock, logRatePinsCleared } from "@/lib/record-mutation";
 import { MAX_RATE } from "@/lib/rate-draft";
 import {
   affectedCurrencyFor,
   applyRateLock,
+  clearedIds,
+  clearPins,
+  type ClearedPin,
+  EXISTING_CHOICES,
+  type ExistingChoice,
   lockedIds,
   planRateLock,
   type RateLockPlan,
@@ -128,11 +133,67 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   );
 });
 
-/** 保留各幣別 applies a rate to every record, so locking existing ones means nothing there. */
+/**
+ * 保留各幣別 applies a rate to every record, so neither locking old records nor clearing their
+ * own rates (paused there) means anything: only the default, `auto`, is taken.
+ */
 function lockRefused(): NextResponse {
   return NextResponse.json(
     { error: "lockExisting is not available with settlementMode per_currency" },
     { status: 400 },
+  );
+}
+
+/**
+ * What to do with the old records (issue #208): `existing` when sent, else the older
+ * `lockExisting` / `?lock=1` (true = `keep`); `auto` when neither is.
+ */
+function existingChoice(existing: ExistingChoice | undefined, lock: boolean | undefined) {
+  return existing ?? (lock ? "keep" : "auto");
+}
+
+/**
+ * Clear the old records' own rates for a `all` choice, inside the rate change's transaction.
+ * A pair that doesn't touch the settlement currency (dormant) reaches no record.
+ */
+async function clearPinsForPair(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  groupId: number,
+  pair: { base: string; quote: string },
+  settlementCurrency: string,
+): Promise<ClearedPin[]> {
+  const currency = affectedCurrencyFor(pair, settlementCurrency);
+  return currency ? clearPins(tx, groupId, currency, settlementCurrency) : [];
+}
+
+async function logCleared(
+  groupId: number,
+  userId: number,
+  pair: { base: string; quote: string },
+  settlementCurrency: string,
+  rate: number | null,
+  cleared: ClearedPin[],
+): Promise<void> {
+  const currency = affectedCurrencyFor(pair, settlementCurrency);
+  if (!currency) return;
+  await logRatePinsCleared(
+    groupId,
+    { userId, source: "app" },
+    {
+      kind: "ratePinsCleared",
+      cause: "rate_changed",
+      base: currency,
+      quote: settlementCurrency,
+      // Stated as currency → settlement currency, like a rate lock, whichever way the request named it.
+      rate: rate === null ? null : pair.base === currency ? rate : 1 / rate,
+      cleared: cleared.map(({ id, currency: c, rate: r, quote: q }) => ({
+        id,
+        currency: c,
+        rate: r,
+        quote: q,
+      })),
+      ...clearedIds(cleared),
+    },
   );
 }
 
@@ -144,6 +205,8 @@ const putSchema = z
     /** Pin existing expenses at their current effective rate before saving,
      *  so the new group rate only affects future records. */
     lockExisting: z.boolean().optional(),
+    /** What happens to the old records (issue #208); wins over `lockExisting`. */
+    existing: z.enum(EXISTING_CHOICES).optional(),
   })
   .refine((d) => d.base !== d.quote, { message: "base and quote must differ" });
 
@@ -156,23 +219,27 @@ export const PUT = withAuth(async (req: Request, { params }: Params) => {
   if (!body.success) {
     return NextResponse.json({ error: "invalid body" }, { status: 400 });
   }
-  const { base, quote, rate, lockExisting } = body.data;
+  const { base, quote, rate } = body.data;
+  const existing = existingChoice(body.data.existing, body.data.lockExisting);
 
-  if (lockExisting) {
-    const group = await loadGroupMode(groupId);
-    if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
-    if (group.settlementMode === "per_currency") return lockRefused();
-  }
+  const group = await loadGroupMode(groupId);
+  if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
+  if (existing !== "auto" && group.settlementMode === "per_currency") return lockRefused();
 
   let plan: RateLockPlan | null = null;
-  if (lockExisting) {
+  let cleared: ClearedPin[] = [];
+  if (existing === "keep") {
     const result = await planLockForPair(groupId, base, quote);
     if (result.error) return result.error;
     plan = result.plan;
   }
 
   const row = await db.transaction(async (tx) => {
-    if (plan) await applyRateLock(tx, plan);
+    // What was actually locked: the plan re-checked against the records as they are now.
+    if (plan) plan = await applyRateLock(tx, groupId, plan);
+    if (existing === "all") {
+      cleared = await clearPinsForPair(tx, groupId, { base, quote }, group.settlementCurrency);
+    }
     // One agreed rate per currency pair: an explicit inverse row would shadow
     // the derived inverse of the new rate and let the two directions drift
     // apart, so replace it.
@@ -205,8 +272,8 @@ export const PUT = withAuth(async (req: Request, { params }: Params) => {
   // One row for a change that rewrote many records: the user performed a single
   // group-level action, and fanning it out would bury the day's real edits.
   // The affected ids ride along so a single record's history can still explain
-  // why its converted amount moved.
-  if (plan) {
+  // why its converted amount moved. Nothing locked (every record moved on meanwhile) logs nothing.
+  if (plan && plan.lockedExpenses + plan.lockedSettlements > 0) {
     await logRateLock(
       groupId,
       { userId: auth.user.id, source: "app" },
@@ -223,6 +290,8 @@ export const PUT = withAuth(async (req: Request, { params }: Params) => {
     );
   }
 
+  await logCleared(groupId, auth.user.id, { base, quote }, group.settlementCurrency, rate, cleared);
+
   return NextResponse.json({
     id: row.id,
     base: row.base,
@@ -231,6 +300,8 @@ export const PUT = withAuth(async (req: Request, { params }: Params) => {
     updatedAt: row.updatedAt,
     lockedExpenses: plan?.lockedExpenses ?? 0,
     lockedSettlements: plan?.lockedSettlements ?? 0,
+    clearedExpenses: clearedIds(cleared).expenseIds.length,
+    clearedSettlements: clearedIds(cleared).settlementIds.length,
   });
 });
 
@@ -259,14 +330,22 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
     return NextResponse.json({ error: "invalid base/quote" }, { status: 400 });
   }
   const { base, quote } = parsed.data;
-  const lock = url.searchParams.get("lock") === "1";
+  const existingParam = z.enum(EXISTING_CHOICES).safeParse(url.searchParams.get("existing"));
+  if (url.searchParams.has("existing") && !existingParam.success) {
+    return NextResponse.json({ error: "invalid existing" }, { status: 400 });
+  }
+  const existing = existingChoice(
+    existingParam.success ? existingParam.data : undefined,
+    url.searchParams.get("lock") === "1",
+  );
+  const lock = existing === "keep";
 
   // 保留各幣別: every record in a currency converts at its one group rate, so the rate of a
   // currency the group has records in can't go (its field can be changed instead).
   const group = await loadGroupMode(groupId);
   if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
   if (group.settlementMode === "per_currency") {
-    if (lock) return lockRefused();
+    if (existing !== "auto") return lockRefused();
   }
   // Checked again inside the delete's transaction, below, so a record written meanwhile counts.
   const guardedCurrency =
@@ -277,6 +356,7 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
   // Planning runs while the rate still exists, so locked records get frozen
   // at the rate being deleted — that's the point.
   let plan: RateLockPlan | null = null;
+  let cleared: ClearedPin[] = [];
   if (lock) {
     const result = await planLockForPair(groupId, base, quote);
     if (result.error) return result.error;
@@ -291,7 +371,10 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
         .where(and(eq(expenses.groupId, groupId), eq(expenses.currency, guardedCurrency)));
       if ((used?.n ?? 0) > 0) return true;
     }
-    if (plan) await applyRateLock(tx, plan);
+    if (plan) plan = await applyRateLock(tx, groupId, plan);
+    if (existing === "all") {
+      cleared = await clearPinsForPair(tx, groupId, { base, quote }, group.settlementCurrency);
+    }
     await tx
       .delete(groupExchangeRates)
       .where(
@@ -310,7 +393,7 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
     );
   }
 
-  if (plan) {
+  if (plan && plan.lockedExpenses + plan.lockedSettlements > 0) {
     // rate null: the agreed rate is gone, and the pins now hold what it was.
     await logRateLock(
       groupId,
@@ -319,9 +402,13 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
     );
   }
 
+  await logCleared(groupId, auth.user.id, { base, quote }, group.settlementCurrency, null, cleared);
+
   return NextResponse.json({
     ok: true,
     lockedExpenses: plan?.lockedExpenses ?? 0,
     lockedSettlements: plan?.lockedSettlements ?? 0,
+    clearedExpenses: clearedIds(cleared).expenseIds.length,
+    clearedSettlements: clearedIds(cleared).settlementIds.length,
   });
 });

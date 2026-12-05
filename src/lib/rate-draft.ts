@@ -6,6 +6,17 @@
 
 import type { RateRow } from "@/lib/api-types";
 
+/**
+ * What to do with the records a group rate change reaches (issue #208), chosen per currency in
+ * 「舊紀錄要用哪個匯率」 and sent as `existing`:
+ * - `keep`: records without a rate of their own are pinned at their current rate (a lock), so
+ *   only records made from now on use the new one;
+ * - `auto`: they follow the new rate; records with a rate of their own are left alone;
+ * - `all`: every record follows it: rates of their own are cleared too.
+ */
+export const EXISTING_CHOICES = ["keep", "auto", "all"] as const;
+export type ExistingChoice = (typeof EXISTING_CHOICES)[number];
+
 export type DraftRow = {
   /** Stable React key: the saved rate's id, or a counter for a row added on this page. */
   key: string;
@@ -64,6 +75,27 @@ export function switchRates(
   return changes.flatMap((c) =>
     c.kind === "put" && !leftEmpty.has(c.base) ? [{ base: c.base, rate: c.rate }] : [],
   );
+}
+
+/**
+ * The rates a switch back to 合併換算 keeps (issue #208), sent as the PATCH's `rates`: every
+ * row not struck through, as the field shows it (typed, else its fallback). The server deletes
+ * every other group rate, so those currencies go back to each record's own day's market rate.
+ */
+export function keptRates(rows: DraftRow[]): Array<{ base: string; rate: number }> {
+  return rows.flatMap((r) => {
+    if (r.removed || r.base === "") return [];
+    const rate = parseRate(r.input.trim() === "" ? (r.fallback ?? "") : r.input);
+    return rate === null ? [] : [{ base: r.base, rate }];
+  });
+}
+
+/**
+ * The list as a switch of 結算方式 leaves it (issue #208). Back to 合併換算 every saved rate
+ * starts struck through, to be kept only with 復原; back to the saved mode they all return.
+ */
+export function rowsForModeSwitch(rows: DraftRow[], backToMerged: boolean): DraftRow[] {
+  return rows.map((r) => (r.saved ? { ...r, removed: backToMerged } : r));
 }
 
 /**
@@ -160,30 +192,89 @@ export function pickableCurrencies(
   return all.filter((c) => c !== settlementCurrency && !taken.has(c));
 }
 
+/** A changed currency's old records (issue #208): those with no rate of their own, and those with one. */
+export type OldRecordCounts = { auto: number; pinned: number };
+
 /**
- * One line of the 「這些改動會碰到舊紀錄」 box: 「JPY 的 9 筆也改用 0.22」, or for a deleted rate
- * 「KRW 的 2 筆也改回市場匯率」.
+ * The choices 「舊紀錄要用哪個匯率」 offers for one currency, in order. All three only when it has
+ * both kinds; with one kind 「沒填匯率的改用」 and 「全部改用」 are the same thing, so only
+ * 「維持」 and 「全部改用」; with no old records, nothing is asked.
  */
-export function impactLabel(change: RateChange, count: number): string {
-  return change.kind === "put"
-    ? `${change.base} 的 ${count} 筆也改用 ${fmtRate(change.rate)}`
-    : `${change.base} 的 ${count} 筆也改回市場匯率`;
+export function existingOptions(c: OldRecordCounts): ExistingChoice[] {
+  if (c.auto > 0 && c.pinned > 0) return ["keep", "auto", "all"];
+  if (c.auto + c.pinned > 0) return ["keep", "all"];
+  return [];
+}
+
+/** The option shown as picked: `auto` reads as 「全部改用」 where the two are the same. */
+export function shownChoice(choice: ExistingChoice, c: OldRecordCounts): ExistingChoice {
+  return existingOptions(c).includes(choice) ? choice : choice === "auto" ? "all" : "keep";
 }
 
 /**
- * Whether a change locks the existing records at their current rate (`lockExisting: true` /
- * `?lock=1`). The box's checkbox reads "also apply to the old records", unticked by default,
- * so an unticked box keeps old records where they are. With no record affected there is
- * nothing to lock (and a lock would log an empty 鎖定了匯率 event); with a new settlement currency
- * being saved there is nothing to keep, since every record is re-converted into it anyway.
+ * What a change sends as `existing`. `auto` whenever nothing is asked: every record is being
+ * re-converted anyway (a new 結算貨幣 or 結算方式, or 保留各幣別, where the server takes only
+ * `auto`), or the counts aren't known. Otherwise the pick, narrowed to what it does: 「維持」 with
+ * no record to pin, or 「全部改用」 with no rate to clear, is plain `auto` (an empty lock would
+ * still log a 鎖定了匯率 event).
  */
-export function locksExisting(opts: {
-  applyToOld: boolean;
-  affected: number;
-  currencyChanging: boolean;
-}): boolean {
-  if (opts.currencyChanging || opts.affected === 0) return false;
-  return !opts.applyToOld;
+export function existingToSend(opts: {
+  choice: ExistingChoice;
+  counts: OldRecordCounts | undefined;
+  rewritesAll: boolean;
+}): ExistingChoice {
+  const { counts, rewritesAll } = opts;
+  if (rewritesAll || !counts) return "auto";
+  // What the box shows as picked, so a pick made before the counts changed sends what it reads.
+  const choice = shownChoice(opts.choice, counts);
+  if (choice === "keep") return counts.auto > 0 ? "keep" : "auto";
+  if (choice === "all") return counts.pinned > 0 ? "all" : "auto";
+  return "auto";
+}
+
+/**
+ * One option of 「舊紀錄要用哪個匯率」: its label and the grey line saying what it does
+ * (issue #208). The box never says 鎖定; each option names its result.
+ */
+export function existingOptionText(
+  change: RateChange,
+  c: OldRecordCounts,
+  choice: ExistingChoice,
+): { label: string; hint: string } {
+  const target = change.kind === "put" ? ` ${fmtRate(change.rate)}` : "當天市場匯率";
+  const total = c.auto + c.pinned;
+  switch (choice) {
+    case "keep":
+      return {
+        label: "維持現在的匯率",
+        hint:
+          c.auto === 0
+            ? `${c.pinned} 筆都是自己填的匯率，照舊。`
+            : `沒填匯率的 ${c.auto} 筆固定在現在的匯率，之後再改 ${change.base} 匯率也不會跟著變。`,
+      };
+    case "auto":
+      return {
+        label: `沒填匯率的 ${c.auto} 筆改用${target}`,
+        hint: `自己填過匯率的 ${c.pinned} 筆照舊。`,
+      };
+    case "all":
+      return {
+        label: `全部 ${total} 筆改用${target}`,
+        hint:
+          c.pinned > 0
+            ? `${c.pinned} 筆自己填的匯率會清掉，動態紀錄查得到原本的數字。`
+            : change.kind === "put"
+              ? `之後再改 ${change.base} 匯率，也會跟著變。`
+              : "每筆照它那天的市場匯率換算。",
+      };
+  }
+}
+
+/** The heading of one currency's options: 「JPY 改成 0.22」 or 「JPY 刪除自訂匯率」. */
+export function existingLegend(change: RateChange): string {
+  return change.kind === "put"
+    ? `${change.base} 改成 ${fmtRate(change.rate)}`
+    : `${change.base} 刪除自訂匯率`;
 }
 
 /**
@@ -194,13 +285,17 @@ export function settlementCurrencyChangeHint(
   from: string,
   to: string,
   mode: "merged" | "per_currency" = "merged",
+  /** Records with a rate of their own, which the save clears (issue #208); unknown = none said. */
+  pinned = 0,
 ): string {
+  const cleared =
+    pinned > 0 ? `${pinned} 筆紀錄自己填的匯率會清除，動態紀錄查得到原本的數字；` : "";
   // Under 保留各幣別 the save resets every foreign currency in use to one group rate at today's
   // market rate (`planSettlementChange`), instead of leaving records on per-day market rates.
   if (mode === "per_currency") {
-    return `儲存後整本帳改換算成 ${to}：換成 ${from} 的自訂匯率會刪除，用過的外幣都改用今天的市場匯率當新的匯率（存了之後可以在下面改）。`;
+    return `儲存後整本帳改換算成 ${to}：換成 ${from} 的自訂匯率會刪除，${cleared}用過的外幣都改用今天的市場匯率當新的匯率（存了之後可以在下面改）。`;
   }
-  return `儲存後整本帳改換算成 ${to}：換成 ${from} 的自訂匯率會刪除，紀錄上自己填的匯率暫停使用（改回 ${from} 時恢復），都改用紀錄當天的市場匯率。`;
+  return `儲存後整本帳改換算成 ${to}：換成 ${from} 的自訂匯率會刪除，${cleared}都改用紀錄當天的市場匯率。`;
 }
 
 /**

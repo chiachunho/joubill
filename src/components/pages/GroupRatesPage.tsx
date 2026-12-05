@@ -33,8 +33,13 @@ import {
   settlementCurrencyChangeHint,
   SETTLEMENT_CURRENCY_PURPOSE,
   type DraftRow,
+  keptRates,
+  type RateChange,
+  rowsForModeSwitch,
   listedRates,
-  locksExisting,
+  type ExistingChoice,
+  existingToSend,
+  type OldRecordCounts,
   parseRate,
   planRateChanges,
   rowsFromRates,
@@ -99,9 +104,10 @@ export function GroupRatesPage({
    *  the rows so its arrival doesn't freeze an untouched list into a draft (which would then
    *  ignore the rates refetched behind a cached copy). */
   const [fallbacks, setFallbacks] = useState<Record<string, string>>({});
-  const [applyToOld, setApplyToOld] = useState<Record<string, boolean>>({});
-  /** Existing records each changed currency would re-convert (undefined while loading). */
-  const [counts, setCounts] = useState<Record<string, number | undefined>>({});
+  /** 「舊紀錄要用哪個匯率」 picks by currency; `keep` until one is made (issue #208). */
+  const [choices, setChoices] = useState<Record<string, ExistingChoice>>({});
+  /** Each changed currency's old records, by kind (undefined while loading). */
+  const [counts, setCounts] = useState<Record<string, OldRecordCounts | undefined>>({});
   /**
    * The settlement currency a save already switched to before a later step failed. The retry still
    * belongs to that switch: every record is being re-converted, so nothing is locked (the saved
@@ -117,8 +123,12 @@ export function GroupRatesPage({
     [],
   );
   const onCount = useCallback(
-    (base: string, n: number | undefined) =>
-      setCounts((prev) => (prev[base] === n ? prev : { ...prev, [base]: n })),
+    (base: string, n: OldRecordCounts | undefined) =>
+      setCounts((prev) =>
+        prev[base]?.auto === n?.auto && prev[base]?.pinned === n?.pinned
+          ? prev
+          : { ...prev, [base]: n },
+      ),
     [],
   );
 
@@ -135,6 +145,9 @@ export function GroupRatesPage({
   // A switch to 保留各幣別 saves its typed rates in the PATCH, where the server fills the rows
   // left empty at today's market rate: they go to the preview as the plan's `rates`.
   const switchingToKept = pModeChanging && pMode === "per_currency";
+  // A switch back to 合併換算 sends the rates it keeps in the PATCH, and the server deletes the
+  // rest (issue #208): they go to the preview as the plan's `rates`, with no list edits on top.
+  const switchingBackToMerged = pModeChanging && pMode === "merged";
   const typedRates = switchingToKept
     ? pRows.flatMap((r) => {
         const rate = r.removed || r.base === "" ? null : parseRate(r.input);
@@ -143,43 +156,50 @@ export function GroupRatesPage({
     : [];
   // Otherwise the list's own puts and deletions go out after the PATCH (or alone), so the preview
   // applies them on top: deleting a rate under 合併換算 sends its records back to their own day's
-  // market rate, and the box has to show that. A change that locks the old records (合併換算,
-  // its 套用到舊紀錄 box unticked) leaves every balance where it is, so it isn't sent. Under
+  // market rate, and the box has to show that. A change whose old records keep their rate
+  // (合併換算, 「維持現在的匯率」) leaves every balance where it is, so it isn't sent; one whose
+  // records' own rates are cleared (「全部改用」) is sent with them in `clearPins`. Under
   // 保留各幣別 only an unused currency can be deleted, which moves nothing.
   const pRewritesAll =
     pModeChanging || pCurrencyChanging || switchedTo === pCurrency || pMode === "per_currency";
-  const rateEdits = switchingToKept
-    ? null
-    : (() => {
-        const { changes } = planRateChanges(
-          pRows
-            .filter((r) => pMode === "per_currency" || !r.auto)
-            .map((r) => ({ ...r, fallback: fallbacks[`${pCurrency}:${r.base}`] ?? r.fallback })),
-        );
-        const moves = changes.filter(
-          (c) =>
-            pRewritesAll ||
-            !locksExisting({
-              applyToOld: applyToOld[c.base] ?? false,
-              affected: counts[c.base] ?? 0,
-              currencyChanging: false,
-            }),
-        );
-        return {
-          put: moves.flatMap((c) => (c.kind === "put" ? [{ base: c.base, rate: c.rate }] : [])),
-          remove:
-            pMode === "per_currency"
-              ? []
-              : moves.flatMap((c) => (c.kind === "delete" ? [c.base] : [])),
-        };
-      })();
+  const rateEdits =
+    switchingToKept || switchingBackToMerged
+      ? null
+      : (() => {
+          const { changes } = planRateChanges(
+            pRows
+              .filter((r) => pMode === "per_currency" || !r.auto)
+              .map((r) => ({ ...r, fallback: fallbacks[`${pCurrency}:${r.base}`] ?? r.fallback })),
+          );
+          const sent = (c: RateChange) =>
+            existingToSend({
+              choice: choices[c.base] ?? "keep",
+              counts: counts[c.base],
+              rewritesAll: pRewritesAll,
+            });
+          const moves = changes.filter((c) => sent(c) !== "keep");
+          const clearPins = moves.flatMap((c) => (sent(c) === "all" ? [c.base] : []));
+          return {
+            put: moves.flatMap((c) => (c.kind === "put" ? [{ base: c.base, rate: c.rate }] : [])),
+            remove:
+              pMode === "per_currency"
+                ? []
+                : moves.flatMap((c) => (c.kind === "delete" ? [c.base] : [])),
+            ...(clearPins.length > 0 && { clearPins }),
+          };
+        })();
   const rateListChanged = planRateChanges(pRows).changes.length > 0;
   /** Whether the box is shown (and 儲存 waits for it). */
   const wantPreview = !!s && (pModeChanging || pCurrencyChanging || rateListChanged);
-  const typedRatesJson = JSON.stringify({ rates: typedRates, rateEdits });
+  const draftRates = switchingBackToMerged
+    ? keptRates(
+        pRows.map((r) => ({ ...r, fallback: fallbacks[`${pCurrency}:${r.base}`] ?? r.fallback })),
+      )
+    : typedRates;
+  const typedRatesJson = JSON.stringify({ rates: draftRates, rateEdits });
   const debouncedRates = useDebounced(typedRatesJson, 400);
   const debounced = JSON.parse(debouncedRates) as {
-    rates: typeof typedRates;
+    rates: typeof draftRates;
     rateEdits: typeof rateEdits;
   };
   const preview = useGetSettlementPreviewQuery(
@@ -188,7 +208,9 @@ export function GroupRatesPage({
           groupId: id,
           ...(pModeChanging && { settlementMode: pMode }),
           ...(pCurrencyChanging && { settlementCurrency: draftCurrency! }),
-          ...(switchingToKept && { rates: debounced.rates }),
+          ...((switchingToKept || (switchingBackToMerged && debounced.rates.length > 0)) && {
+            rates: debounced.rates,
+          }),
           ...(debounced.rateEdits &&
             (debounced.rateEdits.put.length > 0 || debounced.rateEdits.remove.length > 0) && {
               rateEdits: debounced.rateEdits,
@@ -217,9 +239,17 @@ export function GroupRatesPage({
   const recordCounts = ratesQuery.data?.recordCounts ?? {};
   // For a new settlement currency, the saved rates already quoted in it (kept from before rates
   // were deleted on a currency change) survive the save and apply again, so they are listed.
+  // A list first loaded after a switch back to 合併換算 starts struck, like one switched with it.
   const storedRows: DraftRow[] | null =
     rowsByCurrency[currency] ??
-    (rates ? rowsFromRates(rates, currency) : currencyChanging ? [] : null);
+    (rates
+      ? rowsForModeSwitch(
+          rowsFromRates(rates, currency),
+          savedMode === "per_currency" && mode === "merged",
+        )
+      : currencyChanging
+        ? []
+        : null);
   // Switching to 保留各幣別 lists every currency in use; rows it added go again when switched back.
   const draftRows: DraftRow[] | null =
     storedRows === null
@@ -270,7 +300,14 @@ export function GroupRatesPage({
     try {
       // A switch to 保留各幣別 saves its rates in the same PATCH, so the mode never applies
       // without them; deletions (only of unused currencies there) still go one by one.
-      const ratesWithSwitch = modeChanging && perCurrency ? switchRates(rows ?? [], changes) : null;
+      // A switch back to 合併換算 saves the rates it keeps in the PATCH too, and the server deletes
+      // every other one (issue #208), so the list sends nothing of its own afterwards.
+      const backToMerged = modeChanging && !perCurrency;
+      const ratesWithSwitch = !modeChanging
+        ? null
+        : perCurrency
+          ? switchRates(rows ?? [], changes)
+          : keptRates(rows ?? []);
       if (currencyChanging || timezoneChanging || modeChanging) {
         await updateGroupSettings({
           groupId: id,
@@ -281,12 +318,12 @@ export function GroupRatesPage({
         }).unwrap();
         if (currencyChanging) setSwitchedTo(currency);
       }
-      for (const change of changes) {
+      for (const change of backToMerged ? [] : changes) {
         if (ratesWithSwitch && change.kind === "put") continue;
-        const lock = locksExisting({
-          applyToOld: applyToOld[change.base] ?? false,
-          affected: counts[change.base] ?? 0,
-          currencyChanging: rewritingAll,
+        const existing = existingToSend({
+          choice: choices[change.base] ?? "keep",
+          counts: counts[change.base],
+          rewritesAll: rewritingAll,
         });
         if (change.kind === "put") {
           await putRate({
@@ -294,10 +331,10 @@ export function GroupRatesPage({
             base: change.base,
             quote: currency,
             rate: change.rate,
-            lockExisting: lock,
+            existing,
           }).unwrap();
         } else {
-          await deleteRate({ groupId: id, base: change.base, quote: currency, lock }).unwrap();
+          await deleteRate({ groupId: id, base: change.base, quote: currency, existing }).unwrap();
         }
       }
       // Saved: the group page is where the new balances show, which says it went through better
@@ -350,7 +387,12 @@ export function GroupRatesPage({
             </p>
             {currencyChanging && (
               <p className="text-xs leading-relaxed text-muted-foreground">
-                {settlementCurrencyChangeHint(savedCurrency, currency, mode)}
+                {settlementCurrencyChangeHint(
+                  savedCurrency,
+                  currency,
+                  mode,
+                  preview.data?.clearedPins ?? 0,
+                )}
               </p>
             )}
           </div>
@@ -389,7 +431,29 @@ export function GroupRatesPage({
               value={mode}
               currency={currency}
               disabled={saving}
-              onChange={(m) => setDraftMode(m === savedMode ? null : m)}
+              onChange={(m) => {
+                setDraftMode(m === savedMode ? null : m);
+                // From 保留各幣別, picking 合併換算 strikes every saved rate (kept only with 復原),
+                // and picking 保留各幣別 again brings them back.
+                // Every currency's draft list goes with it (one left struck would delete its rates
+                // once the currency is picked again), and a list not loaded yet is left to the
+                // derivation of `storedRows`, never frozen empty.
+                if (savedMode === "per_currency") {
+                  setRowsByCurrency((prev) => {
+                    const next: Record<string, DraftRow[]> = {};
+                    for (const [c, r] of Object.entries(prev)) {
+                      next[c] = rowsForModeSwitch(r, m === "merged");
+                    }
+                    if (next[currency] === undefined && rates) {
+                      next[currency] = rowsForModeSwitch(
+                        rowsFromRates(rates, currency),
+                        m === "merged",
+                      );
+                    }
+                    return next;
+                  });
+                }
+              }}
             />
           </div>
         </Panel>
@@ -415,10 +479,8 @@ export function GroupRatesPage({
           }
           onFallback={(base, value) => onFallback(`${currency}:${base}`, value)}
           changes={changes}
-          applyToOld={applyToOld}
-          onApplyToOldChange={(base, apply) =>
-            setApplyToOld((prev) => ({ ...prev, [base]: apply }))
-          }
+          choices={choices}
+          onChoiceChange={(base, choice) => setChoices((prev) => ({ ...prev, [base]: choice }))}
           counts={counts}
           onCount={onCount}
           disabled={saving}

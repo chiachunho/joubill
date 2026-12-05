@@ -143,7 +143,7 @@ describe("changing a group's rates", () => {
         base: "JPY",
         quote: "TWD",
         rate: 0.22,
-        lockExisting: false,
+        existing: "auto",
       }),
     );
     await settle();

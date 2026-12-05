@@ -60,6 +60,13 @@ describe("resolveRate", () => {
     ).resolves.toBe(0.2);
   });
 
+  it("ignores the record's own rate for a currency a save is about to clear (preview)", async () => {
+    const cleared = { ...ctx(overrides), clearedPins: new Set(["JPY"]) };
+    await expect(resolveRate(pinned, "TWD", "2026-03-01", cleared)).resolves.toBe(0.2);
+    const other = { ...ctx(overrides), clearedPins: new Set(["KRW"]) };
+    await expect(resolveRate(pinned, "TWD", "2026-03-01", other)).resolves.toBe(0.25);
+  });
+
   it("uses the group rate for an unpinned record in either mode", async () => {
     const plain = { currency: "JPY", fxRate: null, fxQuote: null };
     for (const mode of ["merged", "per_currency"] as const) {

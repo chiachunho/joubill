@@ -7,6 +7,7 @@ import {
   diffRecords,
   isGroupEventPayload,
   isRateLockPayload,
+  pinsClearedLine,
   rateLockImpact,
   rateLockTouches,
   summariseRecord,
@@ -373,6 +374,42 @@ describe("rateLockImpact", () => {
 
   it("says so rather than rendering a dangling 影響", () => {
     expect(rateLockImpact({ expenses: 0, settlements: 0 })).toBe("沒有影響既有紀錄");
+  });
+});
+
+describe("rate_pins_cleared", () => {
+  it("names the currency, or the 結算貨幣 change that cleared every rate", () => {
+    expect(
+      changeHeading(
+        {
+          action: "rate_pins_cleared",
+          recordType: "group",
+          pinsCleared: { cause: "rate_changed", base: "JPY" },
+        },
+        true,
+      ),
+    ).toBe("清掉了 JPY 的單筆匯率");
+    expect(
+      changeHeading(
+        {
+          action: "rate_pins_cleared",
+          recordType: "group",
+          pinsCleared: { cause: "settlement_currency_changed", base: null },
+        },
+        true,
+      ),
+    ).toBe("改結算貨幣，清掉了單筆匯率");
+  });
+
+  it("gives a record its old rate on its own history, and counts on the feed", () => {
+    expect(
+      pinsClearedLine({
+        expenses: 2,
+        settlements: 1,
+        ownRate: { currency: "JPY", rate: 0.2, quote: "TWD" },
+      }),
+    ).toBe("原本 1 JPY = 0.2 TWD");
+    expect(pinsClearedLine({ expenses: 2, settlements: 1 })).toBe("影響 2 筆支出 · 1 筆還款");
   });
 });
 

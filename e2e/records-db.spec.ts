@@ -5,7 +5,7 @@ import { addExpense, addSettlement, editExpense, legs, type ExpenseBody } from "
  * The record write layer (`src/lib/records`, issue #148) against the real database. It moved
  * out of four route handlers without changing behaviour, so these cases pin what a second
  * caller (the MCP server) must not change: the order the checks answer in, the rows a refused
- * write leaves behind, the audit trail, and the dormant FX pin.
+ * write leaves behind, the audit trail, and the paused FX pin.
  */
 const GHOST_ID = 2_000_000_000; // a user id that is in no group
 
@@ -151,7 +151,7 @@ test.describe("Record writes (database)", () => {
     }
   });
 
-  test("a blank rate keeps a dormant pin unless the currency changes", async ({
+  test("a blank rate keeps a paused pin unless the currency changes", async ({
     authedPage,
     seeded,
     dbPool,
@@ -163,8 +163,16 @@ test.describe("Record writes (database)", () => {
       g,
       body(seeded.userId, seeded.partnerId, { currency: "USD", fxRate: 30 }),
     );
-    // Simulate the group default having changed since: the pin now names another currency.
-    await dbPool.query("UPDATE expenses SET fx_quote='JPY' WHERE id=$1", [id]);
+    // The group moves to 保留各幣別, which pauses the pin (issue #201). Set directly, with a
+    // group rate for each currency, so nothing needs a market rate. (A pin left by an old
+    // 結算貨幣 is no longer possible since issue #208, and the clearing migration, which another spec
+    // runs, would clear one.)
+    await dbPool.query("UPDATE groups SET settlement_mode='per_currency' WHERE id=$1", [g]);
+    await dbPool.query(
+      `INSERT INTO group_exchange_rates (group_id, base, quote, rate, created_by)
+       VALUES ($1, 'USD', 'TWD', 31, $2), ($1, 'EUR', 'TWD', 34, $2)`,
+      [g, seeded.userId],
+    );
     const pin = async () =>
       (await dbPool.query("SELECT fx_rate, fx_quote FROM expenses WHERE id=$1", [id])).rows[0];
 
@@ -175,7 +183,8 @@ test.describe("Record writes (database)", () => {
       body(seeded.userId, seeded.partnerId, { currency: "USD" }),
     );
     expect(sameCurrency.status(), await sameCurrency.text()).toBe(200);
-    expect((await pin()).fx_quote).toBe("JPY");
+    const paused = await pin();
+    expect([Number(paused.fx_rate), paused.fx_quote]).toEqual([30, "TWD"]);
 
     const otherCurrency = await editExpense(
       request,
