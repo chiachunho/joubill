@@ -100,14 +100,17 @@ export type RateLockPayload = {
 /**
  * Per-record rates cleared in one go (issue #208), logged once for the group like a rate lock.
  * `cause` says why: 「全部改用」 on a group rate change (`base` the currency, `rate` the new group
- * rate, null when it was deleted), a new 結算貨幣 (`base` null, every currency), or
- * the migration clearing what earlier 結算貨幣 changes left dormant (no actor). `cleared`
+ * rate, null when it was deleted), a new 結算貨幣 (`base` null, every currency), a switch from
+ * 保留各幣別 back to 合併換算 that keeps records at the rate they used there (`base` the currency,
+ * `rate` that rate, null when it was each day's market rate; the cleared rates were then replaced
+ * by it, or cleared to follow it as the group rate), or the migration clearing what earlier 結算貨幣 changes left dormant (no actor). `cleared`
  * keeps each record's rate as it was, so the number can still be looked up; the id lists let a
  * single record's history find the row, the same way as a rate lock.
  */
 export type RatePinsClearedPayload = {
   kind: "ratePinsCleared";
-  cause: "rate_changed" | "settlement_currency_changed" | "dormant_cleared";
+  cause:
+    "rate_changed" | "settlement_currency_changed" | "settlement_mode_changed" | "dormant_cleared";
   base: string | null;
   quote: string;
   rate: number | null;
@@ -535,6 +538,11 @@ export function changeHeading(entry: HeadingInput, withRecordName: boolean): str
         return "改結算貨幣，清掉了單筆匯率";
       }
       if (entry.pinsCleared?.cause === "dormant_cleared") return "清掉了暫停中的單筆匯率";
+      if (entry.pinsCleared?.cause === "settlement_mode_changed") {
+        return entry.pinsCleared.base
+          ? `改回合併換算，換掉了 ${entry.pinsCleared.base} 的單筆匯率`
+          : "改回合併換算，換掉了單筆匯率";
+      }
       return entry.pinsCleared?.base
         ? `清掉了 ${entry.pinsCleared.base} 的單筆匯率`
         : "清掉了單筆匯率";

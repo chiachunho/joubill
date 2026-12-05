@@ -28,17 +28,19 @@ import {
 import { apiErrorText, describeError } from "@/lib/api-error";
 import { FORMER_MEMBER, labelUser } from "@/lib/label";
 import {
+  askedGroups,
   autoRows,
+  DEFAULT_OLD_RECORD_CHOICES,
   type DraftRow,
-  type ExistingChoice,
-  existingToSend,
   keptRates,
   listedRates,
+  type OldRecordChoices,
   type OldRecordCounts,
+  oldRecordsToSend,
   parseRate,
   planRateChanges,
-  type RateChange,
-  rowsForModeSwitch,
+  questionsForChanges,
+  questionsForSwitchBack,
   rowsFromRates,
   SETTLEMENT_CURRENCY_PURPOSE,
   settlementCurrencyChangeHint,
@@ -72,7 +74,8 @@ import {
  * 結算方式 (issue #201) is part of the same draft. Picking the other one shows 儲存後，餘額會這樣變
  * above 儲存 (from `getSettlementPreview`) and, for 保留各幣別, adds a row for each currency in
  * use that has no rate yet. Under 保留各幣別 a rate applies to every record, so nothing asks
- * about old records, and a rate whose currency has records can't be deleted.
+ * about old records, and a rate whose currency has records can't be deleted. Switching back to
+ * 合併換算 keeps the list as it is and asks, per currency, what its old records use (issue #208).
  */
 export function GroupRatesPage({
   params,
@@ -104,8 +107,8 @@ export function GroupRatesPage({
    *  the rows so its arrival doesn't freeze an untouched list into a draft (which would then
    *  ignore the rates refetched behind a cached copy). */
   const [fallbacks, setFallbacks] = useState<Record<string, string>>({});
-  /** 「舊紀錄要用哪個匯率」 picks by currency; `keep` until one is made (issue #208). */
-  const [choices, setChoices] = useState<Record<string, ExistingChoice>>({});
+  /** 「舊紀錄要用哪個匯率」 picks by currency; both 「不變」 until one is made (issue #208). */
+  const [choices, setChoices] = useState<Record<string, OldRecordChoices>>({});
   /** Each changed currency's old records, by kind (undefined while loading). */
   const [counts, setCounts] = useState<Record<string, OldRecordCounts | undefined>>({});
   /**
@@ -141,13 +144,47 @@ export function GroupRatesPage({
   const pCurrency = draftCurrency ?? s?.settlementCurrency;
   const pModeChanging = pMode !== pSavedMode;
   const pCurrencyChanging = draftCurrency !== null && draftCurrency !== s?.settlementCurrency;
-  const pRows = s ? (rowsByCurrency[pCurrency!] ?? []) : [];
+  const pRates = ratesQuery.data;
+  const pRows = s
+    ? (rowsByCurrency[pCurrency!] ?? (pRates ? rowsFromRates(pRates.rates, pCurrency!) : []))
+    : [];
   // A switch to 保留各幣別 saves its typed rates in the PATCH, where the server fills the rows
   // left empty at today's market rate: they go to the preview as the plan's `rates`.
   const switchingToKept = pModeChanging && pMode === "per_currency";
   // A switch back to 合併換算 sends the rates it keeps in the PATCH, and the server deletes the
   // rest (issue #208): they go to the preview as the plan's `rates`, with no list edits on top.
   const switchingBackToMerged = pModeChanging && pMode === "merged";
+  // True while every record is being re-converted into a new settlement currency, or the group is
+  // (to be) on 保留各幣別 where a rate always applies to every record: nothing is asked or locked.
+  const pRewritesAll = pCurrencyChanging || switchedTo === pCurrency || pMode === "per_currency";
+  const pListed = pRows
+    .filter((r) => pMode === "per_currency" || !r.auto)
+    .map((r) => ({ ...r, fallback: fallbacks[`${pCurrency}:${r.base}`] ?? r.fallback }));
+  // 「舊紀錄要用哪個匯率」 (issue #208): under 合併換算 one question per changed rate; on a switch
+  // back, one per foreign currency with records.
+  const questions =
+    !s || pRewritesAll
+      ? []
+      : switchingBackToMerged
+        ? questionsForSwitchBack({
+            rows: pListed,
+            recordCounts: pRates?.recordCounts ?? {},
+            settlementCurrency: pCurrency!,
+          })
+        : questionsForChanges(planRateChanges(pListed).changes, pListed);
+  /**
+   * What each question sends, once its counts are known. A currency nobody is asked about is left
+   * out: it gets the save's own rule (`oldRecordsToSend`'s default), on both requests.
+   */
+  const oldRecords = questions.flatMap((q) => {
+    const n = counts[q.base];
+    if (!n) return [];
+    const asked = askedGroups(q, n);
+    if (!asked.followers && !asked.pinned) return [];
+    return [
+      { base: q.base, ...oldRecordsToSend(q, n, choices[q.base] ?? DEFAULT_OLD_RECORD_CHOICES) },
+    ];
+  });
   const typedRates = switchingToKept
     ? pRows.flatMap((r) => {
         const rate = r.removed || r.base === "" ? null : parseRate(r.input);
@@ -156,36 +193,20 @@ export function GroupRatesPage({
     : [];
   // Otherwise the list's own puts and deletions go out after the PATCH (or alone), so the preview
   // applies them on top: deleting a rate under 合併換算 sends its records back to their own day's
-  // market rate, and the box has to show that. A change whose old records keep their rate
-  // (合併換算, 「維持現在的匯率」) leaves every balance where it is, so it isn't sent; one whose
-  // records' own rates are cleared (「全部改用」) is sent with them in `clearPins`. Under
-  // 保留各幣別 only an unused currency can be deleted, which moves nothing.
-  const pRewritesAll =
-    pModeChanging || pCurrencyChanging || switchedTo === pCurrency || pMode === "per_currency";
+  // market rate, and the box has to show that. What 「舊紀錄要用哪個匯率」 keeps converting as now
+  // goes as `oldRecords`. Under 保留各幣別 only an unused currency can be deleted, which moves
+  // nothing.
   const rateEdits =
     switchingToKept || switchingBackToMerged
       ? null
       : (() => {
-          const { changes } = planRateChanges(
-            pRows
-              .filter((r) => pMode === "per_currency" || !r.auto)
-              .map((r) => ({ ...r, fallback: fallbacks[`${pCurrency}:${r.base}`] ?? r.fallback })),
-          );
-          const sent = (c: RateChange) =>
-            existingToSend({
-              choice: choices[c.base] ?? "keep",
-              counts: counts[c.base],
-              rewritesAll: pRewritesAll,
-            });
-          const moves = changes.filter((c) => sent(c) !== "keep");
-          const clearPins = moves.flatMap((c) => (sent(c) === "all" ? [c.base] : []));
+          const { changes } = planRateChanges(pListed);
           return {
-            put: moves.flatMap((c) => (c.kind === "put" ? [{ base: c.base, rate: c.rate }] : [])),
+            put: changes.flatMap((c) => (c.kind === "put" ? [{ base: c.base, rate: c.rate }] : [])),
             remove:
               pMode === "per_currency"
                 ? []
-                : moves.flatMap((c) => (c.kind === "delete" ? [c.base] : [])),
-            ...(clearPins.length > 0 && { clearPins }),
+                : changes.flatMap((c) => (c.kind === "delete" ? [c.base] : [])),
           };
         })();
   const rateListChanged = planRateChanges(pRows).changes.length > 0;
@@ -196,11 +217,12 @@ export function GroupRatesPage({
         pRows.map((r) => ({ ...r, fallback: fallbacks[`${pCurrency}:${r.base}`] ?? r.fallback })),
       )
     : typedRates;
-  const typedRatesJson = JSON.stringify({ rates: draftRates, rateEdits });
+  const typedRatesJson = JSON.stringify({ rates: draftRates, rateEdits, oldRecords });
   const debouncedRates = useDebounced(typedRatesJson, 400);
   const debounced = JSON.parse(debouncedRates) as {
     rates: typeof draftRates;
     rateEdits: typeof rateEdits;
+    oldRecords: typeof oldRecords;
   };
   const preview = useGetSettlementPreviewQuery(
     wantPreview
@@ -215,6 +237,7 @@ export function GroupRatesPage({
             (debounced.rateEdits.put.length > 0 || debounced.rateEdits.remove.length > 0) && {
               rateEdits: debounced.rateEdits,
             }),
+          ...(debounced.oldRecords.length > 0 && { oldRecords: debounced.oldRecords }),
         }
       : skipToken,
   );
@@ -239,17 +262,9 @@ export function GroupRatesPage({
   const recordCounts = ratesQuery.data?.recordCounts ?? {};
   // For a new settlement currency, the saved rates already quoted in it (kept from before rates
   // were deleted on a currency change) survive the save and apply again, so they are listed.
-  // A list first loaded after a switch back to 合併換算 starts struck, like one switched with it.
   const storedRows: DraftRow[] | null =
     rowsByCurrency[currency] ??
-    (rates
-      ? rowsForModeSwitch(
-          rowsFromRates(rates, currency),
-          savedMode === "per_currency" && mode === "merged",
-        )
-      : currencyChanging
-        ? []
-        : null);
+    (rates ? rowsFromRates(rates, currency) : currencyChanging ? [] : null);
   // Switching to 保留各幣別 lists every currency in use; rows it added go again when switched back.
   const draftRows: DraftRow[] | null =
     storedRows === null
@@ -270,11 +285,8 @@ export function GroupRatesPage({
     })) ?? null;
   const { changes, invalid } = planRateChanges(rows ?? []);
 
-  // 儲存 waits for the counts: they decide whether old records are locked.
-  // True while every record is being re-converted into a new default, or the group is (to be) on
-  // 保留各幣別 where a rate always applies to every record: no old-records box, no lock.
-  const rewritingAll = currencyChanging || switchedTo === currency || modeChanging || perCurrency;
-  const impactReady = rewritingAll || changes.every((c) => counts[c.base] !== undefined);
+  // 儲存 waits for the counts: they decide what the old records are asked and sent.
+  const impactReady = questions.every((q) => counts[q.base] !== undefined);
   // The preview's numbers are what the save will do, so 儲存 waits for the current one, typed
   // rates included. A preview that failed (no market rate for some day) doesn't block the save,
   // which needs no such rate; the box says it couldn't preview.
@@ -315,26 +327,28 @@ export function GroupRatesPage({
           ...(timezoneChanging && { timezone }),
           ...(modeChanging && { settlementMode: mode }),
           ...(ratesWithSwitch?.length && { rates: ratesWithSwitch }),
+          ...(backToMerged && oldRecords.length > 0 && { oldRecords }),
         }).unwrap();
         if (currencyChanging) setSwitchedTo(currency);
       }
       for (const change of backToMerged ? [] : changes) {
         if (ratesWithSwitch && change.kind === "put") continue;
-        const existing = existingToSend({
-          choice: choices[change.base] ?? "keep",
-          counts: counts[change.base],
-          rewritesAll: rewritingAll,
-        });
+        // A currency nobody was asked about: its records follow, their own rates stay.
+        const old = oldRecords.find((o) => o.base === change.base) ?? {
+          followers: "change" as const,
+          pinned: "keep" as const,
+        };
+        const choice = { followers: old.followers, pinned: old.pinned };
         if (change.kind === "put") {
           await putRate({
             groupId: id,
             base: change.base,
             quote: currency,
             rate: change.rate,
-            existing,
+            ...choice,
           }).unwrap();
         } else {
-          await deleteRate({ groupId: id, base: change.base, quote: currency, existing }).unwrap();
+          await deleteRate({ groupId: id, base: change.base, quote: currency, ...choice }).unwrap();
         }
       }
       // Saved: the group page is where the new balances show, which says it went through better
@@ -433,26 +447,6 @@ export function GroupRatesPage({
               disabled={saving}
               onChange={(m) => {
                 setDraftMode(m === savedMode ? null : m);
-                // From 保留各幣別, picking 合併換算 strikes every saved rate (kept only with 復原),
-                // and picking 保留各幣別 again brings them back.
-                // Every currency's draft list goes with it (one left struck would delete its rates
-                // once the currency is picked again), and a list not loaded yet is left to the
-                // derivation of `storedRows`, never frozen empty.
-                if (savedMode === "per_currency") {
-                  setRowsByCurrency((prev) => {
-                    const next: Record<string, DraftRow[]> = {};
-                    for (const [c, r] of Object.entries(prev)) {
-                      next[c] = rowsForModeSwitch(r, m === "merged");
-                    }
-                    if (next[currency] === undefined && rates) {
-                      next[currency] = rowsForModeSwitch(
-                        rowsFromRates(rates, currency),
-                        m === "merged",
-                      );
-                    }
-                    return next;
-                  });
-                }
               }}
             />
           </div>
@@ -467,7 +461,6 @@ export function GroupRatesPage({
         <CustomRatesSection
           groupId={id}
           currency={currency}
-          rewritesAll={rewritingAll}
           perCurrency={perCurrency}
           recordCounts={recordCounts}
           rows={rows}
@@ -478,9 +471,9 @@ export function GroupRatesPage({
             }))
           }
           onFallback={(base, value) => onFallback(`${currency}:${base}`, value)}
-          changes={changes}
+          questions={questions}
           choices={choices}
-          onChoiceChange={(base, choice) => setChoices((prev) => ({ ...prev, [base]: choice }))}
+          onChoiceChange={(base, picked) => setChoices((prev) => ({ ...prev, [base]: picked }))}
           counts={counts}
           onCount={onCount}
           disabled={saving}

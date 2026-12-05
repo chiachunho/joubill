@@ -9,7 +9,13 @@ import { withAuth } from "@/lib/auth/route";
 import { loadGroupRateContext } from "@/lib/fx";
 import { withLegacyCurrency } from "@/lib/legacy-currency";
 import { n } from "@/lib/money";
-import { MAX_RATE } from "@/lib/rate-draft";
+import {
+  choicesFromExisting,
+  MAX_RATE,
+  OLD_RECORD_CHOICES,
+  type OldRecordChoice,
+  type OldRecordChoices,
+} from "@/lib/rate-draft";
 import {
   affectedCurrencyFor,
   applyRateLock,
@@ -145,11 +151,26 @@ function lockRefused(): NextResponse {
 }
 
 /**
- * What to do with the old records (issue #208): `existing` when sent, else the older
- * `lockExisting` / `?lock=1` (true = `keep`); `auto` when neither is.
+ * What to do with the old records (issue #208), one choice per group: `followers` (records
+ * without a rate of their own: `keep` pins them at their current rate, `change` lets them follow)
+ * and `pinned` (records with one: `keep` leaves it, `change` clears it). When neither is sent,
+ * the older `existing`, else `lockExisting` / `?lock=1` (true = `keep`), else `auto`.
  */
-function existingChoice(existing: ExistingChoice | undefined, lock: boolean | undefined) {
-  return existing ?? (lock ? "keep" : "auto");
+function oldRecordChoices(args: {
+  followers: OldRecordChoice | undefined;
+  pinned: OldRecordChoice | undefined;
+  existing: ExistingChoice | undefined;
+  lock: boolean | undefined;
+}): OldRecordChoices {
+  if (args.followers || args.pinned) {
+    return { followers: args.followers ?? "change", pinned: args.pinned ?? "keep" };
+  }
+  return choicesFromExisting(args.existing ?? (args.lock ? "keep" : "auto"));
+}
+
+/** The only choice 保留各幣別 takes: every record follows its one rate. */
+function followsOnly(c: OldRecordChoices): boolean {
+  return c.followers === "change" && c.pinned === "keep";
 }
 
 /**
@@ -207,6 +228,9 @@ const putSchema = z
     lockExisting: z.boolean().optional(),
     /** What happens to the old records (issue #208); wins over `lockExisting`. */
     existing: z.enum(EXISTING_CHOICES).optional(),
+    /** Per group of old records (issue #208); win over `existing`. */
+    followers: z.enum(OLD_RECORD_CHOICES).optional(),
+    pinned: z.enum(OLD_RECORD_CHOICES).optional(),
   })
   .refine((d) => d.base !== d.quote, { message: "base and quote must differ" });
 
@@ -220,26 +244,32 @@ export const PUT = withAuth(async (req: Request, { params }: Params) => {
     return NextResponse.json({ error: "invalid body" }, { status: 400 });
   }
   const { base, quote, rate } = body.data;
-  const existing = existingChoice(body.data.existing, body.data.lockExisting);
+  const choices = oldRecordChoices({
+    followers: body.data.followers,
+    pinned: body.data.pinned,
+    existing: body.data.existing,
+    lock: body.data.lockExisting,
+  });
 
   const group = await loadGroupMode(groupId);
   if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
-  if (existing !== "auto" && group.settlementMode === "per_currency") return lockRefused();
+  if (!followsOnly(choices) && group.settlementMode === "per_currency") return lockRefused();
 
   let plan: RateLockPlan | null = null;
   let cleared: ClearedPin[] = [];
-  if (existing === "keep") {
+  if (choices.followers === "keep") {
     const result = await planLockForPair(groupId, base, quote);
     if (result.error) return result.error;
     plan = result.plan;
   }
 
   const row = await db.transaction(async (tx) => {
-    // What was actually locked: the plan re-checked against the records as they are now.
-    if (plan) plan = await applyRateLock(tx, groupId, plan);
-    if (existing === "all") {
+    // Cleared first, so the lock below can't pin a record only to have its pin cleared.
+    if (choices.pinned === "change") {
       cleared = await clearPinsForPair(tx, groupId, { base, quote }, group.settlementCurrency);
     }
+    // What was actually locked: the plan re-checked against the records as they are now.
+    if (plan) plan = await applyRateLock(tx, groupId, plan);
     // One agreed rate per currency pair: an explicit inverse row would shadow
     // the derived inverse of the new rate and let the two directions drift
     // apart, so replace it.
@@ -311,10 +341,10 @@ const deleteSchema = z.object({
 });
 
 /**
- * Remove a group custom rate. With `?lock=1`, affected records are first
- * pinned at the rate being deleted (their current effective rate), so the
- * delete only changes how FUTURE records convert; without it, old records
- * fall back to market rates.
+ * Remove a group custom rate. With `?followers=keep` (or the older `existing=keep` / `lock=1`),
+ * affected records are first pinned at the rate being deleted (their current effective rate),
+ * so the delete only changes how FUTURE records convert; otherwise old records fall back to
+ * market rates. `?pinned=change` (or `existing=all`) also clears the records' own rates.
  */
 export const DELETE = withAuth(async (req: Request, { params }: Params) => {
   const auth = await getAuth(req);
@@ -330,22 +360,30 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
     return NextResponse.json({ error: "invalid base/quote" }, { status: 400 });
   }
   const { base, quote } = parsed.data;
-  const existingParam = z.enum(EXISTING_CHOICES).safeParse(url.searchParams.get("existing"));
-  if (url.searchParams.has("existing") && !existingParam.success) {
+  const param = <T extends string>(name: string, values: readonly [T, ...T[]]) => {
+    const parsed = z.enum(values).safeParse(url.searchParams.get(name));
+    return { ok: !url.searchParams.has(name) || parsed.success, value: parsed.data };
+  };
+  const existingParam = param("existing", EXISTING_CHOICES);
+  const followersParam = param("followers", OLD_RECORD_CHOICES);
+  const pinnedParam = param("pinned", OLD_RECORD_CHOICES);
+  if (!existingParam.ok || !followersParam.ok || !pinnedParam.ok) {
     return NextResponse.json({ error: "invalid existing" }, { status: 400 });
   }
-  const existing = existingChoice(
-    existingParam.success ? existingParam.data : undefined,
-    url.searchParams.get("lock") === "1",
-  );
-  const lock = existing === "keep";
+  const choices = oldRecordChoices({
+    followers: followersParam.value,
+    pinned: pinnedParam.value,
+    existing: existingParam.value,
+    lock: url.searchParams.get("lock") === "1",
+  });
+  const lock = choices.followers === "keep";
 
   // 保留各幣別: every record in a currency converts at its one group rate, so the rate of a
   // currency the group has records in can't go (its field can be changed instead).
   const group = await loadGroupMode(groupId);
   if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
   if (group.settlementMode === "per_currency") {
-    if (existing !== "auto") return lockRefused();
+    if (!followsOnly(choices)) return lockRefused();
   }
   // Checked again inside the delete's transaction, below, so a record written meanwhile counts.
   const guardedCurrency =
@@ -371,10 +409,10 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
         .where(and(eq(expenses.groupId, groupId), eq(expenses.currency, guardedCurrency)));
       if ((used?.n ?? 0) > 0) return true;
     }
-    if (plan) plan = await applyRateLock(tx, groupId, plan);
-    if (existing === "all") {
+    if (choices.pinned === "change") {
       cleared = await clearPinsForPair(tx, groupId, { base, quote }, group.settlementCurrency);
     }
+    if (plan) plan = await applyRateLock(tx, groupId, plan);
     await tx
       .delete(groupExchangeRates)
       .where(

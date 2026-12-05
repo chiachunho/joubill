@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { isDay } from "./day";
-import { MAX_RATE } from "./rate-draft";
+import { MAX_RATE, OLD_RECORD_CHOICES } from "./rate-draft";
 import { SETTLEMENT_MODES } from "./settlement-mode";
 import { isValidTimeZone } from "./timezone";
 
@@ -384,6 +384,17 @@ export const draftRatesSchema = z
     z.object({
       base: z.enum(SUPPORTED_CURRENCIES),
       rate: z.number().positive().max(MAX_RATE),
+    }),
+  )
+  .max(SUPPORTED_CURRENCIES.length);
+
+/** 「舊紀錄要用哪個匯率」 per currency (issue #208), on `PATCH …/settings` and its preview. */
+export const oldRecordsSchema = z
+  .array(
+    z.object({
+      base: z.enum(SUPPORTED_CURRENCIES),
+      followers: z.enum(OLD_RECORD_CHOICES),
+      pinned: z.enum(OLD_RECORD_CHOICES),
     }),
   )
   .max(SUPPORTED_CURRENCIES.length);

@@ -404,6 +404,105 @@ test.describe("結算方式: rates sent by old clients, and the 結算貨幣 eve
     expect((await balances(request, groupId)).get(seeded.userId)).toBeCloseTo(150 + 3000 + 4000, 2);
   });
 
+  /** A group rate of 40 for EUR, one record following it and one with its own 30, on 保留各幣別. */
+  async function pausedGroup(request: APIRequestContext, seeded: Seeded) {
+    const put = await request.put(`/api/groups/${seeded.groupId}/rates`, {
+      data: { base: "EUR", quote: "TWD", rate: 40 },
+    });
+    expect(put.ok(), await put.text()).toBe(true);
+    const plain = await lend(request, seeded, "EUR");
+    const own = await lend(request, seeded, "EUR", { fxRate: 30 });
+    await patchSettings(request, seeded.groupId, { settlementMode: "per_currency" });
+    // Both at the group's 40 (the 30 is paused); the seeded records leave the user +150.
+    expect((await balances(request, seeded.groupId)).get(seeded.userId)).toBeCloseTo(8150, 2);
+    return { plain, own };
+  }
+
+  test("a switch back deleting the rate can keep every old record at it (issue #208)", async ({
+    authedPage,
+    seeded,
+    dbPool,
+  }) => {
+    const { request } = authedPage;
+    const groupId = seeded.groupId;
+    const { plain, own } = await pausedGroup(request, seeded);
+
+    const body = {
+      settlementMode: "merged",
+      oldRecords: [{ base: "EUR", followers: "keep", pinned: "keep" }],
+    };
+    // Nothing moves, and the preview says so.
+    expect(afterOf(await preview(request, groupId, body)).get(seeded.userId)).toBeCloseTo(8150, 2);
+    await patchSettings(request, groupId, body);
+
+    expect(await groupRates(dbPool, groupId)).toEqual([]);
+    expect(await pin(dbPool, plain)).toEqual({ fxRate: 40, fxQuote: "TWD" });
+    // The record's own 30 is replaced by the 40 it used, and logged so it can be looked up.
+    expect(await pin(dbPool, own)).toEqual({ fxRate: 40, fxQuote: "TWD" });
+    expect((await balances(request, groupId)).get(seeded.userId)).toBeCloseTo(8150, 2);
+
+    const { rows: locks } = await dbPool.query(
+      `SELECT after FROM record_audit_log WHERE group_id = $1 AND action = 'rate_locked'`,
+      [groupId],
+    );
+    expect(locks).toHaveLength(1);
+    expect(locks[0].after).toMatchObject({ kind: "rateLock", base: "EUR", quote: "TWD", rate: 40 });
+    expect([...locks[0].after.expenseIds].sort()).toEqual([plain, own].sort());
+    const { rows: cleared } = await dbPool.query(
+      `SELECT after FROM record_audit_log WHERE group_id = $1 AND action = 'rate_pins_cleared'`,
+      [groupId],
+    );
+    expect(cleared).toHaveLength(1);
+    expect(cleared[0].after).toMatchObject({
+      kind: "ratePinsCleared",
+      cause: "settlement_mode_changed",
+      base: "EUR",
+      rate: 40,
+      expenseIds: [own],
+      cleared: [{ id: own, currency: "EUR", rate: 30, quote: "TWD" }],
+    });
+  });
+
+  for (const restore of [false, true]) {
+    test(`a switch back keeping the rate ${
+      restore ? "brings a paused own rate back" : "can leave a paused own rate out"
+    }`, async ({ authedPage, seeded, dbPool }) => {
+      const { request } = authedPage;
+      const groupId = seeded.groupId;
+      const { plain, own } = await pausedGroup(request, seeded);
+
+      const body = {
+        settlementMode: "merged",
+        rates: [{ base: "EUR", rate: 40 }],
+        oldRecords: [{ base: "EUR", followers: "change", pinned: restore ? "change" : "keep" }],
+      };
+      const expected = restore ? 150 + 4000 + 3000 : 8150;
+      expect(afterOf(await preview(request, groupId, body)).get(seeded.userId)).toBeCloseTo(
+        expected,
+        2,
+      );
+      await patchSettings(request, groupId, body);
+
+      expect(await groupRates(dbPool, groupId)).toEqual([{ base: "EUR", quote: "TWD", rate: 40 }]);
+      expect(await pin(dbPool, plain)).toEqual({ fxRate: null, fxQuote: null });
+      expect(await pin(dbPool, own)).toEqual(
+        restore ? { fxRate: 30, fxQuote: "TWD" } : { fxRate: null, fxQuote: null },
+      );
+      expect((await balances(request, groupId)).get(seeded.userId)).toBeCloseTo(expected, 2);
+      expect((await auditActions(dbPool, groupId)).includes("rate_locked")).toBe(false);
+    });
+  }
+
+  test("oldRecords are refused with a switch to 保留各幣別", async ({ authedPage, seeded }) => {
+    const res = await authedPage.request.patch(`/api/groups/${seeded.groupId}/settings`, {
+      data: {
+        settlementMode: "per_currency",
+        oldRecords: [{ base: "EUR", followers: "keep", pinned: "keep" }],
+      },
+    });
+    expect(res.status()).toBe(400);
+  });
+
   test("changing the settlement currency is logged once, and not when it stays", async ({
     authedPage,
     seeded,
@@ -491,6 +590,40 @@ test.describe("結算方式 in the App", () => {
       await expect(page.getByText("1 筆", { exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "刪除 HKD 自訂匯率" })).toHaveCount(0);
     });
+  });
+
+  test("switching back to 合併換算 keeps the rates and asks about the paused own rates", async ({
+    authedPage: page,
+    seeded,
+    dbPool,
+  }) => {
+    const { request } = page;
+    const put = await request.put(`/api/groups/${seeded.groupId}/rates`, {
+      data: { base: "EUR", quote: "TWD", rate: 40 },
+    });
+    expect(put.ok(), await put.text()).toBe(true);
+    await lend(request, seeded, "EUR");
+    const own = await lend(request, seeded, "EUR", { fxRate: 30 });
+    await patchSettings(request, seeded.groupId, { settlementMode: "per_currency" });
+
+    await page.goto(`/app/groups/${seeded.groupId}/settings/rates`);
+    await page.getByRole("radio", { name: /合併換算/ }).click();
+    // The rate stays listed, not struck (issue #208).
+    await expect(page.getByRole("textbox", { name: "1 EUR 換多少 TWD" })).toBeEnabled();
+    const chf = page.getByRole("group", { name: "EUR 40 留著", exact: true });
+    const paused = chf.getByRole("group", { name: /^自己填過匯率的（保留各幣別時暫停）/ });
+    await expect(paused.getByRole("radio", { name: /^不變，繼續用 40/ })).toBeChecked();
+    await paused.getByRole("radio", { name: /^恢復紀錄上的匯率/ }).check();
+
+    const save = page.getByRole("button", { name: "儲存" });
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(page).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}$`));
+    const { rows } = await dbPool.query("SELECT fx_rate FROM expenses WHERE id = $1", [own]);
+    expect(Number(rows[0].fx_rate)).toBe(30);
+    expect(await groupRates(dbPool, seeded.groupId)).toEqual([
+      { base: "EUR", quote: "TWD", rate: 40 },
+    ]);
   });
 
   test("the record forms have no rate field under 保留各幣別", async ({

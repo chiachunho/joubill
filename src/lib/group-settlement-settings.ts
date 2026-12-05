@@ -2,12 +2,23 @@ import { and, count, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { expenses, groupExchangeRates, groups } from "@/db/schema";
-import { ConflictError, NotFoundError } from "@/lib/auth/errors";
+import { ConflictError, HttpError, NotFoundError } from "@/lib/auth/errors";
 
-import { buildOverrideMap, type GroupRateContext, marketRate } from "./fx";
-import { clearedIds } from "./rate-lock";
+import { buildOverrideMap, type GroupRateContext, loadGroupRateContext, marketRate } from "./fx";
+import type { OldRecordChoice } from "./rate-draft";
+import {
+  applyPinOverwrite,
+  applyRateLock,
+  clearedIds,
+  type ClearedPin,
+  clearPins,
+  lockedIds,
+  planRateLock,
+  type RateLockPlan,
+} from "./rate-lock";
 import {
   type Actor,
+  logRateLock,
   logRatePinsCleared,
   logSettlementCurrencyChanged,
   logSettlementModeChanged,
@@ -34,8 +45,12 @@ import { applyRateEdits, planRates, type RateEdits, ratesAfter } from "./settlem
  *     for each foreign currency in use that has none. `draftRates` (what the person typed on
  *     the page) win over the market rate, for any currency.
  *   - Switching back to 合併換算 deletes the group's rates (issue #208), except the ones the save
- *     sends in `draftRates`: records go back to their own day's market rate, as before the switch.
- *     Per-record pins apply again.
+ *     sends in `draftRates`. Per currency, `oldRecords` says what its old records then use
+ *     (「舊紀錄要用哪個匯率」): records without a rate of their own (`followers`) `keep` the rate
+ *     they use now (pinned at it, unless the rate is kept as it is) or `change` to the rate kept
+ *     for them, else each day's market rate; records whose own rate is paused (`pinned`) `keep`
+ *     the rate they use now (their own rate replaced by it, or cleared when the group rate stays
+ *     as it is) or `change`, getting their own rate back. A currency not listed changes both.
  *   - A market rate that can't be fetched is left out (`unavailable`): that currency converts
  *     at each record's own day's market rate until `ensureGroupRate` succeeds on a later write.
  */
@@ -54,7 +69,19 @@ export type SettlementDraft = {
    * switch back to 合併換算 that also deletes rates shows the balances the save will leave.
    */
   rateEdits?: RateEdits;
+  /**
+   * 「舊紀錄要用哪個匯率」 per currency (issue #208). Taken only under 合併換算 with the
+   * 結算貨幣 unchanged: the PATCH applies it on a switch back from 保留各幣別; the preview also
+   * uses it for the list's own changes (which `PUT` / `DELETE …/rates` then apply).
+   */
+  oldRecords?: OldRecordsDraft;
 };
+
+export type OldRecordsDraft = Array<{
+  base: string;
+  followers: OldRecordChoice;
+  pinned: OldRecordChoice;
+}>;
 
 type GroupState = { settlementCurrency: string; settlementMode: SettlementMode; timeZone: string };
 
@@ -67,6 +94,10 @@ export type SettlementPlan = {
   unavailable: string[];
   /** The group's rates as they will be after the save, as rows. */
   finalRates: Array<{ base: string; quote: string; rate: number }>;
+  /** The group's rates before the save, as rows. */
+  storedRates: Array<{ base: string; quote: string; rate: number }>;
+  /** `draft.oldRecords`, checked. */
+  oldRecords: OldRecordsDraft;
 };
 
 /** Thrown for a draft that can't be saved; the routes answer it with 400. */
@@ -117,6 +148,16 @@ export async function planSettlementChange(
       throw new InvalidDraftError("a rate's base must differ from the settlement currency");
     }
   }
+  if (draft.oldRecords?.length) {
+    if (to.settlementMode !== "merged" || sc !== group.settlementCurrency) {
+      throw new InvalidDraftError(
+        "oldRecords are only taken under settlementMode merged with the settlement currency unchanged",
+      );
+    }
+    if (draft.oldRecords.some((r) => r.base === sc)) {
+      throw new InvalidDraftError("oldRecords name a currency other than the settlement currency");
+    }
+  }
 
   const stored = await db
     .select({
@@ -163,7 +204,57 @@ export async function planSettlementChange(
     writes,
     unavailable,
     finalRates: ratesAfter(kept, writes, sc),
+    storedRates: stored.map((r) => ({ ...r, rate: Number(r.rate) })),
+    oldRecords: draft.oldRecords ?? [],
   };
+}
+
+/** The rate `base` converts into `quote` at in `rates`, if one is there. */
+function rateIn(rates: SettlementPlan["finalRates"], base: string, quote: string): number | null {
+  return rates.find((r) => r.base === base && r.quote === quote)?.rate ?? null;
+}
+
+/**
+ * What a switch back to 合併換算 does to one currency's old records (issue #208), worked out
+ * before the transaction (a lock fetches market rates): the records to pin at the rate they use
+ * now, and whether the paused own rates are cleared (the group rate stays as it is) or
+ * overwritten with it.
+ */
+type OldRecordsWork = {
+  base: string;
+  /** The rate the records use now: the group rate, or null for each day's market rate. */
+  from: number | null;
+  followers: RateLockPlan | null;
+  pinned: RateLockPlan | null;
+  clearPinned: boolean;
+};
+
+async function planOldRecords(groupId: number, plan: SettlementPlan): Promise<OldRecordsWork[]> {
+  const backToMerged =
+    plan.from.settlementMode === "per_currency" && plan.to.settlementMode === "merged";
+  if (!backToMerged || plan.oldRecords.length === 0) return [];
+  const sc = plan.to.settlementCurrency;
+  const before = await loadGroupRateContext(groupId);
+  const work: OldRecordsWork[] = [];
+  for (const o of plan.oldRecords) {
+    const from = rateIn(plan.storedRates, o.base, sc);
+    const to = rateIn(plan.finalRates, o.base, sc);
+    const same = from !== null && from === to;
+    work.push({
+      base: o.base,
+      from,
+      followers:
+        o.followers === "keep" && !same
+          ? await planRateLock(groupId, o.base, sc, before, "unpinned")
+          : null,
+      pinned:
+        o.pinned === "keep" && !same
+          ? await planRateLock(groupId, o.base, sc, before, "pinned")
+          : null,
+      clearPinned: o.pinned === "keep" && same,
+    });
+  }
+  return work;
 }
 
 /**
@@ -180,9 +271,23 @@ export async function applySettlementChange(
   const modeChanges = to.settlementMode !== from.settlementMode;
   if (!currencyChanges && !modeChanges && plan.writes.length === 0) return;
   const sc = to.settlementCurrency;
+  let oldWork: OldRecordsWork[];
+  try {
+    oldWork = await planOldRecords(groupId, plan);
+  } catch {
+    // A record's day has no cached market rate and the FX API is unreachable.
+    throw new HttpError(502, "無法取得既有紀錄的歷史匯率，請稍後再試");
+  }
 
   let cleared: Array<{ id: number; type: string; currency: string; rate: number; quote: string }> =
     [];
+  /** Per currency, what a switch back actually wrote to its old records. */
+  const oldDone: Array<{
+    base: string;
+    from: number | null;
+    locked: RateLockPlan[];
+    replaced: ClearedPin[];
+  }> = [];
   await db.transaction(async (tx) => {
     // The plan was made from what the group was before the lock. If someone saved in between,
     // its rates and its "from" are stale: refuse rather than overwrite their change.
@@ -277,6 +382,19 @@ export async function applySettlementChange(
           },
         });
     }
+    // After the mode is written: the locks below check the group is on 合併換算.
+    for (const w of oldWork) {
+      const locked: RateLockPlan[] = [];
+      let replaced: ClearedPin[] = [];
+      if (w.clearPinned) replaced = await clearPins(tx, groupId, w.base, sc);
+      if (w.pinned) {
+        const done = await applyPinOverwrite(tx, groupId, w.pinned);
+        locked.push(done.written);
+        replaced = done.previous;
+      }
+      if (w.followers) locked.push(await applyRateLock(tx, groupId, w.followers));
+      oldDone.push({ base: w.base, from: w.from, locked, replaced });
+    }
   });
 
   const written = plan.writes.map((w) => ({ base: w.base, quote: sc, rate: w.rate }));
@@ -302,6 +420,30 @@ export async function applySettlementChange(
       from: from.settlementMode,
       to: to.settlementMode,
       rates: written,
+    });
+  }
+  for (const d of oldDone) {
+    const ids = d.locked.map(lockedIds);
+    const expenseIds = ids.flatMap((i) => i.expenseIds);
+    const settlementIds = ids.flatMap((i) => i.settlementIds);
+    if (expenseIds.length + settlementIds.length > 0) {
+      await logRateLock(groupId, actor, {
+        kind: "rateLock",
+        base: d.base,
+        quote: sc,
+        rate: d.from,
+        expenseIds,
+        settlementIds,
+      });
+    }
+    await logRatePinsCleared(groupId, actor, {
+      kind: "ratePinsCleared",
+      cause: "settlement_mode_changed",
+      base: d.base,
+      quote: sc,
+      rate: d.from,
+      cleared: d.replaced.map(({ id, currency, rate, quote }) => ({ id, currency, rate, quote })),
+      ...clearedIds(d.replaced),
     });
   }
 }
@@ -371,6 +513,16 @@ export async function previewSettlementChange(
         ),
       };
   const { from, to } = plan;
+  const backToMerged = from.settlementMode === "per_currency" && to.settlementMode === "merged";
+  const old = plan.oldRecords;
+  const keepFollowers = old.filter((o) => o.followers === "keep").map((o) => o.base);
+  // On a switch back 「不變」 keeps the paused own rates out (they convert as now); otherwise
+  // 「改用」 clears them.
+  const keepPinned = backToMerged ? old.filter((o) => o.pinned === "keep").map((o) => o.base) : [];
+  const clearedByChoice = backToMerged
+    ? []
+    : old.filter((o) => o.pinned === "change").map((o) => o.base);
+  const clearedByList = [...(draft.rateEdits?.clearPins ?? []), ...clearedByChoice];
   const afterCtx: GroupRateContext = {
     overrides: buildOverrideMap(
       draft.rateEdits
@@ -383,9 +535,16 @@ export async function previewSettlementChange(
     // whose old records the list clears (「全部改用」).
     ...(from.settlementCurrency !== to.settlementCurrency
       ? { clearedPins: new Set(await currenciesInUse(groupId)) }
-      : draft.rateEdits?.clearPins?.length
-        ? { clearedPins: new Set(draft.rateEdits.clearPins) }
+      : clearedByList.length > 0
+        ? { clearedPins: new Set(clearedByList) }
         : {}),
+    ...((keepFollowers.length > 0 || keepPinned.length > 0) && {
+      frozen: {
+        before: await loadGroupRateContext(groupId),
+        followers: new Set(keepFollowers),
+        pinned: new Set(keepPinned),
+      },
+    }),
   };
   const currencyChanges = from.settlementCurrency !== to.settlementCurrency;
   const [before, after, pinsBefore, pinsAfter, clearedPins] = await Promise.all([

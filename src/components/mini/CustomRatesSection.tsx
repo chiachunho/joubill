@@ -18,16 +18,18 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  askedGroups,
+  DEFAULT_OLD_RECORD_CHOICES,
   type DraftRow,
-  type ExistingChoice,
-  existingLegend,
-  existingOptions,
-  existingOptionText,
   fmtRate,
+  groupTitle,
+  OLD_RECORD_CHOICES,
+  type OldRateQuestion,
+  type OldRecordChoices,
   type OldRecordCounts,
+  oldRecordOptionText,
   pickableCurrencies,
-  type RateChange,
-  shownChoice,
+  questionLegend,
 } from "@/lib/rate-draft";
 import { SUPPORTED_CURRENCIES } from "@/lib/zod";
 import { useGetEffectiveRateQuery } from "@/store/api";
@@ -36,11 +38,6 @@ type Props = {
   groupId: string;
   /** The settlement currency as it will be saved: every rate here converts into it. */
   currency: string;
-  /**
-   * True when no old record keeps its rate, so nothing is asked about them: a new settlement
-   * currency or 結算方式 not saved yet, or a group on 保留各幣別, where a rate applies to all.
-   */
-  rewritesAll: boolean;
   /** 保留各幣別 (saved or drafted): a currency with records shows 「N 筆」 and can't be deleted. */
   perCurrency: boolean;
   /** Records per currency (`GET …/rates`). */
@@ -51,11 +48,14 @@ type Props = {
   onRowsChange: (update: (rows: DraftRow[]) => DraftRow[]) => void;
   /** Today's market rate for a row's currency, once known: the page keeps it beside the rows. */
   onFallback: (base: string, fallback: string) => void;
-  /** What 儲存 will send, from `planRateChanges`. */
-  changes: RateChange[];
-  /** The picks in 「舊紀錄要用哪個匯率」, by currency; `keep` when none was made. */
-  choices: Record<string, ExistingChoice>;
-  onChoiceChange: (base: string, choice: ExistingChoice) => void;
+  /**
+   * 「舊紀錄要用哪個匯率」, one per currency whose old records a save reaches (issue #208); empty
+   * when nothing is asked (a new 結算貨幣, or 保留各幣別, where a rate applies to every record).
+   */
+  questions: OldRateQuestion[];
+  /** The picks, by currency; both 「不變」 until one is made. */
+  choices: Record<string, OldRecordChoices>;
+  onChoiceChange: (base: string, choices: OldRecordChoices) => void;
   /** Each changed currency's old records, by kind; undefined while loading. */
   counts: Record<string, OldRecordCounts | undefined>;
   onCount: (base: string, counts: OldRecordCounts | undefined) => void;
@@ -74,13 +74,12 @@ let nextKey = 0;
 export function CustomRatesSection({
   groupId,
   currency,
-  rewritesAll,
   perCurrency,
   recordCounts,
   rows,
   onRowsChange,
   onFallback,
-  changes,
+  questions,
   choices,
   onChoiceChange,
   counts,
@@ -89,11 +88,12 @@ export function CustomRatesSection({
 }: Props) {
   // Records in a currency other than the settlement currency, which under 保留各幣別 need a rate.
   const hasForeign = Object.entries(recordCounts).some(([c, n]) => c !== currency && n > 0);
-  // When every record is re-converted anyway, nothing is asked.
-  const probed = rewritesAll ? [] : changes;
-  const affected = probed.filter((c) => {
-    const n = counts[c.base];
-    return n !== undefined && existingOptions(n).length > 0;
+  // A currency is shown once its counts say there is something to ask.
+  const affected = questions.filter((q) => {
+    const n = counts[q.base];
+    if (n === undefined) return false;
+    const asked = askedGroups(q, n);
+    return asked.followers || asked.pinned;
   });
 
   function update(key: string, patch: Partial<DraftRow>) {
@@ -175,39 +175,47 @@ export function CustomRatesSection({
         ))}
       </Panel>
 
-      {probed.map((c) => (
-        <ImpactProbe key={c.base} groupId={groupId} base={c.base} onCount={onCount} />
+      {questions.map((q) => (
+        <ImpactProbe key={q.base} groupId={groupId} base={q.base} onCount={onCount} />
       ))}
 
       {affected.length > 0 && (
         <div className="space-y-4 mt-3 rounded-2xl border border-border bg-secondary/30 px-4 py-3">
           <p className="text-sm font-semibold">舊紀錄要用哪個匯率</p>
-          {affected.map((change) => {
-            const n = counts[change.base]!;
-            const picked = shownChoice(choices[change.base] ?? "keep", n);
+          {affected.map((q) => {
+            const n = counts[q.base]!;
+            const asked = askedGroups(q, n);
+            const picked = choices[q.base] ?? DEFAULT_OLD_RECORD_CHOICES;
             return (
-              <fieldset key={change.base} className="flex flex-col gap-2 text-sm">
-                <legend className="mb-1 font-medium">
-                  <span className="num">{existingLegend(change)}</span>
-                  <span className="ml-1.5 text-xs font-normal num text-muted-foreground">
-                    舊紀錄 {n.auto + n.pinned} 筆
-                  </span>
-                </legend>
-                {existingOptions(n).map((choice) => {
-                  const text = existingOptionText(change, n, choice);
-                  return (
-                    <RadioCard
-                      key={choice}
-                      name={`existing-${change.base}`}
-                      checked={picked === choice}
-                      onChange={() => onChoiceChange(change.base, choice)}
-                      disabled={disabled}
-                      hint={<span className="num">{text.hint}</span>}
-                    >
-                      <span className="num">{text.label}</span>
-                    </RadioCard>
-                  );
-                })}
+              <fieldset key={q.base} className="space-y-3 text-sm">
+                <legend className="mb-1 font-medium num">{questionLegend(q)}</legend>
+                {(["followers", "pinned"] as const)
+                  .filter((group) => asked[group])
+                  .map((group) => (
+                    <fieldset key={group} className="flex flex-col gap-2">
+                      <legend className="mb-1 text-sm font-medium">
+                        {groupTitle(q, group)}
+                        <span className="ml-1.5 text-xs font-normal num text-muted-foreground">
+                          {group === "followers" ? n.auto : n.pinned} 筆
+                        </span>
+                      </legend>
+                      {OLD_RECORD_CHOICES.map((choice) => {
+                        const text = oldRecordOptionText(q, n, group, choice);
+                        return (
+                          <RadioCard
+                            key={choice}
+                            name={`old-${q.base}-${group}`}
+                            checked={picked[group] === choice}
+                            onChange={() => onChoiceChange(q.base, { ...picked, [group]: choice })}
+                            disabled={disabled}
+                            hint={text.hint && <span className="num">{text.hint}</span>}
+                          >
+                            <span className="num">{text.label}</span>
+                          </RadioCard>
+                        );
+                      })}
+                    </fieldset>
+                  ))}
               </fieldset>
             );
           })}

@@ -89,6 +89,16 @@ export type GroupRateContext = {
    * (「全部改用」), so the preview converts them as if they had none.
    */
   clearedPins?: ReadonlySet<string>;
+  /**
+   * Preview only (issue #208): records a save leaves converting as they do now (「不變」 in
+   * 舊紀錄要用哪個匯率), by currency: `followers` for records without a rate of their own for the
+   * quote, `pinned` for those with one. They resolve with `before`, the group's context today.
+   */
+  frozen?: {
+    before: GroupRateContext;
+    followers: ReadonlySet<string>;
+    pinned: ReadonlySet<string>;
+  };
 };
 
 /** Load a group's rate context (two small queries per request). */
@@ -289,6 +299,11 @@ export async function resolveRate(
   day: string,
   ctx: GroupRateContext,
 ): Promise<number> {
+  const frozen = ctx.frozen;
+  if (frozen) {
+    const group = pinnedRate(record, quote) != null ? frozen.pinned : frozen.followers;
+    if (group.has(record.currency)) return resolveRate(record, quote, day, frozen.before);
+  }
   const pin =
     usesRecordPins(ctx.mode) && !ctx.clearedPins?.has(record.currency)
       ? pinnedRate(record, quote)

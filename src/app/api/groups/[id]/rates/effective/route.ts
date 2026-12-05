@@ -36,7 +36,8 @@ const querySchema = z.object({
  * `affectedSettlements` — the group's existing records in `base` that a group
  * custom rate would re-convert (those without an applicable pinned rate).
  * `pinnedRecords` counts the ones that do have their own rate for that quote (issue #208): the
- * settings page offers to clear them too (「全部改用」). Always 0 under 保留各幣別, where pins are paused.
+ * settings page asks about them separately. Both are counted the same way under 保留各幣別, where
+ * the own rates are paused: the page asks about them on a switch back to 合併換算.
  * Used by the settings page to warn before saving or deleting a group rate;
  * the expense form omits it to skip the two COUNT queries.
  */
@@ -58,7 +59,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   const wantCounts = url.searchParams.get("counts") === "1";
 
   const [group] = await db
-    .select({ settlementCurrency: groups.settlementCurrency, mode: groups.settlementMode })
+    .select({ settlementCurrency: groups.settlementCurrency })
     .from(groups)
     .where(eq(groups.id, groupId));
   if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
@@ -91,8 +92,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
             // Refunds are converted like the expenses they came back on.
             inArray(expenses.type, ["expense", "refund"]),
             eq(expenses.currency, base),
-            // 保留各幣別 ignores pins: a group rate re-converts every record in `base`.
-            group.mode === "per_currency" ? undefined : noApplicablePin(expenses, quote),
+            noApplicablePin(expenses, quote),
           ),
         ),
       db
@@ -103,22 +103,20 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
             eq(expenses.groupId, groupId),
             eq(expenses.type, "settlement"),
             eq(expenses.currency, base),
-            group.mode === "per_currency" ? undefined : noApplicablePin(expenses, quote),
+            noApplicablePin(expenses, quote),
           ),
         ),
-      group.mode === "per_currency"
-        ? Promise.resolve([{ count: 0 }])
-        : db
-            .select({ count: count() })
-            .from(expenses)
-            .where(
-              and(
-                eq(expenses.groupId, groupId),
-                eq(expenses.currency, base),
-                eq(expenses.fxQuote, quote),
-                isNotNull(expenses.fxRate),
-              ),
-            ),
+      db
+        .select({ count: count() })
+        .from(expenses)
+        .where(
+          and(
+            eq(expenses.groupId, groupId),
+            eq(expenses.currency, base),
+            eq(expenses.fxQuote, quote),
+            isNotNull(expenses.fxRate),
+          ),
+        ),
     ]);
     counts = {
       affectedExpenses: affected.count,
