@@ -5,6 +5,7 @@ import { expensePayers, expenseReceipts, expenseSplits, expenses } from "@/db/sc
 import { NotFoundError } from "@/lib/auth/errors";
 import { resolveRecordFx } from "@/lib/fx";
 import { ensureGroupRate, type NewGroupRate } from "@/lib/group-rate-auto";
+import { updateRecordNotice } from "@/lib/notify";
 import { logCreated, logUpdated } from "@/lib/record-mutation";
 import type { ExpenseInput } from "@/lib/zod";
 
@@ -146,12 +147,18 @@ export async function updateExpense(
     }
   });
 
-  // After the write, so a refused edit creates no rate. The card already re-rendered; the
-  // next one picks the rate up.
+  // After the write, so a refused edit creates no rate.
   const newRate =
     input.currency !== existing.currency
       ? await ensureGroupRate(groupId, input.currency, ctx.actor)
       : null;
+  // The card was redrawn inside logUpdated, before this rate existed, so its ≈ line used the
+  // record's day's market rate. Draw it once more now that the balance uses the group rate.
+  // Only an edit: a card that isn't there now isn't posted for this.
+  if (newRate?.rate != null) {
+    const api = apiOf(ctx);
+    if (api) await updateRecordNotice(api, expenseId, { repost: false });
+  }
 
   // A refund shared back in this expense's proportions follows the new split.
   await syncRefundsOf(expenseId, ctx);

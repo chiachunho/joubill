@@ -98,7 +98,10 @@ quote }`, quote = the settlement currency) and `get_balance` adds each balance's
   `plannedGroupRate` (`src/lib/group-rate-auto.ts`, the same check without the insert), a real
   write reports what `createExpense` / `createSettlement` / `createRefund` / the `update*`
   functions return as `newRate`. `rate: null` means the rate was needed but could not be created
-  (today's market rate could not be fetched; after a write, also a failed insert). The key is absent when nothing is involved, so 合併換算 results are as
+  (today's market rate could not be fetched; after a write, also a failed insert). A database error
+  in the dry run's check is a tool error, not a missing `newRates`, so a dry run never lists less
+  than the write will do. After an App or MCP edit that creates a rate, `updateExpense` redraws the
+  card once more (edit only), since `logUpdated` drew it before the rate existed. The key is absent when nothing is involved, so 合併換算 results are as
   before. The sentence (`newRatesNote`, `src/lib/mcp/new-rates.ts`) holds only codes and numbers.
 - **Agent-facing text** (issue #151): the server `instructions` live in `src/lib/mcp/instructions.ts`,
   every tool has a description saying when to use it and its defaults, and every write tool takes

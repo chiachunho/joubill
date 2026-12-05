@@ -16,10 +16,14 @@ const fake = vi.hoisted(() => ({
   rows: new Map<unknown, Row[]>(),
   inserted: [] as Row[],
   conflict: false,
+  dbDown: false,
 }));
 
 vi.mock("@/db", () => {
-  const rows = (table: unknown) => Promise.resolve(fake.rows.get(table) ?? []);
+  const rows = (table: unknown) =>
+    fake.dbDown
+      ? Promise.reject(new Error("db down"))
+      : Promise.resolve(fake.rows.get(table) ?? []);
   const db = {
     select: () => ({
       from: (table: unknown) => ({
@@ -57,6 +61,7 @@ beforeEach(() => {
   fake.rows.clear();
   fake.inserted.length = 0;
   fake.conflict = false;
+  fake.dbDown = false;
   vi.mocked(marketRate).mockReset().mockResolvedValue(0.21);
   vi.mocked(logGroupRateCreated).mockClear();
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -84,6 +89,13 @@ describe("plannedGroupRate", () => {
     group("per_currency", true);
     expect(await plannedGroupRate(7, "JPY")).toBeNull();
     expect(marketRate).not.toHaveBeenCalled();
+  });
+});
+
+describe("plannedGroupRate on a database error", () => {
+  it("throws, so the dry run fails instead of listing nothing", async () => {
+    fake.dbDown = true;
+    await expect(plannedGroupRate(7, "JPY")).rejects.toThrow();
   });
 });
 

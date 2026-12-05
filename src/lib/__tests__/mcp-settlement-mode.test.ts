@@ -247,6 +247,20 @@ describe("newRates on writes", () => {
     expect(summary).toContain("market rate could not be fetched");
   });
 
+  it("a dry run whose rate check fails is a tool error, not a preview without newRates", async () => {
+    openAs("per_currency");
+    vi.mocked(plannedGroupRate).mockRejectedValue(new Error("db down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await tools.get("add_expense")!({
+      groupId: 7,
+      amount: 1000,
+      currency: "JPY",
+      dryRun: true,
+    });
+    expect(res.isError).toBe(true);
+    expect(res.structuredContent).toMatchObject({ error: { code: "internal" } });
+  });
+
   it("a dry run with nothing to create has no newRates", async () => {
     openAs("merged");
     const { summary, data } = await callTool("add_expense", {

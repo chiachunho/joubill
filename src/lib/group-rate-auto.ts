@@ -59,21 +59,19 @@ async function rateNeeded(
 /**
  * What `ensureGroupRate` would create for a write in `currency`, without writing anything:
  * the MCP write tools' dry runs list it so the agent can tell the user before confirming.
- * Never throws; a market rate that can't be fetched comes back as `rate: null`.
+ * A market rate that can't be fetched comes back as `rate: null`. A database error is thrown,
+ * not swallowed: a dry run that quietly listed nothing would let the user confirm a write
+ * that then creates a rate they were never shown (the tool answers an error and the agent
+ * retries the dry run).
  */
 export async function plannedGroupRate(
   groupId: number,
   currency: string,
 ): Promise<NewGroupRate | null> {
-  try {
-    const need = await rateNeeded(groupId, currency);
-    if (!need) return null;
-    const rate = await marketRate(need.base, need.quote, need.timeZone).catch(() => null);
-    return { base: need.base, quote: need.quote, rate };
-  } catch (err) {
-    console.warn(`[fx] could not plan the ${currency} group rate for group ${groupId}:`, err);
-    return null;
-  }
+  const need = await rateNeeded(groupId, currency);
+  if (!need) return null;
+  const rate = await marketRate(need.base, need.quote, need.timeZone).catch(() => null);
+  return { base: need.base, quote: need.quote, rate };
 }
 
 /**
