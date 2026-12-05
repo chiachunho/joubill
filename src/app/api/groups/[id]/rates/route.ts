@@ -172,7 +172,8 @@ export const PUT = withAuth(async (req: Request, { params }: Params) => {
   }
 
   const row = await db.transaction(async (tx) => {
-    if (plan) await applyRateLock(tx, plan);
+    // What was actually locked: the plan re-checked against the records as they are now.
+    if (plan) plan = await applyRateLock(tx, groupId, plan);
     // One agreed rate per currency pair: an explicit inverse row would shadow
     // the derived inverse of the new rate and let the two directions drift
     // apart, so replace it.
@@ -205,8 +206,8 @@ export const PUT = withAuth(async (req: Request, { params }: Params) => {
   // One row for a change that rewrote many records: the user performed a single
   // group-level action, and fanning it out would bury the day's real edits.
   // The affected ids ride along so a single record's history can still explain
-  // why its converted amount moved.
-  if (plan) {
+  // why its converted amount moved. Nothing locked (every record moved on meanwhile) logs nothing.
+  if (plan && plan.lockedExpenses + plan.lockedSettlements > 0) {
     await logRateLock(
       groupId,
       { userId: auth.user.id, source: "app" },
@@ -291,7 +292,7 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
         .where(and(eq(expenses.groupId, groupId), eq(expenses.currency, guardedCurrency)));
       if ((used?.n ?? 0) > 0) return true;
     }
-    if (plan) await applyRateLock(tx, plan);
+    if (plan) plan = await applyRateLock(tx, groupId, plan);
     await tx
       .delete(groupExchangeRates)
       .where(
@@ -310,7 +311,7 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
     );
   }
 
-  if (plan) {
+  if (plan && plan.lockedExpenses + plan.lockedSettlements > 0) {
     // rate null: the agreed rate is gone, and the pins now hold what it was.
     await logRateLock(
       groupId,

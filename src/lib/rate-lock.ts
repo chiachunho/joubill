@@ -1,9 +1,11 @@
 import { and, type AnyColumn, eq, inArray, isNull, ne, or } from "drizzle-orm";
 
 import { db } from "@/db";
-import { expenses } from "@/db/schema";
+import { expenses, groups } from "@/db/schema";
+import { ConflictError } from "@/lib/auth/errors";
 
 import { getRate, type GroupRateContext } from "./fx";
+import type { SettlementMode } from "./settlement-mode";
 
 export { affectedCurrencyFor } from "./fx-shared";
 
@@ -115,18 +117,108 @@ export async function planRateLock(
   };
 }
 
-/** Write the pins from a plan. Call inside the same transaction as the rate change. */
-export async function applyRateLock(tx: DbTransaction, plan: RateLockPlan): Promise<void> {
-  for (const u of plan.expenseUpdates) {
+/** A record as it is inside the write transaction, read back to re-check the plan against it. */
+export type LockCandidate = {
+  id: number;
+  currency: string;
+  fxRate: string | null;
+  fxQuote: string | null;
+};
+
+/**
+ * Whether a plan still fits the group it was made for. The plan is made outside the write
+ * transaction (it fetches market rates), so the settlement currency or 結算方式 may have changed
+ * meanwhile: a pin written for the old quote would be dormant the moment it lands, and under
+ * 保留各幣別 there is nothing to lock.
+ */
+export function planFitsGroup(
+  plan: Pick<RateLockPlan, "quote">,
+  group: { settlementCurrency: string; settlementMode: SettlementMode },
+): boolean {
+  return group.settlementMode === "merged" && group.settlementCurrency === plan.quote;
+}
+
+/**
+ * The plan cut down to the records that still qualify, as they are now: still in the plan's
+ * currency (one moved to another currency would get this currency's rate), and still without
+ * a pin of their own for the plan's quote (one typed meanwhile is the person's, not the lock's).
+ * Mirrors `noApplicablePin`. A record that is gone simply drops out.
+ */
+export function prunePlan(plan: RateLockPlan, current: LockCandidate[]): RateLockPlan {
+  const still = new Set(
+    current
+      .filter(
+        (r) =>
+          r.currency === plan.base &&
+          (r.fxRate == null || r.fxQuote == null || r.fxQuote !== plan.quote),
+      )
+      .map((r) => r.id),
+  );
+  const prune = (updates: IdsByRate): IdsByRate =>
+    updates
+      .map((u) => ({ rate: u.rate, ids: u.ids.filter((id) => still.has(id)) }))
+      .filter((u) => u.ids.length > 0);
+  const expenseUpdates = prune(plan.expenseUpdates);
+  const settlementUpdates = prune(plan.settlementUpdates);
+  const total = (updates: IdsByRate) => updates.reduce((sum, u) => sum + u.ids.length, 0);
+  return {
+    ...plan,
+    expenseUpdates,
+    settlementUpdates,
+    lockedExpenses: total(expenseUpdates),
+    lockedSettlements: total(settlementUpdates),
+  };
+}
+
+/**
+ * Write the pins from a plan, inside the same transaction as the rate change, and return what
+ * was actually written (log and report that, not the plan).
+ *
+ * The plan was made before the transaction, so this re-checks it under row locks first: the
+ * group row (`FOR UPDATE`, the lock `applySettlementChange` takes too) must still be on
+ * 合併換算 in the plan's quote, else `ConflictError`; and each record is re-read `FOR UPDATE`
+ * and kept only if `prunePlan` still finds it lockable. Without this, a record whose currency
+ * was changed between planning and writing got the old currency's rate, and a rate typed
+ * meanwhile was overwritten (issue #208).
+ */
+export async function applyRateLock(
+  tx: DbTransaction,
+  groupId: number,
+  plan: RateLockPlan,
+): Promise<RateLockPlan> {
+  const [group] = await tx
+    .select({
+      settlementCurrency: groups.settlementCurrency,
+      settlementMode: groups.settlementMode,
+    })
+    .from(groups)
+    .where(eq(groups.id, groupId))
+    .for("update");
+  if (!group || !planFitsGroup(plan, group)) {
+    throw new ConflictError("the group's settings changed while saving; reload and try again");
+  }
+
+  const ids = [...lockedIds(plan).expenseIds, ...lockedIds(plan).settlementIds];
+  const current =
+    ids.length === 0
+      ? []
+      : await tx
+          .select({
+            id: expenses.id,
+            currency: expenses.currency,
+            fxRate: expenses.fxRate,
+            fxQuote: expenses.fxQuote,
+          })
+          .from(expenses)
+          .where(and(eq(expenses.groupId, groupId), inArray(expenses.id, ids)))
+          .for("update");
+  const written = prunePlan(plan, current);
+
+  for (const u of [...written.expenseUpdates, ...written.settlementUpdates]) {
     await tx
       .update(expenses)
-      .set({ fxRate: u.rate, fxQuote: plan.quote, updatedAt: new Date() })
-      .where(inArray(expenses.id, u.ids));
+      .set({ fxRate: u.rate, fxQuote: written.quote, updatedAt: new Date() })
+      .where(and(eq(expenses.groupId, groupId), inArray(expenses.id, u.ids)));
   }
-  for (const u of plan.settlementUpdates) {
-    await tx
-      .update(expenses)
-      .set({ fxRate: u.rate, fxQuote: plan.quote, updatedAt: new Date() })
-      .where(inArray(expenses.id, u.ids));
-  }
+  return written;
 }
