@@ -223,8 +223,10 @@ export function existingToSend(opts: {
   counts: OldRecordCounts | undefined;
   rewritesAll: boolean;
 }): ExistingChoice {
-  const { choice, counts, rewritesAll } = opts;
+  const { counts, rewritesAll } = opts;
   if (rewritesAll || !counts) return "auto";
+  // What the box shows as picked, so a pick made before the counts changed sends what it reads.
+  const choice = shownChoice(opts.choice, counts);
   if (choice === "keep") return counts.auto > 0 ? "keep" : "auto";
   if (choice === "all") return counts.pinned > 0 ? "all" : "auto";
   return "auto";

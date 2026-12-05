@@ -157,6 +157,14 @@ describe("existingToSend", () => {
       existingToSend({ choice: "all", counts: { auto: 9, pinned: 0 }, rewritesAll: false }),
     ).toBe("auto");
   });
+
+  it("sends what the box shows when the counts changed after the pick", () => {
+    // 「沒填匯率的改用」 picked, then every old record turned out to have its own rate: the box
+    // now reads 「全部改用」, so the rates are cleared.
+    expect(
+      existingToSend({ choice: "auto", counts: { auto: 0, pinned: 3 }, rewritesAll: false }),
+    ).toBe("all");
+  });
 });
 
 describe("existingOptionText", () => {

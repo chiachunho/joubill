@@ -239,9 +239,17 @@ export function GroupRatesPage({
   const recordCounts = ratesQuery.data?.recordCounts ?? {};
   // For a new settlement currency, the saved rates already quoted in it (kept from before rates
   // were deleted on a currency change) survive the save and apply again, so they are listed.
+  // A list first loaded after a switch back to 合併換算 starts struck, like one switched with it.
   const storedRows: DraftRow[] | null =
     rowsByCurrency[currency] ??
-    (rates ? rowsFromRates(rates, currency) : currencyChanging ? [] : null);
+    (rates
+      ? rowsForModeSwitch(
+          rowsFromRates(rates, currency),
+          savedMode === "per_currency" && mode === "merged",
+        )
+      : currencyChanging
+        ? []
+        : null);
   // Switching to 保留各幣別 lists every currency in use; rows it added go again when switched back.
   const draftRows: DraftRow[] | null =
     storedRows === null
@@ -427,14 +435,23 @@ export function GroupRatesPage({
                 setDraftMode(m === savedMode ? null : m);
                 // From 保留各幣別, picking 合併換算 strikes every saved rate (kept only with 復原),
                 // and picking 保留各幣別 again brings them back.
+                // Every currency's draft list goes with it (one left struck would delete its rates
+                // once the currency is picked again), and a list not loaded yet is left to the
+                // derivation of `storedRows`, never frozen empty.
                 if (savedMode === "per_currency") {
-                  setRowsByCurrency((prev) => ({
-                    ...prev,
-                    [currency]: rowsForModeSwitch(
-                      prev[currency] ?? (rates ? rowsFromRates(rates, currency) : []),
-                      m === "merged",
-                    ),
-                  }));
+                  setRowsByCurrency((prev) => {
+                    const next: Record<string, DraftRow[]> = {};
+                    for (const [c, r] of Object.entries(prev)) {
+                      next[c] = rowsForModeSwitch(r, m === "merged");
+                    }
+                    if (next[currency] === undefined && rates) {
+                      next[currency] = rowsForModeSwitch(
+                        rowsFromRates(rates, currency),
+                        m === "merged",
+                      );
+                    }
+                    return next;
+                  });
                 }
               }}
             />
