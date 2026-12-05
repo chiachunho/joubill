@@ -1,10 +1,10 @@
 /**
  * Allow `record_audit_log.actor_id` to be NULL (issue #208).
  *
- * Only the next release's migration that clears dormant per-record rates writes a row with
- * no person behind it (staged in `scripts/next-release/0012-clear-dormant-pins.ts`). That
- * clearing can't run in this release: its `rate_pins_cleared` rows would reach the previous
- * release, still serving while this one builds, whose activity feed can't read them.
+ * Only the migration that clears dormant per-record rates writes a row with no person
+ * behind it (`migrations/0012-clear-dormant-pins.ts`). That clearing ships a release after
+ * this one: its `rate_pins_cleared` rows would otherwise reach the previous release, still
+ * serving while this one builds, whose activity feed can't read them.
  *
  * Relaxing a constraint works against both releases: nothing writes NULL yet.
  * Idempotent: dropping NOT NULL twice is a no-op.
