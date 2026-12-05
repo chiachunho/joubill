@@ -1,5 +1,6 @@
 import { and, eq, inArray, lt, or } from "drizzle-orm";
 import { Composer, InlineKeyboard } from "grammy";
+import type { MessageEntity } from "grammy/types";
 
 import { db } from "@/db";
 import type { Group } from "@/db/schema";
@@ -173,7 +174,7 @@ async function resolveParticipants(
 export async function handleAddParsed(
   ctx: BotContext & { dbUser: NonNullable<BotContext["dbUser"]> },
   parsed: ParsedAdd,
-  entities: readonly import("grammy/types").MessageEntity[] = [],
+  entities: readonly MessageEntity[] = [],
   /** `group` is set for an /add typed in a private chat, which belongs to no group. */
   opts: { receiptFileId?: string; group?: Group } = {},
 ) {

@@ -65,7 +65,7 @@ export function EChart({
     let cancelled = false;
     let cleanupResize: (() => void) | undefined;
 
-    loadEcharts().then((echarts) => {
+    void loadEcharts().then((echarts) => {
       if (cancelled || !el) return;
       const inst = echarts.init(el, null, { renderer: "svg" });
       instanceRef.current = inst;

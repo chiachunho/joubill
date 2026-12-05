@@ -13,7 +13,7 @@ import { useTelegramBackButton } from "@/lib/use-tg-back-button";
 function useTelegramSelfPhoto(): string | null {
   const [photo, setPhoto] = useState<string | null>(null);
   useEffect(() => {
-    import("@twa-dev/sdk").then(({ default: WebApp }) => {
+    void import("@twa-dev/sdk").then(({ default: WebApp }) => {
       setPhoto(WebApp.initDataUnsafe.user?.photo_url ?? null);
     });
   }, []);

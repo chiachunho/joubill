@@ -868,7 +868,7 @@ export const api = baseApi.injectEndpoints({
       async onQueryStarted({ groupId }, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
-          dispatch(baseApi.util.upsertQueryData("getBeancountConfig", groupId, data));
+          void dispatch(baseApi.util.upsertQueryData("getBeancountConfig", groupId, data));
         } catch {
           // the page shows the error from the mutation itself
         }
@@ -890,7 +890,7 @@ export const api = baseApi.injectEndpoints({
       async onQueryStarted({ groupId }, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
-          dispatch(baseApi.util.upsertQueryData("getInvite", groupId, data));
+          void dispatch(baseApi.util.upsertQueryData("getInvite", groupId, data));
         } catch {
           // the panel shows the error from the mutation itself; the old code is still live
         }

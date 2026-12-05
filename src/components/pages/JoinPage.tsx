@@ -57,7 +57,7 @@ export function JoinPage({
       // or removed since this page loaded, and the preview is not otherwise invalidated.
       // A pick the new list no longer offers falls back to 都不是 on its own (`claimed`), while
       // one that is still listed survives a transient failure, so a retry still claims it.
-      refetch();
+      void refetch();
     }
   }
 

@@ -32,12 +32,53 @@ const config = [
     },
   },
   {
+    // Rules that need type information. The tsconfig must cover every file here (its
+    // `**/*.ts` skips dot-directories, hence the explicit `src/app/.well-known` entry).
+    files: ["**/*.{ts,tsx}"],
+    languageOptions: { parserOptions: { projectService: true } },
+    rules: {
+      // A promise nobody awaits or catches fails without a trace; mark a deliberate one `void`.
+      "@typescript-eslint/no-floating-promises": "error",
+      // JSX handlers (`onClick={async () => …}`) are left alone: React ignores the returned
+      // promise either way, and `() => void fn()` everywhere would only hide the same thing.
+      "@typescript-eslint/no-misused-promises": [
+        "error",
+        { checksVoidReturn: { attributes: false } },
+      ],
+      "@typescript-eslint/await-thenable": "error",
+      // A value added to a union must reach every switch over it (`default` opts out).
+      "@typescript-eslint/switch-exhaustiveness-check": [
+        "error",
+        { considerDefaultExhaustiveForUnions: true },
+      ],
+    },
+  },
+  {
+    rules: {
+      "@typescript-eslint/consistent-type-imports": ["error", { fixStyle: "inline-type-imports" }],
+      // Import cycles are checked by src/lib/__tests__/import-cycles.test.ts instead of
+      // `import/no-cycle`, which took over 80% of a two-minute lint run here.
+      "import/no-duplicates": "error",
+      eqeqeq: ["error", "smart"],
+    },
+  },
+  {
     // docs/design-system.md, enforced: radii and colours from the theme in src/app/globals.css,
     // no arbitrary font sizes or literal colours. Tests assert on what a user sees, not classes.
     files: ["src/**/*.{ts,tsx}", "mdx-components.tsx"],
     ignores: ["**/__tests__/**"],
     plugins: { design: designTokens },
     rules: { "design/tokens": "error" },
+  },
+  {
+    // `vi.importActual<typeof import("…")>()` is how Vitest types a partial mock.
+    files: ["**/__tests__/**", "e2e/**"],
+    rules: {
+      "@typescript-eslint/consistent-type-imports": [
+        "error",
+        { fixStyle: "inline-type-imports", disallowTypeAnnotations: false },
+      ],
+    },
   },
   {
     // Playwright fixtures take a callback named `use`, which the hooks rule

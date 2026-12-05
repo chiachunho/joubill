@@ -12,7 +12,7 @@ export function useTelegramBackButton(onBack: () => void) {
     let cleanup: (() => void) | undefined;
     let cancelled = false;
 
-    (async () => {
+    void (async () => {
       const { default: WebApp } = await import("@twa-dev/sdk");
       if (cancelled) return;
       WebApp.BackButton.onClick(onBack);

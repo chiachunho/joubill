@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 pnpm dev            # Next.js dev server on http://localhost:3000
 pnpm build          # Production build
 pnpm typecheck      # tsc --noEmit
-pnpm lint           # ESLint (flat config, eslint.config.mjs); also enforces import order (simple-import-sort), `pnpm lint --fix` sorts
+pnpm lint           # ESLint (flat config, eslint.config.mjs); also import order (simple-import-sort; `--fix` sorts) and type-aware promise rules
 pnpm format         # Prettier (writes)
 pnpm format:check   # Prettier (read-only; what PR check runs — keep the tree formatted)
 
@@ -475,7 +475,7 @@ Three things to keep in mind when touching this:
 
 - **Deletes must snapshot first.** Call `loadNoticeRecord` _before_ deleting the row — the record, its creator and its `notice_message_id` are gone afterwards. Both the bot's `del_exp` callback and the API's `DELETE` do this.
 - **The tombstone's attribution is load-bearing.** `formatDeletedNotice` names what went, who recorded it and who removed it. That is what stands in for the per-record owner lock this app deliberately doesn't have (see "Who may edit or delete a record") — don't quietly reduce it to "已刪除".
-- **Silence is inherited.** Messages are silent because the bot's api middleware (`src/bot/index.ts`) stamps `disable_notification: true` on every `send*` call. Nothing in `notify.ts` sets it explicitly, so removing that middleware would un-silence every one of them.
+- **Silence is inherited.** Messages are silent because `silenceSends` (`src/bot/api.ts`) stamps `disable_notification: true` on every `send*` call, both on the bot's own api and on `getBotApi()` (the handler-free api the records layer sends through, kept in a leaf module so the records layer never imports the bot's commands). Nothing in `notify.ts` sets it explicitly, so removing that transformer would un-silence every one of them.
 
 Deep links: the card's App 編輯 uses `?startapp=group_<chatId>_exp_<id>`, a settlement notice `_stl_<id>` — both parsed in `src/lib/auth/index.ts`, surfaced as `activeExpenseId` / `activeSettlementId` by `/api/me/groups`, and redirected in `GroupsHome` (`src/components/pages/GroupsHome.tsx`, shared by `/mini` and `/app`). A `startapp=join_<code>` link (`joinLink` in `deep-link.ts`) is the third payload: `parseStartParam` returns a `kind: "join"` result, `getAuth` carries only the normalised code as `inviteFromParam` (surfaced as `activeInviteCode`) and **never joins at auth time**, and `GroupsHome` sends the viewer to `<basePath>/join/<code>` so they see the preview and confirm. The ⊗ 刪除 button on both is the same `del_exp:<id>` callback, group-scoped and (per the policy above) not owner-gated.
 
@@ -644,6 +644,8 @@ Things that bite, in priority order:
 ### Testing
 
 Vitest with `vite-tsconfig-paths`. Tests live in `src/lib/__tests__/`, `src/lib/auth/__tests__/`, `src/components/**/__tests__/`, `src/bot/__tests__/`, `src/app/api/__tests__/` and `scripts/__tests__/` (the `.mjs` tools under `scripts/`). Pure lib functions are the bulk of the unit tests. The vitest config injects dummy env vars so modules that import `@/db` don't throw during test collection.
+
+**Import cycles** under `src/` fail `src/lib/__tests__/import-cycles.test.ts` (only load-time imports count, not `import type` or dynamic `import()`); it replaces ESLint's `import/no-cycle`, which made `pnpm lint` take minutes. A module both the bot and the records layer need is a leaf, like `src/bot/api.ts`.
 
 **API routes** are tested for invariants across the whole tree rather than one route at a time (`src/app/api/__tests__/route-guards.test.ts`), so a new route is covered without a new test: every route module declares the Node runtime and `force-dynamic`, and every handler under `/api/groups/[id]/**` answers 401 to a signed-out caller and 403 to a non-member **without touching the database** (`@/db` is a proxy that throws on any access, so a handler that queries before `assertGroupMember` fails, even when it swallows the error), and a case is generated only for the methods a module actually exports. A new dynamic segment needs a value in that file's `SEGMENT_VALUES`. What a route does after the guard is database work, which belongs in E2E (below).
 

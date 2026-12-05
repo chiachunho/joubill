@@ -76,7 +76,7 @@ export function useTelegramTheme() {
     let cancelled = false;
     let cleanup: (() => void) | undefined;
 
-    (async () => {
+    void (async () => {
       const { default: WebApp } = await import("@twa-dev/sdk");
       if (cancelled) return;
 

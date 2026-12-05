@@ -175,7 +175,7 @@ export function GroupSettings({
           label={label}
           disabled={busy}
           actions={[
-            !isPaused && { label: "暫停分帳", onSelect: () => toggleStatus(member) },
+            !isPaused && { label: "暫停分帳", onSelect: () => void toggleStatus(member) },
             member.isPlaceholder && { label: "改名", onSelect: () => setRenameTarget(member) },
             member.isPlaceholder && {
               label: "合併到真人成員…",

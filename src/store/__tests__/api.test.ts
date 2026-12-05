@@ -63,10 +63,10 @@ describe("record mutations", () => {
 
   async function subscribe(request: ReturnType<typeof fakeRequest>) {
     const store = makeStore(request);
-    store.dispatch(api.endpoints.getExpenses.initiate(7));
-    store.dispatch(api.endpoints.getBalance.initiate(7));
-    store.dispatch(api.endpoints.getStats.initiate({ groupId: 7, range: "6m" }));
-    store.dispatch(api.endpoints.getExpense.initiate({ groupId: 7, expenseId: 11 }));
+    void store.dispatch(api.endpoints.getExpenses.initiate(7));
+    void store.dispatch(api.endpoints.getBalance.initiate(7));
+    void store.dispatch(api.endpoints.getStats.initiate({ groupId: 7, range: "6m" }));
+    void store.dispatch(api.endpoints.getExpense.initiate({ groupId: 7, expenseId: 11 }));
     await settle();
     return store;
   }
@@ -102,7 +102,7 @@ describe("record mutations", () => {
   it("leaves another group's data alone", async () => {
     const request = fakeRequest({ ...routes, "/api/groups/8/balance": { balances: [] } });
     const store = await subscribe(request);
-    store.dispatch(api.endpoints.getBalance.initiate(8));
+    void store.dispatch(api.endpoints.getBalance.initiate(8));
     await settle();
 
     await store.dispatch(api.endpoints.createExpense.initiate({ groupId: 7, body: {} }));
@@ -131,9 +131,9 @@ describe("changing a group's rates", () => {
       "/api/groups/7/rates": { settlementCurrency: "TWD", rates: [] },
     });
     const store = makeStore(request);
-    store.dispatch(api.endpoints.getExpense.initiate({ groupId: 7, expenseId: 11 }));
-    store.dispatch(api.endpoints.getSettlement.initiate({ groupId: 7, settlementId: 12 }));
-    store.dispatch(api.endpoints.getRates.initiate(7));
+    void store.dispatch(api.endpoints.getExpense.initiate({ groupId: 7, expenseId: 11 }));
+    void store.dispatch(api.endpoints.getSettlement.initiate({ groupId: 7, settlementId: 12 }));
+    void store.dispatch(api.endpoints.getRates.initiate(7));
     await settle();
 
     request.mockClear();
@@ -169,7 +169,7 @@ describe("optimistic edits", () => {
       "/api/groups/7/members/2": () => new Promise((resolve) => (answer = resolve)),
     });
     const store = makeStore(request);
-    store.dispatch(api.endpoints.getMembers.initiate(7));
+    void store.dispatch(api.endpoints.getMembers.initiate(7));
     await settle();
 
     const pending = store.dispatch(
@@ -191,7 +191,7 @@ describe("optimistic edits", () => {
       "/api/groups/7/members/2": new Failure(403),
     });
     const store = makeStore(request);
-    store.dispatch(api.endpoints.getMembers.initiate(7));
+    void store.dispatch(api.endpoints.getMembers.initiate(7));
     await settle();
 
     await store.dispatch(
@@ -252,7 +252,7 @@ describe("optimistic edits", () => {
     // Group settings: 移出群組 is refused (the member is on records), then 改為暫停分帳.
     const server = membersServer(() => new Failure(409, { expenseCount: 1 }));
     const store = makeStore(server.request);
-    store.dispatch(api.endpoints.getMembers.initiate(7));
+    void store.dispatch(api.endpoints.getMembers.initiate(7));
     await settle();
 
     await store.dispatch(api.endpoints.removeMember.initiate({ groupId: 7, userId: 2 }));
@@ -271,7 +271,7 @@ describe("optimistic edits", () => {
     // used to be undone on screen when the read came back.
     const server = membersServer();
     const store = makeStore(server.request);
-    store.dispatch(api.endpoints.getMembers.initiate(7));
+    void store.dispatch(api.endpoints.getMembers.initiate(7));
     await settle();
 
     server.holdReads();
@@ -291,7 +291,7 @@ describe("optimistic edits", () => {
   it("refreshes the member list after a removal goes through", async () => {
     const server = membersServer();
     const store = makeStore(server.request);
-    store.dispatch(api.endpoints.getMembers.initiate(7));
+    void store.dispatch(api.endpoints.getMembers.initiate(7));
     await settle();
 
     await store.dispatch(api.endpoints.removeMember.initiate({ groupId: 7, userId: 2 }));
@@ -304,7 +304,7 @@ describe("optimistic edits", () => {
     // A lost response may come after the delete committed.
     const server = membersServer(() => new Failure(500));
     const store = makeStore(server.request);
-    store.dispatch(api.endpoints.getMembers.initiate(7));
+    void store.dispatch(api.endpoints.getMembers.initiate(7));
     await settle();
 
     await store.dispatch(api.endpoints.removeMember.initiate({ groupId: 7, userId: 2 }));
@@ -324,8 +324,8 @@ describe("optimistic edits", () => {
       "/api/groups/7/rates": { settlementCurrency: "TWD", rates: [] },
     });
     const store = makeStore(request);
-    store.dispatch(api.endpoints.getSettings.initiate(7));
-    store.dispatch(api.endpoints.getRates.initiate(7));
+    void store.dispatch(api.endpoints.getSettings.initiate(7));
+    void store.dispatch(api.endpoints.getRates.initiate(7));
     await settle();
 
     await store.dispatch(
@@ -353,7 +353,7 @@ describe("the beancount setting", () => {
         init?.method === "PUT" ? { config: saved } : { config: defaults },
     });
     const store = makeStore(request);
-    store.dispatch(api.endpoints.getBeancountConfig.initiate(7));
+    void store.dispatch(api.endpoints.getBeancountConfig.initiate(7));
     await settle();
     const current = () => api.endpoints.getBeancountConfig.select(7)(store.getState()).data;
     expect(current()).toEqual({ config: defaults });
@@ -380,7 +380,7 @@ describe("the beancount setting", () => {
       },
     });
     const store = makeStore(request);
-    store.dispatch(api.endpoints.getBeancountExportSummary.initiate({ groupId: 7, params }));
+    void store.dispatch(api.endpoints.getBeancountExportSummary.initiate({ groupId: 7, params }));
     await settle();
     const current = () =>
       api.endpoints.getBeancountExportSummary.select({ groupId: 7, params })(store.getState()).data;
@@ -483,7 +483,7 @@ describe("invites and new groups", () => {
       "/api/groups": { id: 9 },
     });
     const store = makeStore(request);
-    store.dispatch(api.endpoints.getMe.initiate());
+    void store.dispatch(api.endpoints.getMe.initiate());
     await settle();
 
     await store.dispatch(
@@ -505,8 +505,8 @@ describe("invites and new groups", () => {
       "/api/invites/K7M2QX9PAB/accept": { groupId: 9 },
     });
     const store = makeStore(request);
-    store.dispatch(api.endpoints.getMe.initiate());
-    store.dispatch(api.endpoints.getMembers.initiate(9));
+    void store.dispatch(api.endpoints.getMe.initiate());
+    void store.dispatch(api.endpoints.getMembers.initiate(9));
     await settle();
 
     await store.dispatch(api.endpoints.acceptInvite.initiate({ code: "K7M2QX9PAB" }));
@@ -522,7 +522,7 @@ describe("invites and new groups", () => {
       "/api/groups/9/invite": () => ({ code }),
     });
     const store = makeStore(request);
-    store.dispatch(api.endpoints.getInvite.initiate(9));
+    void store.dispatch(api.endpoints.getInvite.initiate(9));
     await settle();
 
     code = "CCCCCDDDDD";
@@ -545,7 +545,7 @@ describe("invites and new groups", () => {
       },
     });
     const store = makeStore(request);
-    store.dispatch(api.endpoints.getInvite.initiate(9));
+    void store.dispatch(api.endpoints.getInvite.initiate(9));
     await settle();
 
     await store.dispatch(api.endpoints.resetInvite.initiate({ groupId: 9 }));
@@ -566,7 +566,7 @@ describe("AI assistant connections", () => {
       "/api/me/mcp-connections/5": { ok: true },
     });
     const store = makeStore(request);
-    store.dispatch(api.endpoints.getMcpConnections.initiate());
+    void store.dispatch(api.endpoints.getMcpConnections.initiate());
     await settle();
     expect(reads(request, "/api/me/mcp-connections")).toBe(1);
 

@@ -126,7 +126,7 @@ export function usePushDevice(env: PwaEnv): PushDevice {
   useEffect(() => {
     if (support !== "supported") return;
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const reg = await navigator.serviceWorker.getRegistration("/");
         const sub = await reg?.pushManager.getSubscription();
