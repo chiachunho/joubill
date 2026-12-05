@@ -99,7 +99,7 @@ export type RateLockPayload = {
 
 /**
  * Per-record rates cleared in one go (issue #208), logged once for the group like a rate lock.
- * `cause` says why: 「全部改用」 on a group rate change (`base` the currency, `rate` the new group
+ * `cause` says why: 「改用」 for 自己填過匯率的 on a group rate change (`base` the currency, `rate` the new group
  * rate, null when it was deleted), a new 結算貨幣 (`base` null, every currency), a switch from
  * 保留各幣別 back to 合併換算 that keeps records at the rate they used there (`base` the currency,
  * `rate` that rate, null when it was each day's market rate; the cleared rates were then replaced

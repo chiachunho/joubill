@@ -145,9 +145,15 @@ export function GroupRatesPage({
   const pModeChanging = pMode !== pSavedMode;
   const pCurrencyChanging = draftCurrency !== null && draftCurrency !== s?.settlementCurrency;
   const pRates = ratesQuery.data;
-  const pRows = s
-    ? (rowsByCurrency[pCurrency!] ?? (pRates ? rowsFromRates(pRates.rates, pCurrency!) : []))
-    : [];
+  // As `rows` below shows them: under 保留各幣別 a row struck while the draft was on 合併換算
+  // comes back when its currency has records, so it must not read as a deletion here either.
+  const pRows = (
+    s ? (rowsByCurrency[pCurrency!] ?? (pRates ? rowsFromRates(pRates.rates, pCurrency!) : [])) : []
+  ).map((r) =>
+    r.removed && pMode === "per_currency" && r.saved && (pRates?.recordCounts[r.base] ?? 0) > 0
+      ? { ...r, removed: false }
+      : r,
+  );
   // A switch to 保留各幣別 saves its typed rates in the PATCH, where the server fills the rows
   // left empty at today's market rate: they go to the preview as the plan's `rates`.
   const switchingToKept = pModeChanging && pMode === "per_currency";

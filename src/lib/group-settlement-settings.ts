@@ -155,7 +155,9 @@ export async function planSettlementChange(
       );
     }
     if (draft.oldRecords.some((r) => r.base === sc)) {
-      throw new InvalidDraftError("oldRecords name a currency other than the settlement currency");
+      throw new InvalidDraftError(
+        "oldRecords must name a currency other than the settlement currency",
+      );
     }
   }
 
@@ -299,6 +301,31 @@ export async function applySettlementChange(
     if (!now) throw new NotFoundError("group not found");
     if (now.currency !== from.settlementCurrency || now.mode !== from.settlementMode) {
       throw new ConflictError("the group's settings changed while saving; reload and try again");
+    }
+    // The old records' locks were planned at the rates the group had then: a rate changed
+    // meanwhile would pin them at a rate they no longer use.
+    if (oldWork.length > 0) {
+      const nowRates = await tx
+        .select({ base: groupExchangeRates.base, rate: groupExchangeRates.rate })
+        .from(groupExchangeRates)
+        .where(
+          and(
+            eq(groupExchangeRates.groupId, groupId),
+            eq(groupExchangeRates.quote, sc),
+            inArray(
+              groupExchangeRates.base,
+              oldWork.map((w) => w.base),
+            ),
+          ),
+        );
+      for (const w of oldWork) {
+        const r = nowRates.find((x) => x.base === w.base);
+        if ((r ? Number(r.rate) : null) !== w.from) {
+          throw new ConflictError(
+            "the group's settings changed while saving; reload and try again",
+          );
+        }
+      }
     }
     await tx
       .update(groups)
@@ -532,7 +559,7 @@ export async function previewSettlementChange(
     timeZone: to.timeZone,
     mode: to.settlementMode,
     // A new 結算貨幣 clears every record's own rate (issue #208); otherwise only the currencies
-    // whose old records the list clears (「全部改用」).
+    // whose old records' own rates the list clears (`clearPins`, or 「改用」 in `oldRecords`).
     ...(from.settlementCurrency !== to.settlementCurrency
       ? { clearedPins: new Set(await currenciesInUse(groupId)) }
       : clearedByList.length > 0

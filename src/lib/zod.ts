@@ -397,7 +397,11 @@ export const oldRecordsSchema = z
       pinned: z.enum(OLD_RECORD_CHOICES),
     }),
   )
-  .max(SUPPORTED_CURRENCIES.length);
+  .max(SUPPORTED_CURRENCIES.length)
+  // One entry per currency: a second would lock or overwrite the same records again.
+  .refine((rows) => new Set(rows.map((r) => r.base)).size === rows.length, {
+    message: "oldRecords name a currency more than once",
+  });
 
 export type GroupCreateInput = z.infer<typeof groupCreateSchema>;
 

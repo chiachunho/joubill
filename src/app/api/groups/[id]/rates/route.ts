@@ -368,7 +368,7 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
   const followersParam = param("followers", OLD_RECORD_CHOICES);
   const pinnedParam = param("pinned", OLD_RECORD_CHOICES);
   if (!existingParam.ok || !followersParam.ok || !pinnedParam.ok) {
-    return NextResponse.json({ error: "invalid existing" }, { status: 400 });
+    return NextResponse.json({ error: "invalid existing, followers or pinned" }, { status: 400 });
   }
   const choices = oldRecordChoices({
     followers: followersParam.value,

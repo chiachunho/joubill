@@ -74,7 +74,7 @@ export function ratesAfter(
 export type RateEdits = {
   put: Array<{ base: string; rate: number }>;
   remove: string[];
-  /** Currencies whose records' own rates the save clears (「全部改用」, issue #208). */
+  /** Currencies whose records' own rates the save clears (older clients; the page sends `oldRecords`, issue #208). */
   clearPins?: string[];
 };
 

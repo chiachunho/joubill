@@ -188,7 +188,7 @@ export function CustomRatesSection({
             const picked = choices[q.base] ?? DEFAULT_OLD_RECORD_CHOICES;
             return (
               <fieldset key={q.base} className="space-y-3 text-sm">
-                <legend className="mb-1 font-medium num">{questionLegend(q)}</legend>
+                <legend className="font-medium num">{questionLegend(q)}</legend>
                 {(["followers", "pinned"] as const)
                   .filter((group) => asked[group])
                   .map((group) => (

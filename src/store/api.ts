@@ -350,7 +350,7 @@ const baseApi = createApi({
         rateEdits?: {
           put: Array<{ base: string; rate: number }>;
           remove: string[];
-          /** Currencies whose old records' own rates the save clears (「全部改用」). */
+          /** Currencies whose old records' own rates the save clears (older clients; the page sends `oldRecords`). */
           clearPins?: string[];
         };
         /** 「舊紀錄要用哪個匯率」 per currency (issue #208). */
