@@ -2,6 +2,7 @@ import { Bot } from "grammy";
 
 import { serverEnv } from "@/lib/env";
 
+import { silenceSends } from "./api";
 import { addCommand } from "./commands/add";
 import { appCommand } from "./commands/app";
 import { balanceCommand } from "./commands/balance";
@@ -37,14 +38,7 @@ export function getBot(): Bot<BotContext> {
 
   const bot = new Bot<BotContext>(serverEnv().TELEGRAM_BOT_TOKEN);
 
-  // Send all bot messages silently (no notification ping). Applies to every
-  // send* method unless the call explicitly sets disable_notification.
-  bot.api.config.use((prev, method, payload, signal) => {
-    if (method.startsWith("send") && payload && !("disable_notification" in payload)) {
-      (payload as Record<string, unknown>).disable_notification = true;
-    }
-    return prev(method, payload, signal);
-  });
+  silenceSends(bot.api);
 
   // Must precede registerUser: it upserts a groups row for the incoming chat id,
   // which would create an empty duplicate under the post-upgrade supergroup id.

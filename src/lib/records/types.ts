@@ -1,6 +1,6 @@
 import type { Api } from "grammy";
 
-import { getBot } from "@/bot";
+import { getBotApi } from "@/bot/api";
 import type { Actor } from "@/lib/record-mutation";
 
 /**
@@ -17,4 +17,4 @@ export type UpdateOptions = {
 
 /** The one place the records layer reaches for the bot. */
 export const apiOf = (ctx: RecordContext): Api | null =>
-  ctx.api === undefined ? getBot().api : ctx.api;
+  ctx.api === undefined ? getBotApi() : ctx.api;
