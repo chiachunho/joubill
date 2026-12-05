@@ -108,7 +108,7 @@ const afterOf = (p: Preview) =>
   new Map(p.balances.filter((b) => Math.abs(b.after) >= 0.005).map((b) => [b.userId, b.after]));
 
 test.describe("結算方式", () => {
-  test("switching back and forth moves balances, pausing and restoring a record's own rate", async ({
+  test("switching back and forth moves balances, pausing and restoring a record's own rate, and clears rates not kept", async ({
     authedPage,
     seeded,
     dbPool,
@@ -155,18 +155,18 @@ test.describe("結算方式", () => {
         { currency: "SGD", amount: 200 },
       ]);
 
-      // Back to 合併換算: the group rate stays (the unpinned record keeps using it) and the
-      // pinned record is back on its own 30.
+      // Back to 合併換算 with no rate kept (issue #208): the group rate goes, the unpinned record
+      // returns to its own day's market rate and the pinned one to its own 30.
       const toMerged = await preview(request, seeded.groupId, { settlementMode: "merged" });
       expect(toMerged.newRates).toEqual([]);
       expect(toMerged.pins).toEqual({ before: 0, after: 1 });
       expect(toMerged.balances.find((b) => b.userId === seeded.userId)?.after).toBeCloseTo(
-        150 + 100 * market[today] + 100 * 30,
+        150 + 100 * market[day] + 100 * 30,
         2,
       );
       await patchSettings(request, seeded.groupId, { settlementMode: "merged" });
       expect(await balances(request, seeded.groupId)).toEqual(afterOf(toMerged));
-      expect(await groupRates(dbPool, seeded.groupId)).toHaveLength(1);
+      expect(await groupRates(dbPool, seeded.groupId)).toEqual([]);
 
       // Both switches are in the feed; the rate added on the way is part of the first.
       expect(
@@ -201,35 +201,28 @@ test.describe("結算方式", () => {
     });
   });
 
-  test("switching back with a rate deleted previews the balance the save leaves", async ({
+  test("switching back keeps only the rates sent with it, and previews the balance it leaves", async ({
     authedPage,
     seeded,
     dbPool,
   }) => {
     const { request } = authedPage;
     const day = "2018-07-02";
-    await withMarketRates(dbPool, "SGD", { [day]: 20 }, async (market) => {
+    await withMarketRates(dbPool, "SGD", { [day]: 20 }, async () => {
       await lend(request, seeded, "SGD", { spentAt: day });
       await patchSettings(request, seeded.groupId, {
         settlementMode: "per_currency",
         rates: [{ base: "SGD", rate: 23.5 }],
       });
 
-      // The page sends the list's deletion with the switch; the record goes back to its day's
-      // market rate, not the group rate being deleted.
-      const p = await preview(request, seeded.groupId, {
-        settlementMode: "merged",
-        rateEdits: { put: [], remove: ["SGD"] },
-      });
-      expect(p.balances.find((b) => b.userId === seeded.userId)?.after).toBeCloseTo(
-        150 + 100 * market[day],
-        2,
-      );
-
-      // What 儲存 sends: the PATCH, then the DELETE (unlocked, everything is re-converted).
-      await patchSettings(request, seeded.groupId, { settlementMode: "merged" });
-      const del = await request.delete(`/api/groups/${seeded.groupId}/rates?base=SGD&quote=TWD`);
-      expect(del.ok(), await del.text()).toBe(true);
+      // The page sends the rows left unstruck as `rates`; a kept rate converts every record.
+      const kept = { settlementMode: "merged", rates: [{ base: "SGD", rate: 24 }] };
+      const p = await preview(request, seeded.groupId, kept);
+      expect(p.balances.find((b) => b.userId === seeded.userId)?.after).toBeCloseTo(150 + 2400, 2);
+      await patchSettings(request, seeded.groupId, kept);
+      expect(await groupRates(dbPool, seeded.groupId)).toEqual([
+        { base: "SGD", quote: "TWD", rate: 24 },
+      ]);
       expect(await balances(request, seeded.groupId)).toEqual(afterOf(p));
     });
   });
@@ -401,9 +394,13 @@ test.describe("結算方式: rates sent by old clients, and the 結算貨幣 eve
     expect(edit.ok(), await edit.text()).toBe(true);
     expect(await pin(dbPool, pinned)).toEqual({ fxRate: 30, fxQuote: "TWD" });
 
-    // Both records convert at the group's 40; back on 合併換算 the pin applies again.
+    // Both records convert at the group's 40; back on 合併換算 (keeping the 40) the pin applies
+    // again.
     expect((await balances(request, groupId)).get(seeded.userId)).toBeCloseTo(150 + 8000, 2);
-    await patchSettings(request, groupId, { settlementMode: "merged" });
+    await patchSettings(request, groupId, {
+      settlementMode: "merged",
+      rates: [{ base: "GBP", rate: 40 }],
+    });
     expect((await balances(request, groupId)).get(seeded.userId)).toBeCloseTo(150 + 3000 + 4000, 2);
   });
 
@@ -417,10 +414,25 @@ test.describe("結算方式: rates sent by old clients, and the 結算貨幣 eve
       (await auditActions(dbPool, seeded.groupId)).filter(
         (a) => a === "settlement_currency_changed",
       );
+    // A record with its own rate: the change clears it (issue #208), logged once for the group.
+    const pinned = await lend(request, seeded, "GBP", { fxRate: 30 });
     await patchSettings(request, seeded.groupId, { settlementCurrency: "TWD" });
     expect(await events()).toHaveLength(0);
+    expect(await pin(dbPool, pinned)).toEqual({ fxRate: 30, fxQuote: "TWD" });
     await patchSettings(request, seeded.groupId, { settlementCurrency: "USD" });
     expect(await events()).toHaveLength(1);
+    expect(await pin(dbPool, pinned)).toEqual({ fxRate: null, fxQuote: null });
+    const { rows: cleared } = await dbPool.query(
+      `SELECT after FROM record_audit_log WHERE group_id = $1 AND action = 'rate_pins_cleared'`,
+      [seeded.groupId],
+    );
+    expect(cleared).toHaveLength(1);
+    expect(cleared[0].after).toMatchObject({
+      kind: "ratePinsCleared",
+      cause: "settlement_currency_changed",
+      expenseIds: [pinned],
+      cleared: [{ id: pinned, currency: "GBP", rate: 30, quote: "TWD" }],
+    });
     const { rows } = await dbPool.query(
       `SELECT after FROM record_audit_log
         WHERE group_id = $1 AND action = 'settlement_currency_changed'`,

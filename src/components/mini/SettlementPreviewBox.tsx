@@ -13,7 +13,7 @@ import { SETTLEMENT_SWITCH_HELP_PATH } from "@/lib/settlement-mode";
  * 儲存後，餘額會這樣變 (issue #201): shown above 儲存 whenever the save would move a balance
  * (another 結算方式 or 結算貨幣, or a changed rate list), in place of a confirmation dialog. Each member's balance now, struck through, and after the save, in
  * bold, from `POST …/settings/preview` (the same planning the save uses, so the numbers are
- * the balances right after it). Styled like 「這些改動會碰到舊紀錄」.
+ * the balances right after it). Styled like 「舊紀錄要用哪個匯率」.
  */
 export function SettlementPreviewBox({
   explainsMode,
