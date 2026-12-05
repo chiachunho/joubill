@@ -1,6 +1,6 @@
 import { getBot } from "@/bot";
 import { botUsername } from "@/lib/bot-username";
-import { telegramChatId, type GroupChat } from "@/lib/chat";
+import { type GroupChat, telegramChatId } from "@/lib/chat";
 import { expenseLink } from "@/lib/deep-link";
 import { appUrl } from "@/lib/help-url";
 import { expenseEditPath } from "@/lib/record-path";

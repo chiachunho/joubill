@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
 import { Check, Copy, Hash, Link2Off } from "lucide-react";
+import { useState } from "react";
 
-import { Panel } from "@/components/mini/Panel";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { IconTile } from "@/components/mini/IconTile";
+import { Panel } from "@/components/mini/Panel";
 import { TelegramGlyph } from "@/components/TelegramIcon";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";

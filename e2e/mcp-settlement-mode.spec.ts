@@ -1,6 +1,6 @@
 import { todayIn } from "../src/lib/day";
-import { call, mkToken } from "./mcp";
 import { expect, test } from "./fixtures";
+import { call, mkToken } from "./mcp";
 
 // Issue #201 through MCP: under 保留各幣別, get_group lists the group rates, a write in a new
 // currency reports the rate it creates as newRates (in the dry run and after the write), and

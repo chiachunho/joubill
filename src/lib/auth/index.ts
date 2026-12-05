@@ -2,8 +2,8 @@ import { and, eq, gt, inArray } from "drizzle-orm";
 import { cookies } from "next/headers";
 
 import { db } from "@/db";
-import { groupMembers, groups, sessions, users } from "@/db/schema";
 import type { Group, User } from "@/db/schema";
+import { groupMembers, groups, sessions, users } from "@/db/schema";
 import { whereTelegramChat } from "@/lib/chat";
 import { parseStartParam } from "@/lib/deep-link";
 import { serverEnv } from "@/lib/env";

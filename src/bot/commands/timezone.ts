@@ -1,8 +1,8 @@
 import { Composer, InlineKeyboard } from "grammy";
 
 import { choice, GROUP_ONLY, TOAST } from "@/lib/buttons";
-import { labelUser } from "@/lib/label";
 import { changeGroupTimezone } from "@/lib/group-timezone";
+import { labelUser } from "@/lib/label";
 import {
   COMMON_TIME_ZONES,
   describeTimeZone,

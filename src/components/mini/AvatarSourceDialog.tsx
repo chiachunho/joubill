@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { Check, Loader2 } from "lucide-react";
+import { useState } from "react";
 
-import { Panel } from "@/components/mini/Panel";
 import { Avatar } from "@/components/mini/Avatar";
+import { Panel } from "@/components/mini/Panel";
 import {
   Dialog,
   DialogContent,

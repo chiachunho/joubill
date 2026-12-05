@@ -1,9 +1,9 @@
 import { randomBytes, randomInt } from "node:crypto";
 
 import { Pool } from "@neondatabase/serverless";
+import { type BrowserContext, type Page, test as base } from "@playwright/test";
 import { inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-serverless";
-import { test as base, type BrowserContext, type Page } from "@playwright/test";
 
 import * as schema from "../src/db/schema";
 import { requireTelegramChatId } from "../src/lib/chat";

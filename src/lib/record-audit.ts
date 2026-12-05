@@ -1,13 +1,13 @@
 import { isDay, snapshotDay } from "@/lib/day";
 import { labelUser } from "@/lib/label";
 import { fmtGrouped } from "@/lib/money";
-import { SETTLEMENT_MODE_LABEL, type SettlementMode } from "@/lib/settlement-mode";
 import {
-  RECORD_KIND_LABEL,
-  recordKind,
   type NoticeLeg,
   type NoticeRecord,
+  RECORD_KIND_LABEL,
+  recordKind,
 } from "@/lib/record-notice";
+import { SETTLEMENT_MODE_LABEL, type SettlementMode } from "@/lib/settlement-mode";
 
 /**
  * What the audit log stores and how a change is described.

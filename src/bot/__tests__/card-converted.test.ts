@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loadGroupRateContext, overrideKey, type GroupRateContext } from "@/lib/fx";
+import { type GroupRateContext, loadGroupRateContext, overrideKey } from "@/lib/fx";
 
 import { cardConverted } from "../expenseCard";
 

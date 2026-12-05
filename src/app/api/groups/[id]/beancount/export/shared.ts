@@ -1,6 +1,6 @@
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { BadRequestError } from "@/lib/auth/errors";
-import { parseBeancountRange, type BeancountRangeQuery } from "@/lib/beancount-range";
+import { type BeancountRangeQuery, parseBeancountRange } from "@/lib/beancount-range";
 import { requireId } from "@/lib/route-params";
 
 export type Params = { params: Promise<{ id: string }> };

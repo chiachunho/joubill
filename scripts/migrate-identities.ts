@@ -11,8 +11,8 @@ import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
 config({ path: ".env", quiet: true });
 
-import { isNotNull } from "drizzle-orm";
 import { neon } from "@neondatabase/serverless";
+import { isNotNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-http";
 
 import * as schema from "../src/db/schema.js";

@@ -1,17 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { ArrowLeft, Calendar as CalendarIcon, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
 
-import { GroupRateLine } from "@/components/mini/GroupRateLine";
-import type { SettlementMode } from "@/lib/settlement-mode";
+import { useAuthMode } from "@/components/AuthProvider";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
+import { ErrorNote } from "@/components/mini/ErrorNote";
+import { GroupRateLine } from "@/components/mini/GroupRateLine";
 import { MemberSelect } from "@/components/mini/MemberSelect";
+import { NoteBox, NoteToggle, useNoteToggle } from "@/components/mini/NoteField";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -23,10 +25,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { NoteBox, NoteToggle, useNoteToggle } from "@/components/mini/NoteField";
-import { ErrorNote } from "@/components/mini/ErrorNote";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -34,17 +33,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useAuthMode } from "@/components/AuthProvider";
-import { dayToLocalDate, localDateToDay } from "@/lib/day";
-import { apiErrorStatus, deleteErrorMessage, saveErrorMessage } from "@/lib/api-error";
-import { rateSourceLabel } from "@/lib/rate-source-label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { recordHistoryHref } from "@/lib/activity-link";
-import { stampLabel } from "@/lib/format";
+import { apiErrorStatus, deleteErrorMessage, saveErrorMessage } from "@/lib/api-error";
 import { viaText } from "@/lib/app-ui";
+import { dayToLocalDate, localDateToDay } from "@/lib/day";
+import { stampLabel } from "@/lib/format";
 import { FORMER_MEMBER, labelUser } from "@/lib/label";
-import { cn } from "@/lib/utils";
+import { rateSourceLabel } from "@/lib/rate-source-label";
+import type { SettlementMode } from "@/lib/settlement-mode";
 import { useTelegramBackButton } from "@/lib/use-tg-back-button";
-import { SUPPORTED_CURRENCIES, settlementFormSchema, type SettlementFormValues } from "@/lib/zod";
+import { cn } from "@/lib/utils";
+import { settlementFormSchema, type SettlementFormValues, SUPPORTED_CURRENCIES } from "@/lib/zod";
 import {
   useCreateSettlementMutation,
   useDeleteSettlementMutation,

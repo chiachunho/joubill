@@ -1,9 +1,8 @@
-import { after, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { getBot } from "@/bot";
-
 import { db } from "@/db";
 import { expenses, users } from "@/db/schema";
 import {

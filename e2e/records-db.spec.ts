@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { addExpense, addSettlement, editExpense, legs, type ExpenseBody } from "./helpers";
+import { addExpense, addSettlement, editExpense, type ExpenseBody, legs } from "./helpers";
 
 /**
  * The record write layer (`src/lib/records`, issue #148) against the real database. It moved

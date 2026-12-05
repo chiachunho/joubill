@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 
 import { db } from "@/db";
-import { expensePayers, expenseReceipts, expenseSplits, expenses } from "@/db/schema";
+import { expensePayers, expenseReceipts, expenses, expenseSplits } from "@/db/schema";
 import { NotFoundError } from "@/lib/auth/errors";
 import { resolveRecordFx } from "@/lib/fx";
 import { ensureGroupRate, type NewGroupRate } from "@/lib/group-rate-auto";
@@ -9,13 +9,13 @@ import { updateRecordNotice } from "@/lib/notify";
 import { logCreated, logUpdated } from "@/lib/record-mutation";
 import type { ExpenseInput } from "@/lib/zod";
 
+import { syncRefundsOf } from "./refund";
 import {
   assertUnchangedSince,
   assertUsersInGroup,
   replacePayersAndSplits,
   resolveUpdateFx,
 } from "./shared";
-import { syncRefundsOf } from "./refund";
 import { apiOf, type RecordContext, type UpdateOptions } from "./types";
 
 const payerRows = (id: number, input: ExpenseInput) =>

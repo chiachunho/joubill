@@ -7,7 +7,7 @@ import { SettlementForm } from "@/components/mini/SettlementForm";
 import { FormSkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
 import { describeError } from "@/lib/api-error";
-import { useGetAvatarsQuery, useGetMeQuery, useGetMembersQuery } from "@/store/api";
+import { useGetAvatarsQuery, useGetMembersQuery, useGetMeQuery } from "@/store/api";
 
 export function GroupSettlementNewPage({
   params,

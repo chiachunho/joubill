@@ -1,26 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { ChevronRight, KeyRound, Plus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, KeyRound, Plus, Users } from "lucide-react";
+import { useEffect, useState } from "react";
 
-import { EmptyState } from "@/components/mini/EmptyState";
-import { Panel } from "@/components/mini/Panel";
 import { Avatar } from "@/components/mini/Avatar";
-import { GroupsListSkeleton } from "@/components/mini/skeletons";
+import { EmptyState } from "@/components/mini/EmptyState";
 import { LoadError } from "@/components/mini/LoadError";
+import { Panel } from "@/components/mini/Panel";
 import { SegmentedControl } from "@/components/mini/SegmentedControl";
-import { Skeleton } from "@/components/ui/skeleton";
+import { GroupsListSkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
 import { useLoginRedirect } from "@/components/pages/use-login-redirect";
+import { Skeleton } from "@/components/ui/skeleton";
 import { describeError } from "@/lib/api-error";
 import {
   GROUP_SORT_KEY,
   GROUP_SORTS,
-  STANDING_LABEL,
   parseGroupSort,
   sortGroups,
+  STANDING_LABEL,
   standingOf,
   updatedLabel,
 } from "@/lib/group-list";

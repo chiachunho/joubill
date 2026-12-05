@@ -1,7 +1,11 @@
-import { Composer } from "grammy";
 import { and, eq } from "drizzle-orm";
+import { Composer } from "grammy";
 
+import { db } from "@/db";
+import { groupDeleteRequests, groupMembers, groups } from "@/db/schema";
 import { TOAST } from "@/lib/buttons";
+import { requireTelegramChatId } from "@/lib/chat";
+import { deleteGroup } from "@/lib/group-delete";
 import {
   APPROVE_DELETE,
   declinedNotice,
@@ -10,10 +14,6 @@ import {
   GONE_NOTICE,
   REJECT_DELETE,
 } from "@/lib/group-delete-notice";
-import { db } from "@/db";
-import { groupDeleteRequests, groupMembers, groups } from "@/db/schema";
-import { requireTelegramChatId } from "@/lib/chat";
-import { deleteGroup } from "@/lib/group-delete";
 import { labelUser } from "@/lib/label";
 
 import type { BotContext } from "../context";

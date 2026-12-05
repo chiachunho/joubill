@@ -1,13 +1,13 @@
 import { randomBytes } from "node:crypto";
 
+import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-serverless";
-import type { Page } from "@playwright/test";
 
 import * as schema from "../src/db/schema";
+import { formatInviteCode } from "../src/lib/invite";
 import { expect, setSessionCookie, test } from "./fixtures";
 import { openAddMember } from "./helpers";
-import { formatInviteCode } from "../src/lib/invite";
 
 const CARD = "還沒有其他成員";
 

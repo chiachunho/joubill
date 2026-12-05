@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import type { EChartsOption } from "echarts";
 import type * as echartsCoreNs from "echarts/core";
+import { useEffect, useRef } from "react";
 
 type EchartsCore = typeof echartsCoreNs;
 type ECharts = ReturnType<EchartsCore["init"]>;

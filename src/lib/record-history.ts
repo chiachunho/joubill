@@ -1,19 +1,19 @@
 import { and, desc, eq, inArray, lt, ne, or, sql } from "drizzle-orm";
 
 import { db } from "@/db";
-import type { ActivitySource } from "@/lib/activity-source";
-import type { SettlementMode } from "@/lib/settlement-mode";
 import { mcpConnections, recordAuditLog, users } from "@/db/schema";
+import type { ActivitySource } from "@/lib/activity-source";
 import {
+  type AuditAction,
+  type ChangedField,
   diffRecords,
   isGroupEventPayload,
   isRateLockPayload,
   isRatePinsClearedPayload,
-  summariseRecord,
-  type AuditAction,
-  type ChangedField,
   type RecordSnapshot,
+  summariseRecord,
 } from "@/lib/record-audit";
+import type { SettlementMode } from "@/lib/settlement-mode";
 
 /**
  * Reading the audit log.

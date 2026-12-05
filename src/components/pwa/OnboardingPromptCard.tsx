@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Bell, Smartphone } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { IconTile } from "@/components/mini/IconTile";
 import { AddToHomeScreenDialog } from "@/components/pwa/AddToHomeScreenDialog";
@@ -10,10 +10,10 @@ import { promptInstall, useHasInstallPrompt } from "@/lib/install-prompt";
 import {
   NEVER,
   nextPrompt,
-  snooze,
-  STEPS_SEEN_DAYS,
   type PromptKind,
   type PromptRecord,
+  snooze,
+  STEPS_SEEN_DAYS,
 } from "@/lib/onboarding-prompts";
 import {
   readPromptRecord,

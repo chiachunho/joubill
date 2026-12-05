@@ -1,4 +1,4 @@
-import { clsx, type ClassValue } from "clsx";
+import { type ClassValue, clsx } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
 // `text-2xs` is a font size of our own (`@theme` in src/app/globals.css). Unregistered, tailwind-merge

@@ -1,18 +1,18 @@
-import { after, NextResponse } from "next/server";
 import { eq, sql } from "drizzle-orm";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 
+import { getBot } from "@/bot";
 import { db } from "@/db";
 import { groupMembers, users } from "@/db/schema";
 import { getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
+import { refreshClaimedNotices } from "@/lib/claim-notices";
 import { CLAIM_UNAVAILABLE, INVITE_NOT_FOUND } from "@/lib/invite";
 import { findActiveInvite } from "@/lib/invites";
-import { enforceInviteRateLimit } from "@/lib/rate-limit";
 import { labelUser } from "@/lib/label";
-import { getBot } from "@/bot";
-import { refreshClaimedNotices } from "@/lib/claim-notices";
-import { mergeUserInto, type MergeResult } from "@/lib/member-merge-db";
+import { type MergeResult, mergeUserInto } from "@/lib/member-merge-db";
+import { enforceInviteRateLimit } from "@/lib/rate-limit";
 import { logMemberClaimed, logMemberJoined } from "@/lib/record-mutation";
 import { idSchema } from "@/lib/zod";
 

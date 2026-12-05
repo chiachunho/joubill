@@ -1,33 +1,33 @@
-import { InlineKeyboard, type Api } from "grammy";
 import { eq } from "drizzle-orm";
+import { type Api, InlineKeyboard } from "grammy";
 
 import { renderCard } from "@/bot/expenseCard";
 import { db } from "@/db";
 import {
   expensePayers,
   expenseReceipts,
-  expenseSplits,
   expenses,
+  expenseSplits,
   groups,
   users,
 } from "@/db/schema";
-import { button } from "@/lib/buttons";
-import { sendToGroupChat, type ChatTarget } from "@/lib/notice-thread";
-import { telegramChatId } from "@/lib/chat";
 import { botUsername } from "@/lib/bot-username";
+import { button } from "@/lib/buttons";
+import { telegramChatId } from "@/lib/chat";
 import { refundLink, settlementLink } from "@/lib/deep-link";
 import { n } from "@/lib/money";
+import { type ChatTarget, sendToGroupChat } from "@/lib/notice-thread";
+import { resolveReceiptFileIds } from "@/lib/receipts";
 import { type RecordSnapshot } from "@/lib/record-audit";
 import {
   formatDeletedNotice,
   formatRefundNotice,
   formatSettlementNotice,
-  recordKind,
   type NoticeLeg,
   type NoticePerson,
+  recordKind,
 } from "@/lib/record-notice";
 import { loadCreatedVia } from "@/lib/record-via";
-import { resolveReceiptFileIds } from "@/lib/receipts";
 
 /**
  * Group-chat messages for records (expenses and settlements).

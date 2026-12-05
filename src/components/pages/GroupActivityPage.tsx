@@ -1,18 +1,18 @@
 "use client";
 
-import { use, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import { History } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { use, useState } from "react";
 
-import { EmptyState } from "@/components/mini/EmptyState";
-import { PageHeader } from "@/components/mini/PageHeader";
 import { ActivityList } from "@/components/mini/ActivityList";
-import { LoadMoreFooter } from "@/components/mini/LoadMoreFooter";
-import { ActivitySkeleton } from "@/components/mini/skeletons";
+import { EmptyState } from "@/components/mini/EmptyState";
 import { LoadError } from "@/components/mini/LoadError";
+import { LoadMoreFooter } from "@/components/mini/LoadMoreFooter";
+import { PageHeader } from "@/components/mini/PageHeader";
 import { SegmentedControl } from "@/components/mini/SegmentedControl";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ActivitySkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
+import { Skeleton } from "@/components/ui/skeleton";
 import { parseHistoryFrom } from "@/lib/activity-link";
 import {
   ACTIVITY_SOURCE_LABEL,

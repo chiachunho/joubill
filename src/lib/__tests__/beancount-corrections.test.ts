@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  groupToBeancount,
-  recordToBeancount,
   type BeancountAccounts,
   type BeancountRecord,
   type CorrectionGroup,
+  groupToBeancount,
+  recordToBeancount,
 } from "@/lib/beancount";
 import {
+  type CorrectionPlan,
   planCorrection,
   snapshotToBeancountRecord,
-  type CorrectionPlan,
 } from "@/lib/beancount-corrections";
 import type { RecordSnapshot } from "@/lib/record-audit";
 

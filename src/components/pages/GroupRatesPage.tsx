@@ -1,21 +1,21 @@
 "use client";
 
-import { use, useCallback, useEffect, useState } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { Clock, Coins, Scale } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { use, useCallback, useEffect, useState } from "react";
 
-import { PageHeader } from "@/components/mini/PageHeader";
-import { Panel } from "@/components/mini/Panel";
-import { IconTile } from "@/components/mini/IconTile";
 import { CustomRatesSection } from "@/components/mini/CustomRatesSection";
 import { ErrorNote } from "@/components/mini/ErrorNote";
+import { IconTile } from "@/components/mini/IconTile";
 import { InfoPopover } from "@/components/mini/InfoPopover";
+import { LoadError } from "@/components/mini/LoadError";
+import { PageHeader } from "@/components/mini/PageHeader";
+import { Panel } from "@/components/mini/Panel";
 import { SettlementModeTiles } from "@/components/mini/SettlementModeTiles";
 import { SettlementPreviewBox } from "@/components/mini/SettlementPreviewBox";
 import { SettingsSubpageSkeleton } from "@/components/mini/skeletons";
 import { TimeZoneSelect } from "@/components/mini/TimeZoneSelect";
-import { LoadError } from "@/components/mini/LoadError";
 import type { Platform } from "@/components/pages/platform";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,22 +27,21 @@ import {
 } from "@/components/ui/select";
 import { apiErrorText, describeError } from "@/lib/api-error";
 import { FORMER_MEMBER, labelUser } from "@/lib/label";
-import { TIMEZONE_HINT } from "@/lib/timezone";
 import {
   autoRows,
-  settlementCurrencyChangeHint,
-  SETTLEMENT_CURRENCY_PURPOSE,
   type DraftRow,
-  keptRates,
-  type RateChange,
-  rowsForModeSwitch,
-  listedRates,
   type ExistingChoice,
   existingToSend,
+  keptRates,
+  listedRates,
   type OldRecordCounts,
   parseRate,
   planRateChanges,
+  type RateChange,
+  rowsForModeSwitch,
   rowsFromRates,
+  SETTLEMENT_CURRENCY_PURPOSE,
+  settlementCurrencyChangeHint,
   switchRates,
 } from "@/lib/rate-draft";
 import {
@@ -51,11 +50,12 @@ import {
   SETTLEMENT_MODE_HELP_PATH,
   type SettlementMode,
 } from "@/lib/settlement-mode";
+import { TIMEZONE_HINT } from "@/lib/timezone";
 import { SUPPORTED_CURRENCIES } from "@/lib/zod";
 import {
   useDeleteRateMutation,
-  useGetMeQuery,
   useGetMembersQuery,
+  useGetMeQuery,
   useGetRatesQuery,
   useGetSettingsQuery,
   useGetSettlementPreviewQuery,

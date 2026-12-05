@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { groupExchangeRates, groups } from "@/db/schema";
 
 import { marketRate } from "./fx";
-import { logGroupRateCreated, type Actor } from "./record-mutation";
+import { type Actor, logGroupRateCreated } from "./record-mutation";
 import { currenciesNeedingRate } from "./settlement-mode";
 
 /**

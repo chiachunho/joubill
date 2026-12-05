@@ -1,8 +1,8 @@
-import { InlineKeyboard } from "grammy";
 import { desc, eq, inArray } from "drizzle-orm";
+import { InlineKeyboard } from "grammy";
 
 import { db } from "@/db";
-import { expensePayers, expenseSplits, expenses, users, type Group } from "@/db/schema";
+import { expensePayers, expenses, expenseSplits, type Group, users } from "@/db/schema";
 import { button } from "@/lib/buttons";
 import { telegramChatId } from "@/lib/chat";
 import { groupLink } from "@/lib/deep-link";
@@ -10,7 +10,7 @@ import { clientEnv } from "@/lib/env";
 import { MY_BALANCES_LIMIT, STANDING_LABEL, standingOf } from "@/lib/group-list";
 import { fmtGrouped } from "@/lib/money";
 import { displayName, type NameParts } from "@/lib/profile";
-import { computeGroupBalances, minimizeTransfers, type GroupBalance } from "@/lib/settlement";
+import { computeGroupBalances, type GroupBalance, minimizeTransfers } from "@/lib/settlement";
 import { byCurrencyLine } from "@/lib/settlement-mode";
 
 import { escapeHtml } from "./format";

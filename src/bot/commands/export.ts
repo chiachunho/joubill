@@ -3,8 +3,8 @@ import { Composer, InputFile } from "grammy";
 import type { Group } from "@/db/schema";
 import { buildGroupExport } from "@/lib/export";
 
-import { pickGroup } from "../groupPicker";
 import type { BotContext } from "../context";
+import { pickGroup } from "../groupPicker";
 
 export const exportCommand = new Composer<BotContext>();
 

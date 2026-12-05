@@ -1,5 +1,6 @@
 import coreWebVitals from "eslint-config-next/core-web-vitals";
 import typescript from "eslint-config-next/typescript";
+import simpleImportSort from "eslint-plugin-simple-import-sort";
 
 import designTokens from "./scripts/eslint-design-tokens.mjs";
 
@@ -18,6 +19,16 @@ const config = [
         "warn",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
+    },
+  },
+  {
+    // Import order is the plugin's default grouping: side-effect imports, `node:` builtins,
+    // packages (react, next/*, …), then `@/…`, then relative paths. `import type` sorts next
+    // to the plain import of the same source. `pnpm lint --fix` applies it.
+    plugins: { "simple-import-sort": simpleImportSort },
+    rules: {
+      "simple-import-sort/imports": "error",
+      "simple-import-sort/exports": "error",
     },
   },
   {

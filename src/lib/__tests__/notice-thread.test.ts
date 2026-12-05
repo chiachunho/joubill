@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "grammy";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { returning, select } = vi.hoisted(() => ({ returning: vi.fn(), select: vi.fn() }));
 // Only the conditional reset touches the db: a select of the old name, then the update.

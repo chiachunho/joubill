@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { ChevronRight, Sparkles } from "lucide-react";
+import Link from "next/link";
 
-import { Panel, Section } from "@/components/mini/Panel";
 import { IconTile } from "@/components/mini/IconTile";
+import { Panel, Section } from "@/components/mini/Panel";
 import type { Platform } from "@/components/pages/platform";
 import { activeConnections } from "@/lib/app-ui";
 import { useGetMcpConnectionsQuery } from "@/store/api";

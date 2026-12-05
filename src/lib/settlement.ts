@@ -1,15 +1,15 @@
 import { eq } from "drizzle-orm";
 
 import { db } from "@/db";
-import { expensePayers, expenseSplits, expenses } from "@/db/schema";
+import { expensePayers, expenses, expenseSplits } from "@/db/schema";
 
 import { type GroupRateContext, loadGroupRateContext, resolveRate } from "./fx";
 import { n } from "./money";
 import { type BalanceLeg, foldBalances, type GroupBalance } from "./settlement-mode";
 
 export type { NetBalance, Transfer } from "./settlement-core";
-export type { CurrencyAmount, GroupBalance } from "./settlement-mode";
 export { minimizeTransfers } from "./settlement-core";
+export type { CurrencyAmount, GroupBalance } from "./settlement-mode";
 
 /**
  * Compute net balances for every user in the group, normalised to `quoteCurrency`.

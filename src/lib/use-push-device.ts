@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
-import { pushSupport, type PushSupport, type PwaEnv } from "@/lib/pwa";
+import { type PushSupport, pushSupport, type PwaEnv } from "@/lib/pwa";
 import {
   useDeletePushSubscriptionMutation,
   useGetPushSubscriptionsQuery,

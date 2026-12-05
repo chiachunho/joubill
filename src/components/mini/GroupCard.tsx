@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
 import { Loader2, Pencil } from "lucide-react";
+import { useRef, useState } from "react";
 
 import { Avatar } from "@/components/mini/Avatar";
 import { ErrorNote } from "@/components/mini/ErrorNote";

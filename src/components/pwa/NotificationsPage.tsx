@@ -1,10 +1,10 @@
 "use client";
 
-import { ChevronRight, Bell } from "lucide-react";
+import { Bell, ChevronRight } from "lucide-react";
 import Link from "next/link";
 
-import { LoadError } from "@/components/mini/LoadError";
 import { IconTile } from "@/components/mini/IconTile";
+import { LoadError } from "@/components/mini/LoadError";
 import { PageHeader } from "@/components/mini/PageHeader";
 import { Panel, Section } from "@/components/mini/Panel";
 import { SettingsSubpageSkeleton } from "@/components/mini/skeletons";

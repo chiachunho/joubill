@@ -1,21 +1,21 @@
 "use client";
 
-import { useState } from "react";
 import { Check, ExternalLink, ShieldCheck, X } from "lucide-react";
+import { useState } from "react";
 
 import {
   AppAccessPicker,
   AppScopePicker,
-  scopeIsValid,
   type Scope,
+  scopeIsValid,
 } from "@/components/mini/AppFormFields";
 import { Section } from "@/components/mini/Panel";
 import { OAuthConsentSkeleton } from "@/components/mini/skeletons";
-import { Button } from "@/components/ui/button";
 import type { Platform } from "@/components/pages/platform";
 import { useLoginRedirect } from "@/components/pages/use-login-redirect";
-import { useDecideOauthConsentMutation, useGetOauthConsentQuery } from "@/store/api";
+import { Button } from "@/components/ui/button";
 import { OAUTH_CONSENT_PATH } from "@/lib/help-url";
+import { useDecideOauthConsentMutation, useGetOauthConsentQuery } from "@/store/api";
 
 type Failure = { message: string; redirectTo: string | null };
 

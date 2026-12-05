@@ -9,10 +9,10 @@ import {
   isRateLockPayload,
   pinsClearedLine,
   rateLockImpact,
-  rateLockTouches,
-  summariseRecord,
   type RateLockPayload,
+  rateLockTouches,
   type RecordSnapshot,
+  summariseRecord,
 } from "@/lib/record-audit";
 
 const alice = {

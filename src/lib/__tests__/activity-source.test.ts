@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ACTIVITY_SOURCES, ACTIVITY_SOURCE_LABEL, parseActivitySource } from "../activity-source";
+import { ACTIVITY_SOURCE_LABEL, ACTIVITY_SOURCES, parseActivitySource } from "../activity-source";
 
 describe("parseActivitySource", () => {
   it("reads a missing parameter as everything, and refuses an unknown one", () => {

@@ -1,8 +1,8 @@
+import { BadRequestError } from "@/lib/auth/errors";
 import { registerClient } from "@/lib/oauth-db";
 import { oauthJson, preflight, withOauth } from "@/lib/oauth-http";
 import { enforceOauthRateLimit } from "@/lib/rate-limit";
 import { RATE_RULES } from "@/lib/rate-limits";
-import { BadRequestError } from "@/lib/auth/errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

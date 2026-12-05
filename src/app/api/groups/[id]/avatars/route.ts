@@ -1,13 +1,13 @@
-import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
+import { NextResponse } from "next/server";
 
 import { db } from "@/db";
 import { groupMembers, groups, users } from "@/db/schema";
 import type { AvatarsResponse } from "@/lib/api-types";
-import { telegramChatId } from "@/lib/chat";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { AVATAR_COLUMNS, botApi, resolveAvatars, telegramFileUrl, TtlCache } from "@/lib/avatars";
+import { telegramChatId } from "@/lib/chat";
 import { storedGroupPhotoUrl } from "@/lib/group-photo";
 import { requireId } from "@/lib/route-params";
 

@@ -1,20 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { Check, ChevronRight, Copy, Eye, Pencil, Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { ChevronRight, Copy, Check, Eye, Pencil, Plus, Sparkles } from "lucide-react";
+import { useState } from "react";
 
+import { CreateAppTokenDialog } from "@/components/mini/CreateAppTokenDialog";
 import { EmptyState } from "@/components/mini/EmptyState";
+import { LoadError } from "@/components/mini/LoadError";
 import { PageHeader } from "@/components/mini/PageHeader";
 import { Panel, Section } from "@/components/mini/Panel";
-import { CreateAppTokenDialog } from "@/components/mini/CreateAppTokenDialog";
-import { LinkedAppsSkeleton } from "@/components/mini/skeletons";
 import { Pill } from "@/components/mini/Pill";
-import { LoadError } from "@/components/mini/LoadError";
-import { Button } from "@/components/ui/button";
+import { LinkedAppsSkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
 import { useLoginRedirect } from "@/components/pages/use-login-redirect";
-import { connectionStatus } from "@/lib/mcp-connection-input";
+import { Button } from "@/components/ui/button";
+import { describeError } from "@/lib/api-error";
 import {
   ACCESS_LABEL,
   expiryLabel,
@@ -22,10 +22,10 @@ import {
   scopeSummary,
   usableConnections,
 } from "@/lib/app-ui";
-import { describeError } from "@/lib/api-error";
 import { MCP_HELP_PATH, MCP_PATH } from "@/lib/help-url";
-import { cn } from "@/lib/utils";
+import { connectionStatus } from "@/lib/mcp-connection-input";
 import { useCopy } from "@/lib/use-copy";
+import { cn } from "@/lib/utils";
 import { useGetMcpConnectionsQuery, useGetMeQuery } from "@/store/api";
 
 /**

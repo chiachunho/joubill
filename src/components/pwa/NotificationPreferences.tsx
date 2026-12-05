@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
-import { TelegramGlyph } from "@/components/TelegramIcon";
 import { Avatar } from "@/components/mini/Avatar";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { IconTile } from "@/components/mini/IconTile";
 import { Panel, Section } from "@/components/mini/Panel";
 import { Pill } from "@/components/mini/Pill";
+import { TelegramGlyph } from "@/components/TelegramIcon";
 import { Switch } from "@/components/ui/switch";
 import type { PushKind } from "@/lib/push-plan";
 import {

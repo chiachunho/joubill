@@ -2,10 +2,10 @@
 
 import { use } from "react";
 
+import { LoadError } from "@/components/mini/LoadError";
 import { PageHeader } from "@/components/mini/PageHeader";
 import { SettingsSubpageSkeleton } from "@/components/mini/skeletons";
 import { TelegramChatSettings } from "@/components/mini/TelegramChatSettings";
-import { LoadError } from "@/components/mini/LoadError";
 import type { Platform } from "@/components/pages/platform";
 import { describeError } from "@/lib/api-error";
 import { useGetGroupChatQuery } from "@/store/api";

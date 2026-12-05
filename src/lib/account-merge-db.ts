@@ -12,13 +12,12 @@ import {
   groupDeleteRequests,
   groupMembers,
   groups,
-  pushSubscriptions,
   mcpConnections,
+  pushSubscriptions,
   sessions,
   userBeancountConfigs,
   users,
 } from "@/db/schema";
-import type { AccountMergePreview, AccountMergeSide } from "@/lib/api-types";
 import {
   MERGE_TICKET_TTL_SECONDS,
   mergedProfileFields,
@@ -27,6 +26,7 @@ import {
   suggestKeep,
   validateAccountMerge,
 } from "@/lib/account-merge";
+import type { AccountMergePreview, AccountMergeSide } from "@/lib/api-types";
 import { labelUser } from "@/lib/label";
 import { findSelfSettlements, planMerge } from "@/lib/member-merge";
 import {

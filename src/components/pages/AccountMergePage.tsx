@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowDown, ArrowUp, ExternalLink } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
-import { Panel, Section } from "@/components/mini/Panel";
 import { Avatar } from "@/components/mini/Avatar";
-import { Pill } from "@/components/mini/Pill";
-import { AccountMergeSkeleton } from "@/components/mini/skeletons";
-import { LoadError } from "@/components/mini/LoadError";
 import { ErrorNote } from "@/components/mini/ErrorNote";
+import { LoadError } from "@/components/mini/LoadError";
+import { Panel, Section } from "@/components/mini/Panel";
+import { Pill } from "@/components/mini/Pill";
 import { RadioCard } from "@/components/mini/RadioCard";
 import { SelfSettlementsChoice } from "@/components/mini/SelfSettlementsChoice";
+import { AccountMergeSkeleton } from "@/components/mini/skeletons";
+import type { Platform } from "@/components/pages/platform";
+import { useLoginRedirect } from "@/components/pages/use-login-redirect";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,8 +23,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { Platform } from "@/components/pages/platform";
-import { useLoginRedirect } from "@/components/pages/use-login-redirect";
 import { apiErrorStatus, apiErrorText, describeError } from "@/lib/api-error";
 import type { AccountMergeSide } from "@/lib/api-types";
 import { isLoginProvider, PROVIDER_LABEL } from "@/lib/identities";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { idempotencyCutoff, duplicateSince, IDEMPOTENCY_TTL_MS } from "@/lib/mcp-idempotency";
+import { duplicateSince, IDEMPOTENCY_TTL_MS, idempotencyCutoff } from "@/lib/mcp-idempotency";
 import { decide, RATE_RULES, windowStart } from "@/lib/rate-limits";
 
 describe("agent rate limits", () => {

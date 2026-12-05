@@ -1,33 +1,33 @@
 "use client";
 
-import { use, useState } from "react";
 import { Coins, Download, History, MoreHorizontal, Plus } from "lucide-react";
+import { use, useState } from "react";
 
-import { PageHeader } from "@/components/mini/PageHeader";
-import { Panel, Section } from "@/components/mini/Panel";
+import { AddMemberDialog } from "@/components/mini/AddMemberDialog";
 import { Avatar } from "@/components/mini/Avatar";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { DeleteGroupRow } from "@/components/mini/DeleteGroupRow";
-import { AddMemberDialog } from "@/components/mini/AddMemberDialog";
+import { ErrorNote } from "@/components/mini/ErrorNote";
+import { GroupCard } from "@/components/mini/GroupCard";
+import { LoadError } from "@/components/mini/LoadError";
+import { MemberNameDialog } from "@/components/mini/MemberNameDialog";
 import { MergeMemberDialog } from "@/components/mini/MergeMemberDialog";
 import { NavRow } from "@/components/mini/NavRow";
-import { MemberNameDialog } from "@/components/mini/MemberNameDialog";
-import { GroupCard } from "@/components/mini/GroupCard";
-import { GroupSettingsSkeleton } from "@/components/mini/skeletons";
+import { PageHeader } from "@/components/mini/PageHeader";
+import { Panel, Section } from "@/components/mini/Panel";
 import { Pill } from "@/components/mini/Pill";
-import { LoadError } from "@/components/mini/LoadError";
-import { ErrorNote } from "@/components/mini/ErrorNote";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { GroupSettingsSkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
 import { TelegramGlyph } from "@/components/TelegramIcon";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { activityFeedHref } from "@/lib/activity-link";
-import type { MembersResponse } from "@/lib/api-types";
 import { apiErrorStatus, apiErrorText, describeError } from "@/lib/api-error";
+import type { MembersResponse } from "@/lib/api-types";
 import { labelMember, labelUser } from "@/lib/label";
 import {
   useGetAvatarsQuery,
-  useGetMeQuery,
   useGetMembersQuery,
+  useGetMeQuery,
   useRemoveMemberMutation,
   useRenameMemberMutation,
   useUpdateMemberStatusMutation,

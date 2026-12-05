@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   combineSplit,
   findSelfSettlements,
+  type MergeSplitRow,
   planMerge,
   summariseMerge,
   validateMerge,
-  type MergeSplitRow,
 } from "../member-merge";
 
 const FROM = 10;

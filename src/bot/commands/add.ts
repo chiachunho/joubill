@@ -1,24 +1,26 @@
-import { Composer, InlineKeyboard } from "grammy";
 import { and, eq, inArray, lt, or } from "drizzle-orm";
+import { Composer, InlineKeyboard } from "grammy";
 
 import { db } from "@/db";
+import type { Group } from "@/db/schema";
 import {
   addAwaiting,
   expensePayers,
-  expenseSplits,
   expenses,
+  expenseSplits,
   groupMembers,
   receiptAwaiting,
   users,
 } from "@/db/schema";
 import { upsertTelegramUser } from "@/lib/auth/upsertTelegramUser";
-import { clientEnv } from "@/lib/env";
 import { BTN, button, TOAST } from "@/lib/buttons";
-import type { Group } from "@/db/schema";
 import { telegramChatId } from "@/lib/chat";
 import { expenseLink } from "@/lib/deep-link";
-import { fmtGrouped } from "@/lib/money";
+import { clientEnv } from "@/lib/env";
+import { spentAtForNow } from "@/lib/fx";
+import { ensureGroupRate } from "@/lib/group-rate-auto";
 import { labelUser } from "@/lib/label";
+import { fmtGrouped } from "@/lib/money";
 import {
   ADD_USAGE,
   evalAmountExpr,
@@ -27,21 +29,19 @@ import {
   type ParsedAdd,
 } from "@/lib/parseAdd";
 import { logCreated } from "@/lib/record-mutation";
-import { refundInputSchema, SUPPORTED_CURRENCIES } from "@/lib/zod";
 import { createRefund, loadRefundParent } from "@/lib/records/refund";
+import { refundInputSchema, SUPPORTED_CURRENCIES } from "@/lib/zod";
 
-import { loadGroupMembers, originOf, renderCard, splitRowsFor, type DbUser } from "../expenseCard";
-import { setExpenseAmount, setExpenseCurrency } from "../expenseEdits";
 import { actorOf } from "../actor";
-import { spentAtForNow } from "@/lib/fx";
-import { ensureGroupRate } from "@/lib/group-rate-auto";
-import { escapeHtml, mention } from "../format";
 import { staleAwaitingBefore } from "../awaiting";
-import { USER_COLUMNS } from "../profiles";
-import { openAppKeyboard } from "../groupViews";
-import { pickGroup, quotedTitle } from "../groupPicker";
-import { canVerifyMembership, verifyInChat } from "../membership";
 import type { BotContext } from "../context";
+import { type DbUser, loadGroupMembers, originOf, renderCard, splitRowsFor } from "../expenseCard";
+import { setExpenseAmount, setExpenseCurrency } from "../expenseEdits";
+import { escapeHtml, mention } from "../format";
+import { pickGroup, quotedTitle } from "../groupPicker";
+import { openAppKeyboard } from "../groupViews";
+import { canVerifyMembership, verifyInChat } from "../membership";
+import { USER_COLUMNS } from "../profiles";
 
 export const addCommand = new Composer<BotContext>();
 

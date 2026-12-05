@@ -2,8 +2,8 @@ import { Composer } from "grammy";
 
 import { db } from "@/db";
 import { groupMembers, groups } from "@/db/schema";
-import { telegramChatColumns } from "@/lib/chat";
 import { upsertTelegramUser } from "@/lib/auth/upsertTelegramUser";
+import { telegramChatColumns } from "@/lib/chat";
 
 import type { BotContext } from "../context";
 

@@ -1,7 +1,7 @@
 import type { Pool } from "@neondatabase/serverless";
 
-import { call, mkToken, rpc } from "./mcp";
 import { expect, test } from "./fixtures";
+import { call, mkToken, rpc } from "./mcp";
 
 test.describe("MCP server", () => {
   test("tools/list shows the core tools", async ({ request, seeded, dbPool }) => {

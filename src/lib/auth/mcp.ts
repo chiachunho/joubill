@@ -6,8 +6,8 @@ import type { Grant } from "@/lib/mcp-grant";
 import { hashToken, parseBearerToken } from "@/lib/mcp-token";
 import { parseAccessToken } from "@/lib/oauth";
 
-import type { Auth } from "./index";
 import { UnauthorizedError } from "./errors";
+import type { Auth } from "./index";
 
 export type McpAuth = Auth & { grant: Grant };
 

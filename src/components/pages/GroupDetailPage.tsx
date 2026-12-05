@@ -1,7 +1,5 @@
 "use client";
 
-import { startTransition, use, useMemo, useOptimistic, useState } from "react";
-import Link from "next/link";
 import {
   ArrowRight,
   BarChart3,
@@ -13,46 +11,48 @@ import {
   Settings,
   User,
 } from "lucide-react";
+import Link from "next/link";
+import { startTransition, use, useMemo, useOptimistic, useState } from "react";
 
-import { Panel } from "@/components/mini/Panel";
 import { Avatar, AvatarOverflow } from "@/components/mini/Avatar";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { DeleteRequestBanner } from "@/components/mini/DeleteRequestBanner";
+import { ErrorNote } from "@/components/mini/ErrorNote";
+import { LoadError } from "@/components/mini/LoadError";
 import { LoadMoreFooter } from "@/components/mini/LoadMoreFooter";
+import { Panel } from "@/components/mini/Panel";
 import { RefundIcon } from "@/components/mini/RefundIcon";
+import { SegmentedControl } from "@/components/mini/SegmentedControl";
+import { GroupPageSkeleton } from "@/components/mini/skeletons";
 import { SoloGroupCard } from "@/components/mini/SoloGroupCard";
 import { TimezonePrompt } from "@/components/mini/TimezonePrompt";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { GroupPageSkeleton } from "@/components/mini/skeletons";
-import { LoadError } from "@/components/mini/LoadError";
-import { SegmentedControl } from "@/components/mini/SegmentedControl";
-import { ErrorNote } from "@/components/mini/ErrorNote";
 import type { Platform } from "@/components/pages/platform";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { describeError } from "@/lib/api-error";
 import {
   EXPENSE_ONLY_MINE_KEY,
   EXPENSE_VIEW_MODE_KEY,
   expenseUserBalance,
+  type ExpenseViewMode,
   isRefund,
   isRelatedToUser,
   isSettlement,
   settlementParties,
-  type ExpenseViewMode,
 } from "@/lib/expense-view";
-import { useLocalPref } from "@/lib/use-local-pref";
-import { describeError } from "@/lib/api-error";
 import { fmt, monthLabel } from "@/lib/format";
-import { fmtGrouped } from "@/lib/money";
-import { byCurrencyLine } from "@/lib/settlement-mode";
 import { labelUser } from "@/lib/label";
-import { useAutoLoadMore } from "@/lib/use-auto-load-more";
+import { fmtGrouped } from "@/lib/money";
 import { minimizeTransfers } from "@/lib/settlement-core";
+import { byCurrencyLine } from "@/lib/settlement-mode";
+import { useAutoLoadMore } from "@/lib/use-auto-load-more";
+import { useLocalPref } from "@/lib/use-local-pref";
 import {
   useCreateSettlementMutation,
   useGetAvatarsQuery,
   useGetBalanceQuery,
   useGetExpensesInfiniteQuery,
-  useGetMeQuery,
   useGetMembersQuery,
+  useGetMeQuery,
 } from "@/store/api";
 
 type Profile = {

@@ -2,10 +2,10 @@ import { Composer } from "grammy";
 
 import { TOAST } from "@/lib/buttons";
 
-import { balanceView, myBalancesView, parseSettleCallback, settleView } from "../groupViews";
-import { groupForButton, pickCallback, replyNoGroups } from "../groupPicker";
-import { memberGroups } from "../myGroups";
 import type { BotContext } from "../context";
+import { groupForButton, pickCallback, replyNoGroups } from "../groupPicker";
+import { balanceView, myBalancesView, parseSettleCallback, settleView } from "../groupViews";
+import { memberGroups } from "../myGroups";
 
 export const balanceCommand = new Composer<BotContext>();
 

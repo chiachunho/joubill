@@ -1,16 +1,16 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { and, eq, gte } from "drizzle-orm";
 import { z } from "zod";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { db } from "@/db";
 import { expensePayers, expenses } from "@/db/schema";
+import type { McpAuth } from "@/lib/auth/mcp";
+import { todayIn } from "@/lib/day";
+import { plannedGroupRate } from "@/lib/group-rate-auto";
 import { parseMcpAmount } from "@/lib/mcp-amount";
 import { bindKey, claimKey, duplicateSince, releaseKey } from "@/lib/mcp-idempotency";
 import { describeUnresolved, resolveMember } from "@/lib/mcp-names";
 import { buildExpenseInput, type McpPayer, type McpSplit } from "@/lib/mcp-split";
-import type { McpAuth } from "@/lib/auth/mcp";
-import { todayIn } from "@/lib/day";
-import { plannedGroupRate } from "@/lib/group-rate-auto";
 import { createExpense, createRefund, createSettlement, loadRefundParent } from "@/lib/records";
 import { defaultRefundDescription, ratioShares } from "@/lib/refund";
 import {
@@ -23,7 +23,7 @@ import {
   type SupportedCurrency,
 } from "@/lib/zod";
 
-import { openGroup, type McpMember } from "../context";
+import { type McpMember, openGroup } from "../context";
 import { NEW_RATES_TEXT, newRatesNote, withNewRates } from "../new-rates";
 import {
   imagesSchema,

@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { cookies, headers } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SessionProvider } from "next-auth/react";
 
-import { ErrorNote } from "@/components/mini/ErrorNote";
 import { githubEnabled, googleEnabled, lineEnabled } from "@/auth";
 import { Logo } from "@/components/Logo";
+import { ErrorNote } from "@/components/mini/ErrorNote";
 import { OAuthButtons } from "@/components/OAuthButtons";
-import { isInAppBrowser } from "@/lib/in-app-browser";
 import { resolveSessionFromCookies } from "@/lib/auth";
 import { CALLBACK_URL_COOKIE, loginCallbackUrl } from "@/lib/auth-redirect";
 import { PRIVACY_PATH, TERMS_PATH } from "@/lib/help-url";
 import { authErrorRedirect, loginErrorMessage } from "@/lib/identities";
+import { isInAppBrowser } from "@/lib/in-app-browser";
 import { NO_INDEX } from "@/lib/seo";
 
 export const metadata: Metadata = { title: "登入", ...NO_INDEX };

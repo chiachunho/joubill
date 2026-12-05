@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { ChevronLeft, UserCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, UserCircle } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import type { Platform } from "@/components/pages/platform";
 import { appUrl } from "@/lib/help-url";
