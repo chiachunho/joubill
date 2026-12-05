@@ -62,7 +62,12 @@ export function ratesAfter(
  * its explicit inverse, `remove` drops both directions. Only for the preview: the save writes
  * them itself, one request each.
  */
-export type RateEdits = { put: Array<{ base: string; rate: number }>; remove: string[] };
+export type RateEdits = {
+  put: Array<{ base: string; rate: number }>;
+  remove: string[];
+  /** Currencies whose records' own rates the save clears (「全部改用」, issue #208). */
+  clearPins?: string[];
+};
 
 export function applyRateEdits(
   rates: RateRowLike[],

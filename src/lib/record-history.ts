@@ -8,6 +8,7 @@ import {
   diffRecords,
   isGroupEventPayload,
   isRateLockPayload,
+  isRatePinsClearedPayload,
   summariseRecord,
   type AuditAction,
   type ChangedField,
@@ -55,6 +56,19 @@ export type ActivityEntry = {
     rate: number | null;
     expenses: number;
     settlements: number;
+  };
+  /**
+   * 'rate_pins_cleared': why, which currency (null = every one), how many of each kind, and on
+   * one record's history the rate that record had (`ownRate`).
+   */
+  pinsCleared?: {
+    cause: "rate_changed" | "settlement_currency_changed";
+    base: string | null;
+    quote: string;
+    rate: number | null;
+    expenses: number;
+    settlements: number;
+    ownRate?: { currency: string; rate: number; quote: string };
   };
   /** 'member_joined': who made the invite the member used. 'chat_linked' / 'chat_unlinked': the chat it was bound to, or detached from. */
   groupEvent?: {
@@ -119,6 +133,7 @@ function asSnapshot(value: unknown): RecordSnapshot | null {
   return value &&
     typeof value === "object" &&
     !isRateLockPayload(value) &&
+    !isRatePinsClearedPayload(value) &&
     !isGroupEventPayload(value)
     ? (value as RecordSnapshot)
     : null;
@@ -151,6 +166,18 @@ function toEntry(row: Row): ActivityEntry {
 
   if (action === "rate_locked" && isRateLockPayload(row.after)) {
     entry.rateLock = {
+      base: row.after.base,
+      quote: row.after.quote,
+      rate: row.after.rate,
+      expenses: row.after.expenseIds.length,
+      settlements: row.after.settlementIds.length,
+    };
+    return entry;
+  }
+
+  if (action === "rate_pins_cleared" && isRatePinsClearedPayload(row.after)) {
+    entry.pinsCleared = {
+      cause: row.after.cause,
       base: row.after.base,
       quote: row.after.quote,
       rate: row.after.rate,
@@ -271,7 +298,7 @@ export async function loadRecordHistory(
             ),
           ),
           and(
-            eq(recordAuditLog.action, "rate_locked"),
+            inArray(recordAuditLog.action, ["rate_locked", "rate_pins_cleared"]),
             // Two separate fragments joined by drizzle's `or`, which parenthesises
             // them. A single fragment containing a raw `OR` would bind looser than
             // the surrounding `AND` and quietly widen the match.
@@ -285,7 +312,16 @@ export async function loadRecordHistory(
     )
     .orderBy(desc(recordAuditLog.id));
 
-  return rows.map(toEntry);
+  return rows.map((row) => {
+    const entry = toEntry(row);
+    // On this record's own history, say what its rate was before it was cleared.
+    if (entry.pinsCleared && isRatePinsClearedPayload(row.after)) {
+      const own = row.after.cleared.find((c) => c.id === recordId);
+      if (own)
+        entry.pinsCleared.ownRate = { currency: own.currency, rate: own.rate, quote: own.quote };
+    }
+    return entry;
+  });
 }
 
 export const ACTIVITY_PAGE_SIZE = 30;

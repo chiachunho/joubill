@@ -305,6 +305,9 @@ export async function previewSettlementChange(
     ),
     timeZone: to.timeZone,
     mode: to.settlementMode,
+    ...(draft.rateEdits?.clearPins?.length && {
+      clearedPins: new Set(draft.rateEdits.clearPins),
+    }),
   };
   const [before, after, pinsBefore, pinsAfter] = await Promise.all([
     computeGroupBalances(groupId, from.settlementCurrency),

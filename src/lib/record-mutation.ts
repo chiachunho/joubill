@@ -19,6 +19,7 @@ import {
   type AuditSource,
   type GroupEventPayload,
   type RateLockPayload,
+  type RatePinsClearedPayload,
   type RecordCause,
   type RecordSnapshot,
 } from "@/lib/record-audit";
@@ -83,7 +84,7 @@ async function writeLog(entry: {
   action: string;
   actor: Actor;
   before: RecordSnapshot | null;
-  after: RecordSnapshot | RateLockPayload | GroupEventPayload | null;
+  after: RecordSnapshot | RateLockPayload | RatePinsClearedPayload | GroupEventPayload | null;
 }): Promise<void> {
   try {
     await db.insert(recordAuditLog).values({
@@ -286,6 +287,27 @@ export async function logRateLock(
     recordId: null,
     recordType: "group",
     action: "rate_locked",
+    actor,
+    before: null,
+    after: payload,
+  });
+}
+
+/**
+ * Logs per-record rates cleared in one go (issue #208): one group row, like a rate lock, with
+ * each record's old rate kept in the payload. Nothing cleared logs nothing.
+ */
+export async function logRatePinsCleared(
+  groupId: number,
+  actor: Actor,
+  payload: RatePinsClearedPayload,
+): Promise<void> {
+  if (payload.cleared.length === 0) return;
+  await writeLog({
+    groupId,
+    recordId: null,
+    recordType: "group",
+    action: "rate_pins_cleared",
     actor,
     before: null,
     after: payload,

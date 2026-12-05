@@ -2,12 +2,12 @@
 
 import { useEffect, useRef } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
-import { History, Plus, Trash2, Undo2 } from "lucide-react";
+import { Plus, Trash2, Undo2 } from "lucide-react";
 
 import { ErrorNote } from "@/components/mini/ErrorNote";
 import { Panel, Section } from "@/components/mini/Panel";
+import { RadioCard } from "@/components/mini/RadioCard";
 import { RateRowsSkeleton } from "@/components/mini/skeletons";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -19,10 +19,15 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   type DraftRow,
+  existingLegend,
   fmtRate,
-  impactLabel,
+  existingOptions,
+  existingOptionText,
+  type ExistingChoice,
+  type OldRecordCounts,
   pickableCurrencies,
   type RateChange,
+  shownChoice,
 } from "@/lib/rate-draft";
 import { SUPPORTED_CURRENCIES } from "@/lib/zod";
 import { useGetEffectiveRateQuery } from "@/store/api";
@@ -48,12 +53,12 @@ type Props = {
   onFallback: (base: string, fallback: string) => void;
   /** What 儲存 will send, from `planRateChanges`. */
   changes: RateChange[];
-  /** Ticked boxes in 「這些改動會碰到舊紀錄」, by currency. */
-  applyToOld: Record<string, boolean>;
-  onApplyToOldChange: (base: string, apply: boolean) => void;
-  /** Existing records each changed currency would re-convert; undefined while loading. */
-  counts: Record<string, number | undefined>;
-  onCount: (base: string, count: number | undefined) => void;
+  /** The picks in 「舊紀錄要用哪個匯率」, by currency; `keep` when none was made. */
+  choices: Record<string, ExistingChoice>;
+  onChoiceChange: (base: string, choice: ExistingChoice) => void;
+  /** Each changed currency's old records, by kind; undefined while loading. */
+  counts: Record<string, OldRecordCounts | undefined>;
+  onCount: (base: string, counts: OldRecordCounts | undefined) => void;
   disabled?: boolean;
 };
 
@@ -63,8 +68,8 @@ let nextKey = 0;
  * 自訂匯率 on the 貨幣與匯率 page (issue #196): one line per currency, 「1 JPY =」, the rate field
  * and 刪除, edited in place and saved by the page's one 儲存 (issue #195). A group custom rate
  * overrides the market rate for ALL of the group's records in that currency, past and future,
- * so a change that would re-convert existing records lists them in a box with a checkbox each
- * instead of asking in a dialog.
+ * so a change that reaches existing records asks, in a box of choices per currency rather than a
+ * dialog, which rate those records should use (「舊紀錄要用哪個匯率」, issue #208).
  */
 export function CustomRatesSection({
   groupId,
@@ -76,8 +81,8 @@ export function CustomRatesSection({
   onRowsChange,
   onFallback,
   changes,
-  applyToOld,
-  onApplyToOldChange,
+  choices,
+  onChoiceChange,
   counts,
   onCount,
   disabled,
@@ -86,7 +91,10 @@ export function CustomRatesSection({
   const hasForeign = Object.entries(recordCounts).some(([c, n]) => c !== currency && n > 0);
   // When every record is re-converted anyway, nothing is asked.
   const probed = rewritesAll ? [] : changes;
-  const affected = probed.filter((c) => (counts[c.base] ?? 0) > 0);
+  const affected = probed.filter((c) => {
+    const n = counts[c.base];
+    return n !== undefined && existingOptions(n).length > 0;
+  });
 
   function update(key: string, patch: Partial<DraftRow>) {
     onRowsChange((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -172,32 +180,37 @@ export function CustomRatesSection({
       ))}
 
       {affected.length > 0 && (
-        <div className="mt-3 rounded-2xl border border-border bg-secondary/30 px-4 py-3">
-          <div className="flex gap-3">
-            <History className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            <div className="space-y-2 min-w-0 flex-1">
-              <div>
-                <p className="text-sm font-semibold">這些改動會碰到舊紀錄</p>
-                <p className="text-xs text-muted-foreground">沒勾的，舊紀錄維持原本的匯率</p>
-              </div>
-              {affected.map((c) => {
-                const id = `apply-old-${c.base}`;
-                return (
-                  <div key={c.base} className="flex items-center gap-2">
-                    <Checkbox
-                      id={id}
-                      checked={applyToOld[c.base] ?? false}
+        <div className="space-y-4 mt-3 rounded-2xl border border-border bg-secondary/30 px-4 py-3">
+          <p className="text-sm font-semibold">舊紀錄要用哪個匯率</p>
+          {affected.map((change) => {
+            const n = counts[change.base]!;
+            const picked = shownChoice(choices[change.base] ?? "keep", n);
+            return (
+              <fieldset key={change.base} className="flex flex-col gap-2 text-sm">
+                <legend className="mb-1 font-medium">
+                  <span className="num">{existingLegend(change)}</span>
+                  <span className="ml-1.5 text-xs font-normal num text-muted-foreground">
+                    舊紀錄 {n.auto + n.pinned} 筆
+                  </span>
+                </legend>
+                {existingOptions(n).map((choice) => {
+                  const text = existingOptionText(change, n, choice);
+                  return (
+                    <RadioCard
+                      key={choice}
+                      name={`existing-${change.base}`}
+                      checked={picked === choice}
+                      onChange={() => onChoiceChange(change.base, choice)}
                       disabled={disabled}
-                      onCheckedChange={(v) => onApplyToOldChange(c.base, v === true)}
-                    />
-                    <label htmlFor={id} className="text-sm num">
-                      {impactLabel(c, counts[c.base] ?? 0)}
-                    </label>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+                      hint={<span className="num">{text.hint}</span>}
+                    >
+                      <span className="num">{text.label}</span>
+                    </RadioCard>
+                  );
+                })}
+              </fieldset>
+            );
+          })}
         </div>
       )}
     </Section>
@@ -205,8 +218,8 @@ export function CustomRatesSection({
 }
 
 /**
- * Asks how many existing records a change to `base` would re-convert (those without a pin of
- * their own) and reports it. Waits on `currentData`, not the previous currency's `data`, or the
+ * Asks how many existing records in `base` a change reaches, those without a rate of their own
+ * and those with one (issue #208), and reports them. Waits on `currentData`, not the previous currency's `data`, or the
  * box could show another currency's count.
  */
 function ImpactProbe({
@@ -217,7 +230,7 @@ function ImpactProbe({
   groupId: string;
   base: string;
   /** Stable (the page's `useCallback`), so the effects below don't re-run on every render. */
-  onCount: (base: string, count: number | undefined) => void;
+  onCount: (base: string, counts: OldRecordCounts | undefined) => void;
 }) {
   const { currentData, isError, isFetching, refetch } = useGetEffectiveRateQuery({
     groupId,
@@ -226,13 +239,14 @@ function ImpactProbe({
   });
   // A count still being refetched (after a save that may have pinned records) is not trusted:
   // locking on a stale count would log an empty 鎖定了匯率 event.
-  const count =
-    currentData === undefined || isFetching
-      ? undefined
-      : (currentData.affectedExpenses ?? 0) + (currentData.affectedSettlements ?? 0);
+  const ready = currentData !== undefined && !isFetching;
+  const auto = ready
+    ? (currentData.affectedExpenses ?? 0) + (currentData.affectedSettlements ?? 0)
+    : -1;
+  const pinned = ready ? (currentData.pinnedRecords ?? 0) : -1;
   useEffect(() => {
-    onCount(base, count);
-  }, [base, count, onCount]);
+    onCount(base, auto < 0 ? undefined : { auto, pinned });
+  }, [base, auto, pinned, onCount]);
   // Gone (the change was undone or saved): forget the count, so a later change waits for a fresh one.
   useEffect(() => () => onCount(base, undefined), [base, onCount]);
   // Without a count 儲存 stays disabled, so a failed read must say so and offer a retry.

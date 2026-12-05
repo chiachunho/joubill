@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   autoRows,
   type DraftRow,
-  impactLabel,
+  existingLegend,
+  existingOptions,
+  existingOptionText,
+  existingToSend,
+  shownChoice,
   listedRates,
-  locksExisting,
   parseRate,
   pickableCurrencies,
   planRateChanges,
@@ -107,24 +110,89 @@ describe("pickableCurrencies", () => {
   });
 });
 
-describe("impactLabel", () => {
-  it("says what the old records would do", () => {
-    expect(impactLabel({ kind: "put", base: "JPY", rate: 0.22 }, 9)).toBe("JPY 的 9 筆也改用 0.22");
-    expect(impactLabel({ kind: "delete", base: "KRW", savedRate: 0.024 }, 2)).toBe(
-      "KRW 的 2 筆也改回市場匯率",
-    );
+describe("existingOptions", () => {
+  it("offers all three only when there are both kinds of old record", () => {
+    expect(existingOptions({ auto: 9, pinned: 3 })).toEqual(["keep", "auto", "all"]);
+  });
+
+  it("merges 「沒填匯率的改用」 into 「全部改用」 when only one kind exists", () => {
+    expect(existingOptions({ auto: 9, pinned: 0 })).toEqual(["keep", "all"]);
+    // Every record has its own rate: today's box never showed, so nothing could be changed in bulk.
+    expect(existingOptions({ auto: 0, pinned: 3 })).toEqual(["keep", "all"]);
+  });
+
+  it("asks nothing when the currency has no old records", () => {
+    expect(existingOptions({ auto: 0, pinned: 0 })).toEqual([]);
   });
 });
 
-describe("locksExisting", () => {
-  it("locks old records unless the box is ticked", () => {
-    expect(locksExisting({ applyToOld: false, affected: 9, currencyChanging: false })).toBe(true);
-    expect(locksExisting({ applyToOld: true, affected: 9, currencyChanging: false })).toBe(false);
+describe("shownChoice", () => {
+  it("shows 「全部改用」 for a pick of 「沒填匯率的改用」 that is no longer offered", () => {
+    expect(shownChoice("auto", { auto: 9, pinned: 0 })).toBe("all");
+    expect(shownChoice("auto", { auto: 9, pinned: 3 })).toBe("auto");
+  });
+});
+
+describe("existingToSend", () => {
+  const both = { auto: 9, pinned: 3 };
+
+  it("sends the pick", () => {
+    expect(existingToSend({ choice: "keep", counts: both, rewritesAll: false })).toBe("keep");
+    expect(existingToSend({ choice: "auto", counts: both, rewritesAll: false })).toBe("auto");
+    expect(existingToSend({ choice: "all", counts: both, rewritesAll: false })).toBe("all");
   });
 
-  it("locks nothing when no record is affected, or the settlement currency is changing", () => {
-    expect(locksExisting({ applyToOld: false, affected: 0, currencyChanging: false })).toBe(false);
-    expect(locksExisting({ applyToOld: false, affected: 9, currencyChanging: true })).toBe(false);
+  it("sends auto when every record is re-converted anyway, or the counts aren't known", () => {
+    expect(existingToSend({ choice: "keep", counts: both, rewritesAll: true })).toBe("auto");
+    expect(existingToSend({ choice: "all", counts: undefined, rewritesAll: false })).toBe("auto");
+  });
+
+  it("does not lock or clear when there is nothing to lock or clear", () => {
+    expect(
+      existingToSend({ choice: "keep", counts: { auto: 0, pinned: 3 }, rewritesAll: false }),
+    ).toBe("auto");
+    expect(
+      existingToSend({ choice: "all", counts: { auto: 9, pinned: 0 }, rewritesAll: false }),
+    ).toBe("auto");
+  });
+});
+
+describe("existingOptionText", () => {
+  const put = { kind: "put", base: "JPY", rate: 0.22 } as const;
+  const del = { kind: "delete", base: "KRW", savedRate: 0.024 } as const;
+
+  it("names each option by its result", () => {
+    const c = { auto: 9, pinned: 3 };
+    expect(existingOptionText(put, c, "keep")).toEqual({
+      label: "維持現在的匯率",
+      hint: "沒填匯率的 9 筆固定在現在的匯率，之後再改 JPY 匯率也不會跟著變。",
+    });
+    expect(existingOptionText(put, c, "auto")).toEqual({
+      label: "沒填匯率的 9 筆改用 0.22",
+      hint: "自己填過匯率的 3 筆照舊。",
+    });
+    expect(existingOptionText(put, c, "all")).toEqual({
+      label: "全部 12 筆改用 0.22",
+      hint: "3 筆自己填的匯率會清掉，動態紀錄查得到原本的數字。",
+    });
+  });
+
+  it("says 當天市場匯率 for a deleted rate", () => {
+    expect(existingOptionText(del, { auto: 2, pinned: 0 }, "all")).toEqual({
+      label: "全部 2 筆改用當天市場匯率",
+      hint: "每筆照它那天的市場匯率換算。",
+    });
+  });
+
+  it("says the records keep their own rate when every one has one", () => {
+    expect(existingOptionText(put, { auto: 0, pinned: 3 }, "keep").hint).toBe(
+      "3 筆都是自己填的匯率，照舊。",
+    );
+  });
+
+  it("heads each currency with the change", () => {
+    expect(existingLegend(put)).toBe("JPY 改成 0.22");
+    expect(existingLegend(del)).toBe("KRW 刪除自訂匯率");
   });
 });
 

@@ -40,6 +40,7 @@ export const AUDIT_ACTIONS = [
   "settlement_mode_changed",
   "settlement_currency_changed",
   "group_rate_created",
+  "rate_pins_cleared",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 /**
@@ -95,6 +96,32 @@ export type RateLockPayload = {
   expenseIds: number[];
   settlementIds: number[];
 };
+
+/**
+ * Per-record rates cleared in one go (issue #208), logged once for the group like a rate lock.
+ * `cause` says why: 「全部改用」 on a group rate change (`base` the currency, `rate` the new group
+ * rate, null when it was deleted), or a new 結算貨幣 (`base` null, every currency). `cleared`
+ * keeps each record's rate as it was, so the number can still be looked up; the id lists let a
+ * single record's history find the row, the same way as a rate lock.
+ */
+export type RatePinsClearedPayload = {
+  kind: "ratePinsCleared";
+  cause: "rate_changed" | "settlement_currency_changed";
+  base: string | null;
+  quote: string;
+  rate: number | null;
+  cleared: Array<{ id: number; currency: string; rate: number; quote: string }>;
+  expenseIds: number[];
+  settlementIds: number[];
+};
+
+export function isRatePinsClearedPayload(value: unknown): value is RatePinsClearedPayload {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as { kind?: unknown }).kind === "ratePinsCleared"
+  );
+}
 
 export function isRateLockPayload(value: unknown): value is RateLockPayload {
   return (
@@ -401,6 +428,7 @@ export type HeadingInput = {
   recordLabel?: string | null;
   changes?: ChangedField[];
   rateLock?: { base: string; rate: number | null } | null;
+  pinsCleared?: { cause: RatePinsClearedPayload["cause"]; base: string | null } | null;
   groupEvent?: {
     inviterName?: string;
     chatTitle?: string;
@@ -501,6 +529,14 @@ export function changeHeading(entry: HeadingInput, withRecordName: boolean): str
       return entry.groupEvent?.claimedName
         ? `把帳號 ${entry.groupEvent.claimedName} 併入自己的帳號`
         : "合併了兩個帳號";
+    case "rate_pins_cleared": {
+      if (entry.pinsCleared?.cause === "settlement_currency_changed") {
+        return "改結算貨幣，清掉了單筆匯率";
+      }
+      return entry.pinsCleared?.base
+        ? `清掉了 ${entry.pinsCleared.base} 的單筆匯率`
+        : "清掉了單筆匯率";
+    }
     case "rate_locked": {
       if (!entry.rateLock) return "鎖定了匯率";
       const rate = entry.rateLock.rate != null ? ` ${entry.rateLock.rate}` : "";
@@ -521,6 +557,19 @@ export function rateLockImpact(counts: { expenses: number; settlements: number }
     counts.settlements > 0 ? `${counts.settlements} 筆還款` : null,
   ].filter(Boolean);
   return parts.length > 0 ? `影響 ${parts.join(" · ")}` : "沒有影響既有紀錄";
+}
+
+/**
+ * The line under a 「清掉了單筆匯率」 row. On one record's history (`ownRate`): the rate it had,
+ * 「原本 1 JPY = 0.2 TWD」; on the feed, how many records, like a rate lock.
+ */
+export function pinsClearedLine(p: {
+  expenses: number;
+  settlements: number;
+  ownRate?: { currency: string; rate: number; quote: string };
+}): string {
+  if (p.ownRate) return `原本 1 ${p.ownRate.currency} = ${p.ownRate.rate} ${p.ownRate.quote}`;
+  return rateLockImpact(p);
 }
 
 /**

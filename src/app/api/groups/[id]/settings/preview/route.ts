@@ -22,6 +22,7 @@ const bodySchema = z.object({
     .object({
       put: draftRatesSchema,
       remove: z.array(z.enum(SUPPORTED_CURRENCIES)).max(SUPPORTED_CURRENCIES.length),
+      clearPins: z.array(z.enum(SUPPORTED_CURRENCIES)).max(SUPPORTED_CURRENCIES.length).optional(),
     })
     .optional(),
 });

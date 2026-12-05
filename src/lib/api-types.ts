@@ -316,6 +316,8 @@ export type EffectiveRateResponse = {
   /** Present only when the request asked for `counts`. */
   affectedExpenses?: number;
   affectedSettlements?: number;
+  /** Records in `base` with a rate of their own for `quote` (issue #208). */
+  pinnedRecords?: number;
 };
 
 /** Always filled in: an unsaved account comes back as its default. */

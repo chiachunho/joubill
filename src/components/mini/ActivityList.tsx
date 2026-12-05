@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Clock,
   Coins,
+  Eraser,
   Hash,
   ImageIcon,
   KeyRound,
@@ -25,7 +26,7 @@ import { activityFeedHref, recordHistoryHref } from "@/lib/activity-link";
 import { viaText } from "@/lib/app-ui";
 import { dayLabel, stampLabel } from "@/lib/format";
 import { labelUser } from "@/lib/label";
-import { changeHeading, rateLockImpact } from "@/lib/record-audit";
+import { changeHeading, pinsClearedLine, rateLockImpact } from "@/lib/record-audit";
 import type { ActivityEntry } from "@/lib/record-history";
 
 /**
@@ -63,6 +64,7 @@ type Props = {
 /** The group-level events, which have no one record to show and so wear an icon, not an avatar. */
 const GROUP_EVENT_ICONS: Record<string, LucideIcon | undefined> = {
   rate_locked: Lock,
+  rate_pins_cleared: Eraser,
   invite_reset: KeyRound,
   chat_linked: Link2,
   chat_unlinked: Link2Off,
@@ -79,6 +81,7 @@ const GROUP_EVENT_ICONS: Record<string, LucideIcon | undefined> = {
 
 function ChangeLine({ entry }: { entry: ActivityEntry }) {
   if (entry.rateLock) return <>{rateLockImpact(entry.rateLock)}</>;
+  if (entry.pinsCleared) return <>{pinsClearedLine(entry.pinsCleared)}</>;
 
   if (entry.groupEvent?.claimedCount != null) {
     return <>{entry.groupEvent.claimedCount} 筆紀錄改記在他名下</>;
@@ -147,7 +150,10 @@ function Row({
     entry.recordId != null &&
     entry.recordId !== currentRecordId;
   const href =
-    (linkRows || ofRefund) && entry.recordId != null && entry.action !== "rate_locked"
+    (linkRows || ofRefund) &&
+    entry.recordId != null &&
+    entry.action !== "rate_locked" &&
+    entry.action !== "rate_pins_cleared"
       ? recordHistoryHref({
           appBase,
           groupId,

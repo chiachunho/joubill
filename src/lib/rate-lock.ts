@@ -1,4 +1,4 @@
-import { and, type AnyColumn, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, type AnyColumn, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 
 import { db } from "@/db";
 import { expenses, groups } from "@/db/schema";
@@ -221,4 +221,96 @@ export async function applyRateLock(
       .where(and(eq(expenses.groupId, groupId), inArray(expenses.id, u.ids)));
   }
   return written;
+}
+
+/**
+ * Lock the group row (`FOR UPDATE`, the lock `applySettlementChange` takes too) and check it is
+ * still on 合併換算 in `quote`, else `ConflictError`. What a lock or a pin clear decided outside
+ * the transaction holds only while that is so.
+ */
+async function lockGroupFor(tx: DbTransaction, groupId: number, quote: string): Promise<void> {
+  const [group] = await tx
+    .select({
+      settlementCurrency: groups.settlementCurrency,
+      settlementMode: groups.settlementMode,
+    })
+    .from(groups)
+    .where(eq(groups.id, groupId))
+    .for("update");
+  if (!group || !planFitsGroup({ quote }, group)) {
+    throw new ConflictError("the group's settings changed while saving; reload and try again");
+  }
+}
+
+export { EXISTING_CHOICES, type ExistingChoice } from "./rate-draft";
+
+export type ClearedPin = {
+  id: number;
+  type: string;
+  currency: string;
+  rate: number;
+  quote: string;
+};
+
+/**
+ * Clear every applicable per-record rate in `currency` (those for `quote`, the settlement
+ * currency), inside the rate change's transaction, and return what each one was so the caller
+ * can log it. Checks the group is still on 合併換算 in `quote` first.
+ */
+export async function clearPins(
+  tx: DbTransaction,
+  groupId: number,
+  currency: string,
+  quote: string,
+): Promise<ClearedPin[]> {
+  await lockGroupFor(tx, groupId, quote);
+  const rows = await tx
+    .select({
+      id: expenses.id,
+      type: expenses.type,
+      currency: expenses.currency,
+      fxRate: expenses.fxRate,
+      fxQuote: expenses.fxQuote,
+    })
+    .from(expenses)
+    .where(
+      and(
+        eq(expenses.groupId, groupId),
+        eq(expenses.currency, currency),
+        eq(expenses.fxQuote, quote),
+        isNotNull(expenses.fxRate),
+      ),
+    )
+    .for("update");
+  if (rows.length === 0) return [];
+  await tx
+    .update(expenses)
+    .set({ fxRate: null, fxQuote: null, updatedAt: new Date() })
+    .where(
+      and(
+        eq(expenses.groupId, groupId),
+        inArray(
+          expenses.id,
+          rows.map((r) => r.id),
+        ),
+      ),
+    );
+  return rows.map((r) => ({
+    id: r.id,
+    type: r.type,
+    currency: r.currency,
+    rate: Number(r.fxRate),
+    quote: r.fxQuote!,
+  }));
+}
+
+/** The id lists a cleared-pins log row carries, split like a rate lock's. */
+export function clearedIds(cleared: ClearedPin[]): {
+  expenseIds: number[];
+  settlementIds: number[];
+} {
+  return {
+    expenseIds: cleared.filter((c) => c.type !== "settlement").map((c) => c.id),
+    settlementIds: cleared.filter((c) => c.type === "settlement").map((c) => c.id),
+  };
 }
