@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { planRates, ratesAfter } from "../settlement-plan";
+import { applyRateEdits, planRates, ratesAfter } from "../settlement-plan";
 
 const jpy = { base: "JPY", quote: "TWD", rate: 0.2 };
 const usdInUsd = { base: "JPY", quote: "USD", rate: 0.0067 };
@@ -102,6 +102,41 @@ describe("ratesAfter", () => {
     ).toEqual([
       { base: "JPY", quote: "TWD", rate: 0.21 },
       { base: "USD", quote: "TWD", rate: 32 },
+    ]);
+  });
+});
+
+describe("applyRateEdits", () => {
+  const JPY = { base: "JPY", quote: "TWD", rate: 0.2 };
+  const USD = { base: "USD", quote: "TWD", rate: 32 };
+
+  it("drops a deleted rate, in either direction", () => {
+    expect(applyRateEdits([JPY, USD], { put: [], remove: ["JPY"] }, "TWD")).toEqual([USD]);
+    expect(
+      applyRateEdits(
+        [{ base: "TWD", quote: "USD", rate: 0.03 }],
+        { put: [], remove: ["USD"] },
+        "TWD",
+      ),
+    ).toEqual([]);
+  });
+
+  it("replaces a changed rate and adds a new one", () => {
+    expect(
+      applyRateEdits(
+        [JPY],
+        {
+          put: [
+            { base: "JPY", rate: 0.21 },
+            { base: "USD", rate: 31 },
+          ],
+          remove: [],
+        },
+        "TWD",
+      ),
+    ).toEqual([
+      { ...JPY, rate: 0.21 },
+      { ...USD, rate: 31 },
     ]);
   });
 });

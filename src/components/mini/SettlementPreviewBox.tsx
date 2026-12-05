@@ -10,12 +10,13 @@ import type { SettlementPreviewResponse } from "@/lib/api-types";
 import { SETTLEMENT_SWITCH_HELP_PATH } from "@/lib/settlement-mode";
 
 /**
- * 儲存後，餘額會這樣變 (issue #201): shown above 儲存 once another 結算方式 is picked, in place
- * of a confirmation dialog. Each member's balance now, struck through, and after the save, in
+ * 儲存後，餘額會這樣變 (issue #201): shown above 儲存 whenever the save would move a balance
+ * (another 結算方式 or 結算貨幣, or a changed rate list), in place of a confirmation dialog. Each member's balance now, struck through, and after the save, in
  * bold, from `POST …/settings/preview` (the same planning the save uses, so the numbers are
  * the balances right after it). Styled like 「這些改動會碰到舊紀錄」.
  */
 export function SettlementPreviewBox({
+  explainsMode,
   currency,
   preview,
   loading,
@@ -25,6 +26,8 @@ export function SettlementPreviewBox({
   rates,
   HelpAction,
 }: {
+  /** Another 結算方式 is picked: the `?` explains what switching does. */
+  explainsMode: boolean;
   /** The (draft) settlement currency the "after" column is in. */
   currency: string;
   preview: SettlementPreviewResponse | undefined;
@@ -52,31 +55,33 @@ export function SettlementPreviewBox({
         <div className="space-y-2 min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <p className="text-sm font-semibold">儲存後，餘額會這樣變（{currency}）</p>
-            <InfoPopover
-              label="餘額變化的說明"
-              helpPath={SETTLEMENT_SWITCH_HELP_PATH}
-              HelpAction={HelpAction}
-            >
-              {toPerCurrency ? (
-                <>
-                  {rates.map((r) => (
-                    <p key={r.base}>
-                      過去的 {r.base} 紀錄都改用 {r.rate} 換算。
+            {explainsMode && (
+              <InfoPopover
+                label="餘額變化的說明"
+                helpPath={SETTLEMENT_SWITCH_HELP_PATH}
+                HelpAction={HelpAction}
+              >
+                {toPerCurrency ? (
+                  <>
+                    {rates.map((r) => (
+                      <p key={r.base}>
+                        過去的 {r.base} 紀錄都改用 {r.rate} 換算。
+                      </p>
+                    ))}
+                    {pins > 0 && (
+                      <p>有 {pins} 筆紀錄自己填過匯率，先不用那個匯率；改回合併換算就恢復。</p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      外幣紀錄改回各自換算：沒填匯率的照下面的自訂匯率，沒有自訂匯率就用那天的市場匯率。
                     </p>
-                  ))}
-                  {pins > 0 && (
-                    <p>有 {pins} 筆紀錄自己填過匯率，先不用那個匯率；改回合併換算就恢復。</p>
-                  )}
-                </>
-              ) : (
-                <>
-                  <p>
-                    外幣紀錄改回各自換算：沒填匯率的照下面的自訂匯率，沒有自訂匯率就用那天的市場匯率。
-                  </p>
-                  {pins > 0 && <p>有 {pins} 筆紀錄自己填過匯率，恢復用那個匯率。</p>}
-                </>
-              )}
-            </InfoPopover>
+                    {pins > 0 && <p>有 {pins} 筆紀錄自己填過匯率，恢復用那個匯率。</p>}
+                  </>
+                )}
+              </InfoPopover>
+            )}
           </div>
 
           {failed && !loading ? (

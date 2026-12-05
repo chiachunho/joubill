@@ -4,7 +4,8 @@ import { db } from "@/db";
 import { expensePayers, expenseReceipts, expenseSplits, expenses } from "@/db/schema";
 import { NotFoundError } from "@/lib/auth/errors";
 import { resolveRecordFx } from "@/lib/fx";
-import { ensureGroupRate } from "@/lib/group-rate-auto";
+import { ensureGroupRate, type NewGroupRate } from "@/lib/group-rate-auto";
+import { updateRecordNotice } from "@/lib/notify";
 import { logCreated, logUpdated } from "@/lib/record-mutation";
 import type { ExpenseInput } from "@/lib/zod";
 
@@ -36,12 +37,15 @@ const splitRows = (id: number, input: ExpenseInput) =>
 const receiptRows = (id: number, fileIds: string[]) =>
   fileIds.map((fileId, i) => ({ expenseId: id, fileId, position: i }));
 
-/** Creates an expense from already-validated input; returns its id. */
+/**
+ * Creates an expense from already-validated input; returns its id and the group rate the
+ * write created under 保留各幣別 (`ensureGroupRate`), if any.
+ */
 export async function createExpense(
   groupId: number,
   input: ExpenseInput,
   ctx: RecordContext,
-): Promise<{ id: number }> {
+): Promise<{ id: number; newRate: NewGroupRate | null }> {
   await assertUsersInGroup(groupId, [
     ...input.payers.map((p) => p.payerId),
     ...input.splits.map((s) => s.debtorId),
@@ -77,19 +81,22 @@ export async function createExpense(
   });
 
   // Before the card is posted, so its ≈ line already uses the group rate it creates.
-  await ensureGroupRate(groupId, input.currency, ctx.actor);
+  const newRate = await ensureGroupRate(groupId, input.currency, ctx.actor);
   await logCreated(apiOf(ctx), expense.id, ctx.actor);
-  return { id: expense.id };
+  return { id: expense.id, newRate };
 }
 
-/** Replaces an expense's fields, payers, splits and (when given) receipts. */
+/**
+ * Replaces an expense's fields, payers, splits and (when given) receipts. Returns the group
+ * rate a currency change created under 保留各幣別, if any.
+ */
 export async function updateExpense(
   groupId: number,
   expenseId: number,
   input: ExpenseInput,
   ctx: RecordContext,
   opts: UpdateOptions = {},
-): Promise<void> {
+): Promise<{ newRate: NewGroupRate | null }> {
   const [existing] = await db
     .select({ id: expenses.id, currency: expenses.currency, fxQuote: expenses.fxQuote })
     .from(expenses)
@@ -140,12 +147,20 @@ export async function updateExpense(
     }
   });
 
-  // After the write, so a refused edit creates no rate. The card already re-rendered; the
-  // next one picks the rate up.
-  if (input.currency !== existing.currency) {
-    await ensureGroupRate(groupId, input.currency, ctx.actor);
+  // After the write, so a refused edit creates no rate.
+  const newRate =
+    input.currency !== existing.currency
+      ? await ensureGroupRate(groupId, input.currency, ctx.actor)
+      : null;
+  // The card was redrawn inside logUpdated, before this rate existed, so its ≈ line used the
+  // record's day's market rate. Draw it once more now that the balance uses the group rate.
+  // Only an edit: a card that isn't there now isn't posted for this.
+  if (newRate?.rate != null) {
+    const api = apiOf(ctx);
+    if (api) await updateRecordNotice(api, expenseId, { repost: false });
   }
 
   // A refund shared back in this expense's proportions follows the new split.
   await syncRefundsOf(expenseId, ctx);
+  return { newRate };
 }

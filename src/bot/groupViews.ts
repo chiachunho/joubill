@@ -10,7 +10,8 @@ import { clientEnv } from "@/lib/env";
 import { MY_BALANCES_LIMIT, STANDING_LABEL, standingOf } from "@/lib/group-list";
 import { fmtGrouped } from "@/lib/money";
 import { displayName, type NameParts } from "@/lib/profile";
-import { computeGroupBalances, minimizeTransfers } from "@/lib/settlement";
+import { computeGroupBalances, minimizeTransfers, type GroupBalance } from "@/lib/settlement";
+import { byCurrencyLine } from "@/lib/settlement-mode";
 
 import { escapeHtml } from "./format";
 import { loadMentionMap } from "./profiles";
@@ -53,6 +54,20 @@ export function parseSettleCallback(data: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/**
+ * Under 保留各幣別, the line under a person's balance that says what it is made of:
+ * 「　1,220 TWD + 5,500 JPY」. 應收 / 應付 already say the direction and the amount is shown
+ * without a sign, so the parts are read the same way: an 應付 balance's parts are flipped, and
+ * only a part pulling the other way carries a minus. Null when the balance is all in the
+ * settlement currency, where the line would only repeat the amount.
+ */
+export function byCurrencyText(balance: GroupBalance, settlementCurrency: string): string | null {
+  if (!balance.byCurrency.some((c) => c.currency !== settlementCurrency)) return null;
+  const sign = balance.amount < 0 ? -1 : 1;
+  const parts = balance.byCurrency.map((c) => ({ currency: c.currency, amount: sign * c.amount }));
+  return `　${byCurrencyLine(parts, fmtGrouped)}`;
+}
+
 /** `/balance`: who should receive and who should pay, in the group's settlement currency. */
 export async function balanceView(group: Group, target: ViewTarget): Promise<GroupView> {
   const currency = group.settlementCurrency;
@@ -60,13 +75,16 @@ export async function balanceView(group: Group, target: ViewTarget): Promise<Gro
   if (balances.length === 0) return { text: ALL_SETTLED };
 
   const mentionOf = await loadMentionMap(balances.map((b) => b.userId));
+  const perCurrency = group.settlementMode === "per_currency";
   // Receiving first, then paying. 應收 / 應付 say the direction, so no sign or colour.
+  // One person per line; under 保留各幣別 their make-up goes on a line of its own below.
   const lines = [...balances]
     .sort((a, b) => b.amount - a.amount)
-    .map(
-      (b) =>
-        `・${mentionOf(b.userId)} ${b.amount >= 0 ? "應收" : "應付"} <b>${fmtGrouped(Math.abs(b.amount))}</b>`,
-    );
+    .flatMap((b) => {
+      const head = `・${mentionOf(b.userId)} ${b.amount >= 0 ? "應收" : "應付"} <b>${fmtGrouped(Math.abs(b.amount))}</b>`;
+      const parts = perCurrency ? byCurrencyText(b, currency) : null;
+      return parts ? [head, parts] : [head];
+    });
 
   // 怎麼還 first: after the balances, how to settle them is usually the next question.
   const keyboard = new InlineKeyboard().text(button("howToSettle"), settleCallback(group.id));

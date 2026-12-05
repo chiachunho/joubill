@@ -342,6 +342,8 @@ const baseApi = createApi({
         settlementMode?: SettlementMode;
         /** Rates into the (draft) settlement currency; only with 保留各幣別. */
         rates?: Array<{ base: string; rate: number }>;
+        /** The rate list's own puts and deletions, which the save sends after the PATCH. */
+        rateEdits?: { put: Array<{ base: string; rate: number }>; remove: string[] };
       }
     >({
       query: ({ groupId, ...body }) => ({

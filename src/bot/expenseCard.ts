@@ -3,7 +3,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { expensePayers, expenseSplits, expenses, groupMembers, groups, users } from "@/db/schema";
-import { getRate, loadGroupRateContext } from "@/lib/fx";
+import { loadGroupRateContext, resolveRate } from "@/lib/fx";
 import { BTN, button, choice, sharesLessLabel, sharesMoreLabel } from "@/lib/buttons";
 import { cardBody } from "@/lib/expense-card-text";
 import { expenseLink } from "@/lib/deep-link";
@@ -129,6 +129,9 @@ type CardData = {
     receiptFileId: string | null;
     /** `YYYY-MM-DD`. */
     spentAt: string;
+    /** The record's own pinned rate, used for the ≈ line only under 合併換算 (`resolveRate`). */
+    fxRate: string | null;
+    fxQuote: string | null;
   };
   settlementCurrency: string;
   /**
@@ -161,6 +164,8 @@ export async function loadCard(expenseId: number): Promise<CardData | null> {
       createdBy: expenses.createdBy,
       receiptFileId: expenses.receiptFileId,
       spentAt: expenses.spentAt,
+      fxRate: expenses.fxRate,
+      fxQuote: expenses.fxQuote,
       settlementCurrency: groups.settlementCurrency,
     })
     .from(expenses)
@@ -256,23 +261,32 @@ const MODE_HINT: Partial<Record<CardMode, string>> = {
   payer: "誰付的？",
 };
 
+/**
+ * The card's ≈ line: the expense in the settlement currency, at the rate its balance uses
+ * (`resolveRate`): its own pin under 合併換算, the group rate under 保留各幣別. Null for an
+ * expense already in the settlement currency, or when no rate can be found.
+ */
+export async function cardConverted(
+  expense: Pick<
+    CardData["expense"],
+    "groupId" | "amount" | "currency" | "spentAt" | "fxRate" | "fxQuote"
+  >,
+  settlementCurrency: string,
+): Promise<{ amount: number; currency: string } | null> {
+  if (expense.currency === settlementCurrency) return null;
+  // Best-effort only: a failed FX lookup must never block showing the expense.
+  try {
+    const rateCtx = await loadGroupRateContext(expense.groupId);
+    const rate = await resolveRate(expense, settlementCurrency, expense.spentAt, rateCtx);
+    return { amount: Math.round(expense.amount * rate * 100) / 100, currency: settlementCurrency };
+  } catch {
+    return null;
+  }
+}
+
 async function cardText(card: CardData, mode: CardMode): Promise<string> {
   const { expense, settlementCurrency } = card;
-
-  let converted: { amount: number; currency: string } | null = null;
-  if (expense.currency !== settlementCurrency) {
-    // Best-effort only: a failed FX lookup must never block showing the expense.
-    try {
-      const rateCtx = await loadGroupRateContext(expense.groupId);
-      const rate = await getRate(expense.currency, settlementCurrency, expense.spentAt, rateCtx);
-      converted = {
-        amount: Math.round(expense.amount * rate * 100) / 100,
-        currency: settlementCurrency,
-      };
-    } catch {
-      /* no conversion */
-    }
-  }
+  const converted = await cardConverted(expense, settlementCurrency);
 
   const lines = cardBody({
     description: expense.description,

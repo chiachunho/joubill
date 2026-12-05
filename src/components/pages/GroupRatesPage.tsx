@@ -3,6 +3,7 @@
 import { use, useCallback, useEffect, useState } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { Clock, Coins, Scale } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 import { PageHeader } from "@/components/mini/PageHeader";
 import { Panel } from "@/components/mini/Panel";
@@ -80,6 +81,7 @@ export function GroupRatesPage({
   const backHref = `${platform.basePath}/groups/${id}/settings`;
   platform.useBack(backHref);
 
+  const router = useRouter();
   const settingsQuery = useGetSettingsQuery(id);
   const ratesQuery = useGetRatesQuery(id);
   const settings = settingsQuery.data;
@@ -120,35 +122,82 @@ export function GroupRatesPage({
     [],
   );
 
-  // 儲存後，餘額會這樣變: asked only while another 結算方式 is picked. The rates typed into the
-  // list go with it (debounced, so typing doesn't send a request per key); rows left empty are
-  // filled at today's market rate by the server, which is what the preview assumes too.
+  // 儲存後，餘額會這樣變: asked whenever the save would move a balance, i.e. another 結算方式
+  // or 結算貨幣 is picked, or the rate list changed. Debounced, so typing doesn't send a request
+  // per key.
   const s = settingsQuery.data;
   const pSavedMode = s?.settlementMode ?? DEFAULT_SETTLEMENT_MODE;
   const pMode = draftMode ?? pSavedMode;
   const pCurrency = draftCurrency ?? s?.settlementCurrency;
+  const pModeChanging = pMode !== pSavedMode;
+  const pCurrencyChanging = draftCurrency !== null && draftCurrency !== s?.settlementCurrency;
   const pRows = s ? (rowsByCurrency[pCurrency!] ?? []) : [];
-  const typedRates =
-    pMode === "per_currency"
-      ? pRows.flatMap((r) => {
-          const rate = r.removed || r.base === "" ? null : parseRate(r.input);
-          return rate === null ? [] : [{ base: r.base, rate }];
-        })
-      : [];
-  const typedRatesJson = JSON.stringify(typedRates);
+  // A switch to 保留各幣別 saves its typed rates in the PATCH, where the server fills the rows
+  // left empty at today's market rate: they go to the preview as the plan's `rates`.
+  const switchingToKept = pModeChanging && pMode === "per_currency";
+  const typedRates = switchingToKept
+    ? pRows.flatMap((r) => {
+        const rate = r.removed || r.base === "" ? null : parseRate(r.input);
+        return rate === null ? [] : [{ base: r.base, rate }];
+      })
+    : [];
+  // Otherwise the list's own puts and deletions go out after the PATCH (or alone), so the preview
+  // applies them on top: deleting a rate under 合併換算 sends its records back to their own day's
+  // market rate, and the box has to show that. A change that locks the old records (合併換算,
+  // its 套用到舊紀錄 box unticked) leaves every balance where it is, so it isn't sent. Under
+  // 保留各幣別 only an unused currency can be deleted, which moves nothing.
+  const pRewritesAll =
+    pModeChanging || pCurrencyChanging || switchedTo === pCurrency || pMode === "per_currency";
+  const rateEdits = switchingToKept
+    ? null
+    : (() => {
+        const { changes } = planRateChanges(
+          pRows
+            .filter((r) => pMode === "per_currency" || !r.auto)
+            .map((r) => ({ ...r, fallback: fallbacks[`${pCurrency}:${r.base}`] ?? r.fallback })),
+        );
+        const moves = changes.filter(
+          (c) =>
+            pRewritesAll ||
+            !locksExisting({
+              applyToOld: applyToOld[c.base] ?? false,
+              affected: counts[c.base] ?? 0,
+              currencyChanging: false,
+            }),
+        );
+        return {
+          put: moves.flatMap((c) => (c.kind === "put" ? [{ base: c.base, rate: c.rate }] : [])),
+          remove:
+            pMode === "per_currency"
+              ? []
+              : moves.flatMap((c) => (c.kind === "delete" ? [c.base] : [])),
+        };
+      })();
+  const rateListChanged = planRateChanges(pRows).changes.length > 0;
+  /** Whether the box is shown (and 儲存 waits for it). */
+  const wantPreview = !!s && (pModeChanging || pCurrencyChanging || rateListChanged);
+  const typedRatesJson = JSON.stringify({ rates: typedRates, rateEdits });
   const debouncedRates = useDebounced(typedRatesJson, 400);
+  const debounced = JSON.parse(debouncedRates) as {
+    rates: typeof typedRates;
+    rateEdits: typeof rateEdits;
+  };
   const preview = useGetSettlementPreviewQuery(
-    s && pMode !== pSavedMode
+    wantPreview
       ? {
           groupId: id,
-          settlementMode: pMode,
-          ...(draftCurrency && { settlementCurrency: draftCurrency }),
-          ...(pMode === "per_currency" && { rates: JSON.parse(debouncedRates) }),
+          ...(pModeChanging && { settlementMode: pMode }),
+          ...(pCurrencyChanging && { settlementCurrency: draftCurrency! }),
+          ...(switchingToKept && { rates: debounced.rates }),
+          ...(debounced.rateEdits &&
+            (debounced.rateEdits.put.length > 0 || debounced.rateEdits.remove.length > 0) && {
+              rateEdits: debounced.rateEdits,
+            }),
         }
       : skipToken,
   );
-  const membersQuery = useGetMembersQuery(id, { skip: draftMode === null });
-  const { data: me } = useGetMeQuery(undefined, { skip: draftMode === null });
+  const membersQuery = useGetMembersQuery(id, { skip: !wantPreview });
+  const { data: me } = useGetMeQuery(undefined, { skip: !wantPreview });
 
   const error = settingsQuery.error;
   if (error) return <LoadError detail={describeError(error)} />;
@@ -200,7 +249,7 @@ export function GroupRatesPage({
   // rates included. A preview that failed (no market rate for some day) doesn't block the save,
   // which needs no such rate; the box says it couldn't preview.
   const previewReady =
-    !modeChanging ||
+    !wantPreview ||
     (!preview.isFetching &&
       (preview.isError ||
         (preview.currentData !== undefined && debouncedRates === typedRatesJson)));
@@ -251,14 +300,9 @@ export function GroupRatesPage({
           await deleteRate({ groupId: id, base: change.base, quote: currency, lock }).unwrap();
         }
       }
-      // Read back what was saved before dropping the draft, so the page never shows the old values.
-      await Promise.all([settingsQuery.refetch(), ratesQuery.refetch()]);
-      setDraftCurrency(null);
-      setDraftTimezone(null);
-      setDraftMode(null);
-      setRowsByCurrency({});
-      setApplyToOld({});
-      setSwitchedTo(null);
+      // Saved: the group page is where the new balances show, which says it went through better
+      // than a greyed-out button. `replace`, so 返回 there doesn't lead back to this form.
+      router.replace(`${platform.basePath}/groups/${id}`);
     } catch (e) {
       // What did go through is idempotent to send again, so the draft stays for a retry.
       setErrMsg(apiErrorText(e, "儲存失敗，請再試一次"));
@@ -382,8 +426,9 @@ export function GroupRatesPage({
       )}
 
       <section className="space-y-2 px-4">
-        {modeChanging && (
+        {wantPreview && (
           <SettlementPreviewBox
+            explainsMode={modeChanging}
             currency={currency}
             preview={preview.data}
             loading={preview.isFetching || membersQuery.isLoading}

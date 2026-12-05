@@ -1,11 +1,15 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GroupRatesPage } from "@/components/pages/GroupRatesPage";
 import type { Platform } from "@/components/pages/platform";
 import { Failure, fakeRequest, StoreWrapper } from "@/store/test-utils";
 
+const replace = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn() }) }));
+
+beforeEach(() => replace.mockClear());
 afterEach(cleanup);
 
 const platform = {
@@ -58,9 +62,13 @@ function renderPage(
   return request;
 }
 
+// The balance preview is a POST that writes nothing.
 const writes = (request: ReturnType<typeof fakeRequest>) =>
   request.mock.calls
-    .filter(([, init]) => init?.method && init.method !== "GET")
+    .filter(
+      ([path, init]) =>
+        init?.method && init.method !== "GET" && !String(path).endsWith("/settings/preview"),
+    )
     .map(([path, init]) => [init?.method, path, init?.body ? JSON.parse(String(init.body)) : null]);
 
 describe("GroupRatesPage", () => {
@@ -93,6 +101,36 @@ describe("GroupRatesPage", () => {
         ],
       ]),
     );
+  });
+
+  it("stays on the page with the draft when the save fails", async () => {
+    renderPage([JPY], {
+      "/api/groups/7/rates": (init: RequestInit | undefined) => {
+        if (init?.method === "PUT") return new Failure(500);
+        return { settlementCurrency: "TWD", rates: [JPY] };
+      },
+    });
+    const field = await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" });
+    fireEvent.change(field, { target: { value: "0.23" } });
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+
+    // A failed save keeps the draft on screen for a retry.
+    expect(await screen.findByText(/儲存失敗|500/)).toBeInTheDocument();
+    expect(field).toHaveValue("0.23");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("goes to the group page after a successful save", async () => {
+    renderPage([JPY]);
+    fireEvent.change(await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" }), {
+      target: { value: "0.23" },
+    });
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/app/groups/7"));
   });
 
   it("fills an emptied field back with today's market rate when it is left", async () => {
@@ -322,6 +360,74 @@ describe("GroupRatesPage: 結算方式", () => {
   });
 });
 
+describe("GroupRatesPage: balance preview for a rate change", () => {
+  const previewBodies = (request: ReturnType<typeof fakeRequest>) =>
+    request.mock.calls
+      .filter(([path]) => path === "/api/groups/7/settings/preview")
+      .map(([, init]) => JSON.parse(String(init?.body)));
+  const MERGED_PREVIEW = {
+    ...PREVIEW,
+    to: { settlementCurrency: "TWD", settlementMode: "merged" },
+    newRates: [],
+  };
+
+  it("shows the balances a ticked rate change moves, and none for one that locks old records", async () => {
+    const request = renderPage([JPY], {
+      "/api/groups/7/rates/effective?base=JPY&counts=1": effective(0.2087, 9),
+      "/api/groups/7/settings/preview": MERGED_PREVIEW,
+      "/api/groups/7/members": MEMBERS,
+    });
+    fireEvent.change(await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" }), {
+      target: { value: "0.23" },
+    });
+    expect(await screen.findByText("儲存後，餘額會這樣變（TWD）")).toBeInTheDocument();
+
+    // Unticked, the old records keep their rate: the preview gets no edit, so nothing moves.
+    const jpy = await screen.findByRole("checkbox", { name: "JPY 的 9 筆也改用 0.23" });
+    await waitFor(() => expect(previewBodies(request).at(-1)).toEqual({}));
+    fireEvent.click(jpy);
+    await waitFor(() =>
+      expect(previewBodies(request).at(-1)).toEqual({
+        rateEdits: { put: [{ base: "JPY", rate: 0.23 }], remove: [] },
+      }),
+    );
+    expect(await screen.findByText("小明")).toBeInTheDocument();
+  });
+
+  it("previews a changed rate under 保留各幣別, where it applies to every record", async () => {
+    const request = renderPage([], {
+      "/api/groups/7/settings": { ...SETTINGS, settlementMode: "per_currency" },
+      "/api/groups/7/rates": (init: RequestInit | undefined) =>
+        init?.method && init.method !== "GET"
+          ? { ok: true }
+          : {
+              settlementCurrency: "TWD",
+              settlementMode: "per_currency",
+              recordCounts: { JPY: 9 },
+              rates: [{ ...JPY, recordCount: 9 }],
+            },
+      "/api/groups/7/settings/preview": PREVIEW,
+      "/api/groups/7/members": MEMBERS,
+    });
+    fireEvent.change(await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" }), {
+      target: { value: "0.23" },
+    });
+    await waitFor(() =>
+      expect(previewBodies(request).at(-1)).toEqual({
+        rateEdits: { put: [{ base: "JPY", rate: 0.23 }], remove: [] },
+      }),
+    );
+    expect(await screen.findByText("儲存後，餘額會這樣變（TWD）")).toBeInTheDocument();
+  });
+
+  it("shows no box while the rate list is as saved", async () => {
+    const request = renderPage([JPY]);
+    await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" });
+    expect(screen.queryByText(/儲存後，餘額會這樣變/)).not.toBeInTheDocument();
+    expect(previewBodies(request)).toEqual([]);
+  });
+});
+
 describe("GroupRatesPage: under 保留各幣別", () => {
   function renderKept(rates: object[], recordCounts: Record<string, number>) {
     return renderPage([], {
@@ -344,6 +450,48 @@ describe("GroupRatesPage: under 保留各幣別", () => {
     expect(screen.queryByRole("button", { name: "刪除 JPY 自訂匯率" })).not.toBeInTheDocument();
     // An unused currency's rate can still go.
     expect(screen.getByRole("button", { name: "刪除 KRW 自訂匯率" })).toBeInTheDocument();
+  });
+
+  it("previews a switch back to 合併換算 with the rates deleted in the same save", async () => {
+    const request = renderPage([], {
+      "/api/groups/7/settings": { ...SETTINGS, settlementMode: "per_currency" },
+      "/api/groups/7/rates": (init: RequestInit | undefined) =>
+        init?.method && init.method !== "GET"
+          ? { ok: true }
+          : {
+              settlementCurrency: "TWD",
+              settlementMode: "per_currency",
+              recordCounts: { JPY: 9 },
+              rates: [{ ...JPY, recordCount: 9 }],
+            },
+      "/api/groups/7/settings/preview": PREVIEW,
+      "/api/groups/7/members": MEMBERS,
+    });
+    fireEvent.click(await screen.findByRole("radio", { name: /合併換算/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "刪除 JPY 自訂匯率" }));
+
+    // The deletion goes out after the PATCH, so the preview has to count it: without it the
+    // box showed the balances at the deleted rate, as if nothing changed.
+    const previewBodies = () =>
+      request.mock.calls
+        .filter(([path]) => path === "/api/groups/7/settings/preview")
+        .map(([, init]) => JSON.parse(String(init?.body)));
+    await waitFor(() =>
+      expect(previewBodies().at(-1)).toEqual({
+        settlementMode: "merged",
+        rateEdits: { put: [], remove: ["JPY"] },
+      }),
+    );
+
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(writes(request)).toEqual([
+        ["PATCH", "/api/groups/7/settings", { settlementMode: "merged" }],
+        ["DELETE", "/api/groups/7/rates?base=JPY&quote=TWD", null],
+      ]),
+    );
   });
 
   it("applies a changed rate to every record, without asking about old ones", async () => {

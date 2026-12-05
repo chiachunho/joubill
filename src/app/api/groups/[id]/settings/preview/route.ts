@@ -17,6 +17,13 @@ const bodySchema = z.object({
   settlementCurrency: z.enum(SUPPORTED_CURRENCIES).optional(),
   settlementMode: z.enum(SETTLEMENT_MODES).optional(),
   rates: draftRatesSchema.optional(),
+  /** The 自訂匯率 list's own puts and deletions, applied to the "after" only. */
+  rateEdits: z
+    .object({
+      put: draftRatesSchema,
+      remove: z.array(z.enum(SUPPORTED_CURRENCIES)).max(SUPPORTED_CURRENCIES.length),
+    })
+    .optional(),
 });
 
 /**
@@ -38,6 +45,7 @@ export const POST = withAuth(async (req: Request, { params }: Params) => {
       settlementCurrency: body.data.settlementCurrency,
       settlementMode: body.data.settlementMode,
       draftRates: body.data.rates,
+      rateEdits: body.data.rateEdits,
     });
     if (!preview) return NextResponse.json({ error: "group not found" }, { status: 404 });
     return NextResponse.json(preview);

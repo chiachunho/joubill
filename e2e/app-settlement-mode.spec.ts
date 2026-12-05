@@ -201,6 +201,68 @@ test.describe("結算方式", () => {
     });
   });
 
+  test("switching back with a rate deleted previews the balance the save leaves", async ({
+    authedPage,
+    seeded,
+    dbPool,
+  }) => {
+    const { request } = authedPage;
+    const day = "2018-07-02";
+    await withMarketRates(dbPool, "SGD", { [day]: 20 }, async (market) => {
+      await lend(request, seeded, "SGD", { spentAt: day });
+      await patchSettings(request, seeded.groupId, {
+        settlementMode: "per_currency",
+        rates: [{ base: "SGD", rate: 23.5 }],
+      });
+
+      // The page sends the list's deletion with the switch; the record goes back to its day's
+      // market rate, not the group rate being deleted.
+      const p = await preview(request, seeded.groupId, {
+        settlementMode: "merged",
+        rateEdits: { put: [], remove: ["SGD"] },
+      });
+      expect(p.balances.find((b) => b.userId === seeded.userId)?.after).toBeCloseTo(
+        150 + 100 * market[day],
+        2,
+      );
+
+      // What 儲存 sends: the PATCH, then the DELETE (unlocked, everything is re-converted).
+      await patchSettings(request, seeded.groupId, { settlementMode: "merged" });
+      const del = await request.delete(`/api/groups/${seeded.groupId}/rates?base=SGD&quote=TWD`);
+      expect(del.ok(), await del.text()).toBe(true);
+      expect(await balances(request, seeded.groupId)).toEqual(afterOf(p));
+    });
+  });
+
+  test("a rate change alone previews the balance the save leaves", async ({
+    authedPage,
+    seeded,
+    dbPool,
+  }) => {
+    const { request } = authedPage;
+    const day = "2018-08-01";
+    await withMarketRates(dbPool, "SGD", { [day]: 20 }, async () => {
+      await lend(request, seeded, "SGD", { spentAt: day });
+      const put = (rate: number) =>
+        request.put(`/api/groups/${seeded.groupId}/rates`, {
+          data: { base: "SGD", quote: "TWD", rate, lockExisting: false },
+        });
+      expect((await put(25)).ok()).toBe(true);
+
+      // No 結算方式 or 結算貨幣 change: only the list's own PUT, applied to every old record.
+      const p = await preview(request, seeded.groupId, {
+        rateEdits: { put: [{ base: "SGD", rate: 30 }], remove: [] },
+      });
+      expect(p.newRates).toEqual([]);
+      expect(p.balances.find((b) => b.userId === seeded.userId)?.after).toBeCloseTo(
+        150 + 100 * 30,
+        2,
+      );
+      expect((await put(30)).ok()).toBe(true);
+      expect(await balances(request, seeded.groupId)).toEqual(afterOf(p));
+    });
+  });
+
   test("rates are refused with 合併換算, and nothing else in the request is saved", async ({
     authedPage,
     seeded,
@@ -405,16 +467,17 @@ test.describe("結算方式 in the App", () => {
       const save = page.getByRole("button", { name: "儲存" });
       await expect(save).toBeEnabled();
       await save.click();
-      await expect(save).toBeDisabled();
+      // Saved: straight to the group page, which lists each balance's make-up.
+      await expect(page).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}$`));
+      await expect(page.getByText("150 TWD + 100 HKD", { exact: true })).toBeVisible();
       await expect
         .poll(async () => (await groupRates(dbPool, seeded.groupId)).map((r) => r.base))
         .toEqual(["HKD"]);
+
       // A rate with records can't be deleted: its count stands where 刪除 was.
+      await page.goto(`/app/groups/${seeded.groupId}/settings/rates`);
       await expect(page.getByText("1 筆", { exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "刪除 HKD 自訂匯率" })).toHaveCount(0);
-
-      await page.goto(`/app/groups/${seeded.groupId}`);
-      await expect(page.getByText("150 TWD + 100 HKD", { exact: true })).toBeVisible();
     });
   });
 
