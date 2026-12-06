@@ -99,6 +99,17 @@ describe("expense filter params", () => {
     expect(f).toEqual({ ...EMPTY_FILTER, sharers: [4], currencies: ["JPY"], note: "no" });
   });
 
+  it("keeps the good end of a range whose other end is malformed", () => {
+    expect(parseFilterParamsLenient(new URLSearchParams("from=2026-02-01&to=2026-02-31"))).toEqual({
+      ...EMPTY_FILTER,
+      date: { kind: "range", from: "2026-02-01", to: null },
+    });
+    expect(parseFilterParamsLenient(new URLSearchParams("from=nope&to=2026-02-10"))).toEqual({
+      ...EMPTY_FILTER,
+      date: { kind: "range", from: null, to: "2026-02-10" },
+    });
+  });
+
   it("does not read 只看我的 from the page's URL", () => {
     expect(filterToParams({ filter: EMPTY_FILTER, involvesMe: true }).get("involves")).toBe("me");
     expect(parseFilterParamsLenient(new URLSearchParams("involves=me"))).toEqual(EMPTY_FILTER);

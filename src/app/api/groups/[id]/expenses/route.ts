@@ -51,11 +51,15 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   const summaryQuery =
     cursor || !group
       ? null
-      : loadExpenseSummary(
+      : // The sum needs exchange rates; a rate that can't be fetched costs the line, not the list.
+        loadExpenseSummary(
           query,
           { groupId, userId: auth.user.id, today: group.today },
           group.settlementCurrency,
-        );
+        ).catch((err: unknown) => {
+          console.error("[expenses] summary", err);
+          return null;
+        });
 
   const pageQuery = db
     .select({

@@ -319,26 +319,31 @@ function FilterPanel({
     customRange && !customRange.from && !customRange.to ? { ...draft, date: null } : draft;
   const showCurrency = (facets?.currenciesUsed.length ?? 0) >= 2 || draft.currencies.length > 0;
   const currencies = [...new Set([...(facets?.currenciesUsed ?? []), ...draft.currencies])];
-  // Active members first, in the list's order; people who left are offered only if picked.
+  // Active members first, in the list's order, then paused ones. Someone no longer in the
+  // group is offered only while picked (from a URL), so the pick can still be undone here.
   const people = [
     ...members.filter((m: Member) => m.status === "active"),
     ...members.filter((m: Member) => m.status !== "active"),
+  ].map((m) => m.id);
+  const peopleFor = (key: "payers" | "sharers") => [
+    ...people,
+    ...(members.length ? draft[key].filter((id) => !people.includes(id)) : []),
   ];
 
   const personGroup = (key: "payers" | "sharers", title: string) => (
     <Group title={title} hint="可多選">
-      {people.map((m) => (
+      {peopleFor(key).map((id) => (
         <Option
-          key={m.id}
-          selected={draft[key].includes(m.id)}
-          onClick={() => setDraft({ ...draft, [key]: toggleValue(draft[key], m.id) })}
-          count={facets?.[key === "payers" ? "payer" : "sharer"][m.id] ?? (facets ? 0 : undefined)}
+          key={id}
+          selected={draft[key].includes(id)}
+          onClick={() => setDraft({ ...draft, [key]: toggleValue(draft[key], id) })}
+          count={facets?.[key === "payers" ? "payer" : "sharer"][id] ?? (facets ? 0 : undefined)}
         >
           {/* The picture repeats the name; leave it out of the button's name. */}
           <span aria-hidden>
-            <Avatar src={photoOf(m.id)} name={labelOrQ(name(m.id))} userId={m.id} size="xs" />
+            <Avatar src={photoOf(id)} name={labelOrQ(name(id))} userId={id} size="xs" />
           </span>
-          {name(m.id)}
+          {name(id)}
         </Option>
       ))}
     </Group>

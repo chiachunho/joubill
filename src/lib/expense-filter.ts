@@ -243,7 +243,13 @@ export function parseFilterParamsLenient(sp: Reader): ExpenseFilter {
     const r = parseFilterParams(only(keys));
     return r.ok ? r.query.filter : null;
   };
-  filter.date = pick(["date", "from", "to"])?.date ?? pick(["date"])?.date ?? null;
+  // A bad end of a range drops that end only; a preset beside a range wins.
+  filter.date =
+    pick(["date", "from", "to"])?.date ??
+    pick(["date"])?.date ??
+    pick(["from"])?.date ??
+    pick(["to"])?.date ??
+    null;
   filter.payers = pick(["payer"])?.payers ?? [];
   filter.sharers = pick(["sharer"])?.sharers ?? [];
   filter.currencies = pick(["currency"])?.currencies ?? [];

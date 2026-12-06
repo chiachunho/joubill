@@ -3,7 +3,7 @@
  * the pure module, which the page imports, because this one needs the database.
  */
 
-import { and, count, eq, gte, inArray, lte, ne, type SQL, sql } from "drizzle-orm";
+import { and, count, countDistinct, eq, gte, inArray, lte, ne, type SQL, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { expensePayers, expenses, expenseSplits, groups } from "@/db/schema";
@@ -111,14 +111,15 @@ export async function loadExpenseFacets(
       })
       .from(expenses)
       .where(without("date")),
+    // Records, not rows: split rows have no unique key, so one person can hold two.
     db
-      .select({ key: expensePayers.payerId, value: count() })
+      .select({ key: expensePayers.payerId, value: countDistinct(expenses.id) })
       .from(expensePayers)
       .innerJoin(expenses, eq(expenses.id, expensePayers.expenseId))
       .where(and(without("payer"), ne(expensePayers.amount, "0")))
       .groupBy(expensePayers.payerId),
     db
-      .select({ key: expenseSplits.debtorId, value: count() })
+      .select({ key: expenseSplits.debtorId, value: countDistinct(expenses.id) })
       .from(expenseSplits)
       .innerJoin(expenses, eq(expenses.id, expenseSplits.expenseId))
       .where(and(without("sharer"), ne(expenseSplits.amount, "0")))
