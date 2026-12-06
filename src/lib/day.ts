@@ -64,6 +64,13 @@ export function snapshotDay(value: string): string {
   return Number.isNaN(at.getTime()) ? value : dayInZone(at, DEFAULT_TIME_ZONE);
 }
 
+const WEEKDAYS = ["週日", "週一", "週二", "週三", "週四", "週五", "週六"] as const;
+
+/** The weekday of a day, "週三"; a day has no zone, so it is read as the calendar says. */
+export function weekdayLabel(day: string): string {
+  return WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()];
+}
+
 /** The day `n` days after `day` (negative for before). Calendar arithmetic, no zone involved. */
 export function addDays(day: string, n: number): string {
   const d = new Date(`${day}T00:00:00Z`);

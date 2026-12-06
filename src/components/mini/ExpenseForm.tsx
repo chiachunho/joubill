@@ -643,6 +643,7 @@ export function ExpenseForm(props: Props) {
                   variant="ghost"
                   size="icon"
                   className="shrink-0 rounded-lg"
+                  aria-label="返回"
                   onClick={backToGroup}
                 >
                   <ArrowLeft className="size-4" />

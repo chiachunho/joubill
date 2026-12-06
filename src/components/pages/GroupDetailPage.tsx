@@ -1,5 +1,6 @@
 "use client";
 
+import { skipToken } from "@reduxjs/toolkit/query";
 import {
   ArrowRight,
   BarChart3,
@@ -12,12 +13,25 @@ import {
   User,
 } from "lucide-react";
 import Link from "next/link";
-import { startTransition, use, useMemo, useOptimistic, useState } from "react";
+import {
+  startTransition,
+  use,
+  useMemo,
+  useOptimistic,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Avatar, AvatarOverflow } from "@/components/mini/Avatar";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { DeleteRequestBanner } from "@/components/mini/DeleteRequestBanner";
 import { ErrorNote } from "@/components/mini/ErrorNote";
+import {
+  ExpenseFilterButton,
+  ExpenseFilterChips,
+  ExpenseFilterDialog,
+  ExpenseFilterSummary,
+} from "@/components/mini/ExpenseFilter";
 import { LoadError } from "@/components/mini/LoadError";
 import { LoadMoreFooter } from "@/components/mini/LoadMoreFooter";
 import { Panel } from "@/components/mini/Panel";
@@ -29,13 +43,21 @@ import { TimezonePrompt } from "@/components/mini/TimezonePrompt";
 import type { Platform } from "@/components/pages/platform";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { describeError } from "@/lib/api-error";
+import { weekdayLabel } from "@/lib/day";
+import {
+  EMPTY_FILTER,
+  type ExpenseFilter,
+  expenseFilterKey,
+  filterQueryString,
+  isFilterActive,
+  parseStoredFilter,
+} from "@/lib/expense-filter";
 import {
   EXPENSE_ONLY_MINE_KEY,
   EXPENSE_VIEW_MODE_KEY,
   expenseUserBalance,
   type ExpenseViewMode,
   isRefund,
-  isRelatedToUser,
   isSettlement,
   settlementParties,
 } from "@/lib/expense-view";
@@ -46,7 +68,8 @@ import { fmtGrouped } from "@/lib/money";
 import { minimizeTransfers } from "@/lib/settlement-core";
 import { byCurrencyLine } from "@/lib/settlement-mode";
 import { useAutoLoadMore } from "@/lib/use-auto-load-more";
-import { useLocalPref } from "@/lib/use-local-pref";
+import { useLocalPref, useSessionPref } from "@/lib/use-local-pref";
+import { cn } from "@/lib/utils";
 import {
   useCreateSettlementMutation,
   useGetAvatarsQuery,
@@ -87,15 +110,50 @@ export function GroupDetailPage({
 
   const selfPhotoUrl = platform.useSelfPhoto();
 
+  // Expense-list view preferences, persisted in localStorage. The defaults render until the
+  // browser's value is read, so the server and the first client render agree.
+  const [storedViewMode, setStoredViewMode] = useLocalPref(EXPENSE_VIEW_MODE_KEY);
+  const [storedOnlyMine, setStoredOnlyMine] = useLocalPref(EXPENSE_ONLY_MINE_KEY);
+  const viewMode: ExpenseViewMode = storedViewMode === "balance" ? "balance" : "total";
+  const onlyMine = storedOnlyMine === "1";
+  function toggleOnlyMine() {
+    setStoredOnlyMine(onlyMine ? "0" : "1");
+  }
+
+  // The panel's filter is kept per group for this session (sessionStorage), so it survives
+  // opening a record and coming back however one comes back, and is gone the next time
+  // the app is opened; 只看我的 is a standing per-device setting. Both are applied by the
+  // server, since the list is paged.
+  const [storedFilter, setStoredFilter] = useSessionPref(expenseFilterKey(id));
+  const filter = useMemo(() => parseStoredFilter(storedFilter), [storedFilter]);
+  const filtered = isFilterActive(filter);
+  const [filterOpen, setFilterOpen] = useState(false);
+  function setFilter(next: ExpenseFilter) {
+    setStoredFilter(filterQueryString({ filter: next, involvesMe: false }));
+  }
+
+  const hydrated = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+
   // Paged by cursor; the pages are stitched back into one list below.
   const {
     data: expensesResult,
+    currentData: currentExpenses,
     error: expensesError,
     refetch: refetchExpenses,
     hasNextPage: hasMoreExpenses,
     fetchNextPage: fetchMoreExpenses,
     isFetching: expensesFetching,
-  } = useGetExpensesInfiniteQuery(id);
+  } = useGetExpensesInfiniteQuery(
+    // The stored filter and 只看我的 read as unset in the hydration render; asking before
+    // they are read would fetch (and briefly show) the unfiltered list first.
+    hydrated
+      ? { groupId: id, filter: filterQueryString({ filter, involvesMe: onlyMine }) }
+      : skipToken,
+  );
   const expensePages = expensesResult?.pages;
   const { sentinelRef, loadMore, needsButton } = useAutoLoadMore({
     hasMore: hasMoreExpenses,
@@ -142,16 +200,6 @@ export function GroupDetailPage({
     null,
   );
   const [settleError, setSettleError] = useState<string | null>(null);
-
-  // Expense-list view preferences, persisted in localStorage. The defaults render until the
-  // browser's value is read, so the server and the first client render agree.
-  const [storedViewMode, setStoredViewMode] = useLocalPref(EXPENSE_VIEW_MODE_KEY);
-  const [storedOnlyMine, setStoredOnlyMine] = useLocalPref(EXPENSE_ONLY_MINE_KEY);
-  const viewMode: ExpenseViewMode = storedViewMode === "balance" ? "balance" : "total";
-  const onlyMine = storedOnlyMine === "1";
-  function toggleOnlyMine() {
-    setStoredOnlyMine(onlyMine ? "0" : "1");
-  }
 
   function getPhoto(userId: number): string | null {
     const apiPhoto = avatars?.userPhotos[userId] ?? null;
@@ -203,13 +251,13 @@ export function GroupDetailPage({
     return <GroupPageSkeleton />;
   }
 
-  // "Only mine" filter, then group by YYYY/MM
-  const allExpenses = expensePages.flatMap((p) => p.expenses);
-  const visibleExpenses =
-    onlyMine && selfUserId !== undefined
-      ? allExpenses.filter((e) => isRelatedToUser(e, selfUserId))
-      : allExpenses;
-  const expensesByMonth = new Map<string, typeof allExpenses>();
+  // Filtered by the server (filter and 只看我的), then grouped by YYYY/MM.
+  const visibleExpenses = expensePages.flatMap((p) => p.expenses);
+  const listSummary = expensePages[0]?.summary;
+  // After the filter changes, the previous filter's list stays up until the new one is in;
+  // dimmed, so it isn't read as what the new chips matched.
+  const listStale = expensesResult !== undefined && currentExpenses === undefined;
+  const expensesByMonth = new Map<string, typeof visibleExpenses>();
   for (const e of visibleExpenses) {
     const m = monthLabel(e.spentAt);
     if (!expensesByMonth.has(m)) expensesByMonth.set(m, []);
@@ -370,14 +418,8 @@ export function GroupDetailPage({
       {/* Expenses */}
       <section className="px-4">
         <div className="mb-2.5 flex items-center justify-between">
-          <p className="sect">
-            紀錄 (
-            {onlyMine
-              ? // Filtered client-side over the loaded pages, so the count is a lower bound.
-                `${visibleExpenses.length}${hasMoreExpenses ? "+" : ""}`
-              : (expensePages[0]?.total ?? visibleExpenses.length)}
-            )
-          </p>
+          {/* The group's whole count; what a filter leaves is on the line under the controls. */}
+          <p className="sect">紀錄 ({expensePages[0]?.total ?? visibleExpenses.length})</p>
           <div className="flex items-center gap-1.5">
             <Link
               href={`${platform.basePath}/groups/${id}/settlements/new`}
@@ -396,7 +438,7 @@ export function GroupDetailPage({
           </div>
         </div>
 
-        {/* View controls: total/balance segmented toggle + "only mine" filter */}
+        {/* View controls: total/balance segmented toggle, 只看我的 and 篩選 */}
         <div className="mb-3 flex items-center justify-between gap-2">
           <SegmentedControl
             size="sm"
@@ -408,8 +450,10 @@ export function GroupDetailPage({
             ]}
             onChange={setStoredViewMode}
           />
+          <div className="flex-1" />
           {selfUserId !== undefined && (
             <button
+              aria-pressed={onlyMine}
               onClick={toggleOnlyMine}
               className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                 onlyMine
@@ -421,153 +465,291 @@ export function GroupDetailPage({
               只看我的
             </button>
           )}
+          <ExpenseFilterButton filter={filter} onClick={() => setFilterOpen(true)} />
         </div>
 
-        {visibleExpenses.length === 0 ? (
-          <div className="rounded-2xl bg-secondary/50 px-4 py-8 text-center">
-            <p className="text-sm text-muted-foreground">
-              {onlyMine
-                ? hasMoreExpenses
-                  ? "已載入的部分還沒有和你有關的紀錄"
-                  : "沒有和你有關的紀錄"
-                : onlyMember
-                  ? "先加入成員，再記第一筆支出"
-                  : "還沒有任何紀錄"}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {Array.from(expensesByMonth.entries()).map(([month, exps]) => (
-              <div key={month}>
-                <p className="mb-2 text-xs font-medium text-muted-foreground">{month}</p>
-                <Panel>
-                  {exps.map((e) => {
-                    const day = Number(e.spentAt.slice(8, 10));
+        <ExpenseFilterChips
+          groupId={id}
+          filter={filter}
+          selfUserId={selfUserId}
+          onChange={setFilter}
+        />
+        {(filtered || onlyMine) && (
+          <ExpenseFilterSummary
+            summary={listStale ? undefined : listSummary}
+            viewMode={viewMode}
+            onlyMine={onlyMine}
+            canClear={filtered}
+            onClear={() => setFilter(EMPTY_FILTER)}
+          />
+        )}
 
-                    // A refund renders with the person it was paid out to and links to
-                    // the refund form (issue #178).
-                    if (isRefund(e)) {
-                      const to = e.splits[0];
-                      const rbal = expenseUserBalance(e, selfUserId);
-                      const toLabel = to
-                        ? labelUser({ ...to, userId: to.debtorId }, selfUserId)
-                        : "?";
-                      return (
-                        <Link
-                          key={e.id}
-                          href={`${platform.basePath}/groups/${id}/refunds/${e.id}`}
-                          className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/30 active:bg-accent/50"
-                        >
-                          <Avatar
-                            src={getPhoto(to?.debtorId ?? 0)}
-                            name={to ? labelUser({ ...to, userId: to.debtorId }) : "?"}
-                            userId={to?.debtorId ?? 0}
-                            size="sm"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="flex items-center gap-1 text-sm font-medium">
-                              <span className="truncate">{e.description || "退稅"}</span>
+        <div
+          aria-busy={listStale || undefined}
+          className={cn("transition-opacity", listStale && "opacity-60")}
+        >
+          {visibleExpenses.length === 0 ? (
+            <div className="rounded-2xl bg-secondary/50 px-4 py-8 text-center">
+              <p className="text-sm text-muted-foreground">
+                {filtered
+                  ? "沒有符合這些條件的紀錄"
+                  : onlyMine
+                    ? "沒有和你有關的紀錄"
+                    : onlyMember
+                      ? "先加入成員，再記第一筆支出"
+                      : "還沒有任何紀錄"}
+              </p>
+              {filtered && (
+                <button
+                  type="button"
+                  onClick={() => setFilter(EMPTY_FILTER)}
+                  className="mt-2 rounded-lg px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+                >
+                  清除篩選
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {Array.from(expensesByMonth.entries()).map(([month, exps]) => (
+                <div key={month}>
+                  <p className="mb-2 text-xs font-medium text-muted-foreground">{month}</p>
+                  <Panel divided={false}>
+                    {exps.map((e, i) => {
+                      // Date gutter: the day shows on its first record only, and a line
+                      // separates days, not the records within one.
+                      const firstOfDay = i === 0 || exps[i - 1].spentAt !== e.spentAt;
+                      const rowClass = cn(
+                        "flex min-h-14 items-center gap-3 pr-4 transition-colors hover:bg-accent/30 active:bg-accent/50",
+                        i > 0 && firstOfDay && "border-t border-border/40",
+                      );
+                      const gutter = <DayGutter day={e.spentAt} show={firstOfDay} />;
+
+                      // A refund renders with the person it was paid out to and links to
+                      // the refund form (issue #178).
+                      if (isRefund(e)) {
+                        const to = e.splits[0];
+                        const rbal = expenseUserBalance(e, selfUserId);
+                        const toLabel = to
+                          ? labelUser({ ...to, userId: to.debtorId }, selfUserId)
+                          : "?";
+                        return (
+                          <Link
+                            key={e.id}
+                            href={`${platform.basePath}/groups/${id}/refunds/${e.id}`}
+                            className={rowClass}
+                          >
+                            {gutter}
+                            <Avatar
+                              src={getPhoto(to?.debtorId ?? 0)}
+                              name={to ? labelUser({ ...to, userId: to.debtorId }) : "?"}
+                              userId={to?.debtorId ?? 0}
+                              size="sm"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="flex items-center gap-1 text-sm font-medium">
+                                <span className="truncate">{e.description || "退稅"}</span>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <span className="inline-flex shrink-0 items-center rounded-lg bg-muted p-1 text-muted-foreground">
+                                      <RefundIcon className="size-3" aria-label="退稅" role="img" />
+                                    </span>
+                                  </TooltipTrigger>
+                                  <TooltipContent>退稅</TooltipContent>
+                                </Tooltip>
+                                {e.hasNote && <NoteMark />}
+                              </p>
+                              <p className="truncate text-xs text-muted-foreground">
+                                {viewMode === "balance" && rbal.paid > 0
+                                  ? `你分回 ${fmt(rbal.paid)}`
+                                  : `${toLabel} 收到`}
+                              </p>
+                            </div>
+                            <div className="shrink-0 text-right">
+                              {viewMode === "balance" ? (
+                                <p
+                                  className={`text-sm font-semibold num ${
+                                    rbal.net > 0
+                                      ? "text-emerald-500"
+                                      : rbal.net < 0
+                                        ? "text-rose-500"
+                                        : "text-muted-foreground"
+                                  }`}
+                                >
+                                  {rbal.net > 0 ? "+" : ""}
+                                  {fmt(rbal.net)}{" "}
+                                  <span className="text-xs font-normal text-muted-foreground">
+                                    {e.currency}
+                                  </span>
+                                </p>
+                              ) : (
+                                <p className="text-sm font-semibold num">
+                                  {fmt(e.amount)}{" "}
+                                  <span className="text-xs font-normal text-muted-foreground">
+                                    {e.currency}
+                                  </span>
+                                </p>
+                              )}
+                            </div>
+                          </Link>
+                        );
+                      }
+
+                      // Repayments render as a from → to row and link to the
+                      // settlement form instead of the expense form.
+                      if (isSettlement(e)) {
+                        const { from, to } = settlementParties(e);
+                        const sbal = expenseUserBalance(e, selfUserId);
+                        return (
+                          <Link
+                            key={e.id}
+                            href={`${platform.basePath}/groups/${id}/settlements/${e.id}`}
+                            className={rowClass}
+                          >
+                            {gutter}
+                            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                              <Avatar
+                                src={getPhoto(from?.userId ?? 0)}
+                                name={labelUser(from)}
+                                userId={from?.userId ?? 0}
+                                size="sm"
+                              />
+                              <span className="max-w-[60px] truncate text-sm">
+                                {labelUser(from, selfUserId)}
+                              </span>
+                              <ArrowRight className="size-3 shrink-0 text-muted-foreground/50" />
+                              <Avatar
+                                src={getPhoto(to?.userId ?? 0)}
+                                name={labelUser(to)}
+                                userId={to?.userId ?? 0}
+                                size="sm"
+                              />
+                              <span className="max-w-[60px] truncate text-sm">
+                                {labelUser(to, selfUserId)}
+                              </span>
                               <Tooltip>
                                 <TooltipTrigger asChild>
                                   <span className="inline-flex shrink-0 items-center rounded-lg bg-muted p-1 text-muted-foreground">
-                                    <RefundIcon className="size-3" aria-label="退稅" role="img" />
+                                    <HandCoins className="size-3" />
                                   </span>
                                 </TooltipTrigger>
-                                <TooltipContent>退稅</TooltipContent>
+                                <TooltipContent>還款</TooltipContent>
                               </Tooltip>
                               {e.hasNote && <NoteMark />}
-                            </p>
-                            <p className="truncate text-xs text-muted-foreground">
-                              {viewMode === "balance" && rbal.paid > 0
-                                ? `你分回 ${fmt(rbal.paid)}`
-                                : `${toLabel} 收到`}
-                            </p>
-                          </div>
-                          <div className="shrink-0 text-right">
-                            {viewMode === "balance" ? (
-                              <p
-                                className={`text-sm font-semibold num ${
-                                  rbal.net > 0
-                                    ? "text-emerald-500"
-                                    : rbal.net < 0
-                                      ? "text-rose-500"
-                                      : "text-muted-foreground"
-                                }`}
-                              >
-                                {rbal.net > 0 ? "+" : ""}
-                                {fmt(rbal.net)}{" "}
-                                <span className="text-xs font-normal text-muted-foreground">
-                                  {e.currency}
-                                </span>
-                              </p>
-                            ) : (
-                              <p className="text-sm font-semibold num">
-                                {fmt(e.amount)}{" "}
-                                <span className="text-xs font-normal text-muted-foreground">
-                                  {e.currency}
-                                </span>
-                              </p>
-                            )}
-                            <p className="text-xs text-muted-foreground">{day} 日</p>
-                          </div>
-                        </Link>
-                      );
-                    }
+                            </div>
+                            <div className="shrink-0 text-right">
+                              {viewMode === "balance" ? (
+                                <p
+                                  className={`text-sm font-semibold num ${
+                                    sbal.net > 0
+                                      ? "text-emerald-500"
+                                      : sbal.net < 0
+                                        ? "text-rose-500"
+                                        : "text-muted-foreground"
+                                  }`}
+                                >
+                                  {sbal.net > 0 ? "+" : ""}
+                                  {fmt(sbal.net)}{" "}
+                                  <span className="text-xs font-normal text-muted-foreground">
+                                    {e.currency}
+                                  </span>
+                                </p>
+                              ) : (
+                                <p className="text-sm font-semibold num">
+                                  {fmt(e.amount)}{" "}
+                                  <span className="text-xs font-normal text-muted-foreground">
+                                    {e.currency}
+                                  </span>
+                                </p>
+                              )}
+                            </div>
+                          </Link>
+                        );
+                      }
 
-                    // Repayments render as a from → to row and link to the
-                    // settlement form instead of the expense form.
-                    if (isSettlement(e)) {
-                      const { from, to } = settlementParties(e);
-                      const sbal = expenseUserBalance(e, selfUserId);
+                      const payerLabel =
+                        e.payers.length === 0
+                          ? "?"
+                          : e.payers.length === 1
+                            ? labelUser(e.payers[0], selfUserId)
+                            : e.payers.length === 2
+                              ? `${labelUser(e.payers[0], selfUserId)}、${labelUser(e.payers[1], selfUserId)}`
+                              : `${labelUser(e.payers[0], selfUserId)} +${e.payers.length - 1}`;
+                      const bal = expenseUserBalance(e, selfUserId);
+                      // Balance view: spell out 你付 (what you fronted) and 你分 (your share)
+                      // so the net on the right reads as 付 − 分. Avatars already show who paid.
+                      const payerLine =
+                        viewMode !== "balance"
+                          ? `${payerLabel} 付`
+                          : bal.paid > 0 && bal.owed > 0
+                            ? `你付 ${fmt(bal.paid)} · 你分 ${fmt(bal.owed)}`
+                            : bal.paid > 0
+                              ? `你付 ${fmt(bal.paid)}`
+                              : bal.owed > 0
+                                ? `你分 ${fmt(bal.owed)}`
+                                : `${payerLabel} 付`;
                       return (
                         <Link
                           key={e.id}
-                          href={`${platform.basePath}/groups/${id}/settlements/${e.id}`}
-                          className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/30 active:bg-accent/50"
+                          href={`${platform.basePath}/groups/${id}/expenses/${e.id}/edit`}
+                          // Every row in view would otherwise prefetch its edit page: about six requests
+                          // per visit to this page, for pages hardly any of them will open.
+                          prefetch={false}
+                          className={rowClass}
                         >
-                          <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                            <Avatar
-                              src={getPhoto(from?.userId ?? 0)}
-                              name={labelUser(from)}
-                              userId={from?.userId ?? 0}
-                              size="sm"
-                            />
-                            <span className="max-w-[60px] truncate text-sm">
-                              {labelUser(from, selfUserId)}
-                            </span>
-                            <ArrowRight className="size-3 shrink-0 text-muted-foreground/50" />
-                            <Avatar
-                              src={getPhoto(to?.userId ?? 0)}
-                              name={labelUser(to)}
-                              userId={to?.userId ?? 0}
-                              size="sm"
-                            />
-                            <span className="max-w-[60px] truncate text-sm">
-                              {labelUser(to, selfUserId)}
-                            </span>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <span className="inline-flex shrink-0 items-center rounded-lg bg-muted p-1 text-muted-foreground">
-                                  <HandCoins className="size-3" />
-                                </span>
-                              </TooltipTrigger>
-                              <TooltipContent>還款</TooltipContent>
-                            </Tooltip>
-                            {e.hasNote && <NoteMark />}
+                          {gutter}
+                          {/* Stacked avatars for multiple payers */}
+                          <div className="relative flex shrink-0">
+                            {e.payers.slice(0, 2).map((p, idx) => (
+                              <div key={p.userId} className={idx > 0 ? "-ml-2" : ""}>
+                                <Avatar
+                                  src={getPhoto(p.userId)}
+                                  name={labelUser(p)}
+                                  userId={p.userId}
+                                  size="sm"
+                                />
+                              </div>
+                            ))}
+                            {e.payers.length > 2 && (
+                              <div className="-ml-2">
+                                <AvatarOverflow count={e.payers.length - 2} size="sm" />
+                              </div>
+                            )}
+                            {e.payers.length === 0 && (
+                              <Avatar src={null} name="?" userId={0} size="sm" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            {e.description ? (
+                              <>
+                                <p className="flex items-center gap-1 text-sm font-medium">
+                                  <span className="truncate">{e.description}</span>
+                                  {e.hasNote && <NoteMark />}
+                                </p>
+                                <p className="truncate text-xs text-muted-foreground">
+                                  {payerLine}
+                                </p>
+                              </>
+                            ) : (
+                              <p className="flex items-center gap-1 text-sm font-medium">
+                                <span className="truncate">{payerLine}</span>
+                                {e.hasNote && <NoteMark />}
+                              </p>
+                            )}
                           </div>
                           <div className="shrink-0 text-right">
                             {viewMode === "balance" ? (
                               <p
                                 className={`text-sm font-semibold num ${
-                                  sbal.net > 0
+                                  bal.net > 0
                                     ? "text-emerald-500"
-                                    : sbal.net < 0
+                                    : bal.net < 0
                                       ? "text-rose-500"
                                       : "text-muted-foreground"
                                 }`}
                               >
-                                {sbal.net > 0 ? "+" : ""}
-                                {fmt(sbal.net)}{" "}
+                                {bal.net > 0 ? "+" : ""}
+                                {fmt(bal.net)}{" "}
                                 <span className="text-xs font-normal text-muted-foreground">
                                   {e.currency}
                                 </span>
@@ -580,114 +762,16 @@ export function GroupDetailPage({
                                 </span>
                               </p>
                             )}
-                            <p className="text-xs text-muted-foreground">{day} 日</p>
                           </div>
                         </Link>
                       );
-                    }
-
-                    const payerLabel =
-                      e.payers.length === 0
-                        ? "?"
-                        : e.payers.length === 1
-                          ? labelUser(e.payers[0], selfUserId)
-                          : e.payers.length === 2
-                            ? `${labelUser(e.payers[0], selfUserId)}、${labelUser(e.payers[1], selfUserId)}`
-                            : `${labelUser(e.payers[0], selfUserId)} +${e.payers.length - 1}`;
-                    const bal = expenseUserBalance(e, selfUserId);
-                    // Balance view: spell out 你付 (what you fronted) and 你分 (your share)
-                    // so the net on the right reads as 付 − 分. Avatars already show who paid.
-                    const payerLine =
-                      viewMode !== "balance"
-                        ? `${payerLabel} 付`
-                        : bal.paid > 0 && bal.owed > 0
-                          ? `你付 ${fmt(bal.paid)} · 你分 ${fmt(bal.owed)}`
-                          : bal.paid > 0
-                            ? `你付 ${fmt(bal.paid)}`
-                            : bal.owed > 0
-                              ? `你分 ${fmt(bal.owed)}`
-                              : `${payerLabel} 付`;
-                    return (
-                      <Link
-                        key={e.id}
-                        href={`${platform.basePath}/groups/${id}/expenses/${e.id}/edit`}
-                        // Every row in view would otherwise prefetch its edit page: about six requests
-                        // per visit to this page, for pages hardly any of them will open.
-                        prefetch={false}
-                        className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/30 active:bg-accent/50"
-                      >
-                        {/* Stacked avatars for multiple payers */}
-                        <div className="relative flex shrink-0">
-                          {e.payers.slice(0, 2).map((p, idx) => (
-                            <div key={p.userId} className={idx > 0 ? "-ml-2" : ""}>
-                              <Avatar
-                                src={getPhoto(p.userId)}
-                                name={labelUser(p)}
-                                userId={p.userId}
-                                size="sm"
-                              />
-                            </div>
-                          ))}
-                          {e.payers.length > 2 && (
-                            <div className="-ml-2">
-                              <AvatarOverflow count={e.payers.length - 2} size="sm" />
-                            </div>
-                          )}
-                          {e.payers.length === 0 && (
-                            <Avatar src={null} name="?" userId={0} size="sm" />
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          {e.description ? (
-                            <>
-                              <p className="flex items-center gap-1 text-sm font-medium">
-                                <span className="truncate">{e.description}</span>
-                                {e.hasNote && <NoteMark />}
-                              </p>
-                              <p className="truncate text-xs text-muted-foreground">{payerLine}</p>
-                            </>
-                          ) : (
-                            <p className="flex items-center gap-1 text-sm font-medium">
-                              <span className="truncate">{payerLine}</span>
-                              {e.hasNote && <NoteMark />}
-                            </p>
-                          )}
-                        </div>
-                        <div className="shrink-0 text-right">
-                          {viewMode === "balance" ? (
-                            <p
-                              className={`text-sm font-semibold num ${
-                                bal.net > 0
-                                  ? "text-emerald-500"
-                                  : bal.net < 0
-                                    ? "text-rose-500"
-                                    : "text-muted-foreground"
-                              }`}
-                            >
-                              {bal.net > 0 ? "+" : ""}
-                              {fmt(bal.net)}{" "}
-                              <span className="text-xs font-normal text-muted-foreground">
-                                {e.currency}
-                              </span>
-                            </p>
-                          ) : (
-                            <p className="text-sm font-semibold num">
-                              {fmt(e.amount)}{" "}
-                              <span className="text-xs font-normal text-muted-foreground">
-                                {e.currency}
-                              </span>
-                            </p>
-                          )}
-                          <p className="text-xs text-muted-foreground">{day} 日</p>
-                        </div>
-                      </Link>
-                    );
-                  })}
-                </Panel>
-              </div>
-            ))}
-          </div>
-        )}
+                    })}
+                  </Panel>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
         {/* Also on a failed refresh of a fully loaded list, so the stale rows come with a retry. */}
         {(hasMoreExpenses || expensesError) && (
@@ -706,6 +790,17 @@ export function GroupDetailPage({
           {settleError}
         </ErrorNote>
       )}
+
+      <ExpenseFilterDialog
+        open={filterOpen}
+        onOpenChange={setFilterOpen}
+        groupId={id}
+        filter={filter}
+        onlyMine={onlyMine}
+        selfUserId={selfUserId}
+        photoOf={getPhoto}
+        onApply={setFilter}
+      />
 
       <ConfirmDialog
         open={settleConfirm !== null}
@@ -732,6 +827,27 @@ export function GroupDetailPage({
         confirmLabel="記一筆還款"
         onConfirm={doSettle}
       />
+    </div>
+  );
+}
+
+const noSubscription = () => () => {};
+
+/**
+ * The list's date column: the day and weekday on a day's first record, empty beside the
+ * rest, so a busy trip day reads as one run and a sparse group still dates every row.
+ */
+function DayGutter({ day, show }: { day: string; show: boolean }) {
+  return (
+    <div className="flex w-12 shrink-0 flex-col items-center justify-center self-stretch border-r border-border/40 py-3">
+      {show && (
+        <>
+          <span className="text-base leading-none font-semibold num">
+            {Number(day.slice(8, 10))}
+          </span>
+          <span className="mt-1 text-2xs text-muted-foreground">{weekdayLabel(day)}</span>
+        </>
+      )}
     </div>
   );
 }

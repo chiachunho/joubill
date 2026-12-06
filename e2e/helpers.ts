@@ -55,6 +55,8 @@ export type ExpenseBody = {
   fxRate?: number | null;
   /** 備註; none when left out. */
   note?: string | null;
+  /** A generated one when left out. */
+  description?: string;
 };
 
 function expenseData(body: ExpenseBody) {

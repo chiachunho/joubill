@@ -278,6 +278,7 @@ export function RefundForm({
               variant="ghost"
               size="icon"
               className="shrink-0 rounded-lg"
+              aria-label="返回"
               onClick={backToForm}
             >
               <ArrowLeft className="size-4" />

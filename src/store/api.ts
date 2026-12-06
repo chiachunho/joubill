@@ -16,6 +16,7 @@ import type {
   DeleteRequestResponse,
   EffectiveRateResponse,
   ExpenseDetail,
+  ExpenseFacetsResponse,
   ExpensesResponse,
   GroupChatResponse,
   GroupInfoResponse,
@@ -261,7 +262,8 @@ const baseApi = createApi({
      */
     getExpenses: build.infiniteQuery<
       ExpensesResponse,
-      GroupId,
+      /** `filter`: `filterQueryString` from `expense-filter.ts` ("" or absent for none). */
+      { groupId: GroupId; filter?: string },
       /** The `nextCursor` of the page before; "" for the first page. */
       string
     >({
@@ -269,10 +271,23 @@ const baseApi = createApi({
         initialPageParam: "",
         getNextPageParam: (lastPage) => lastPage.nextCursor,
       },
-      query: ({ queryArg: groupId, pageParam }) => ({
-        url: `/api/groups/${groupId}/expenses${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ""}`,
+      query: ({ queryArg: { groupId, filter }, pageParam }) => {
+        const params = [
+          ...(filter ? [filter] : []),
+          ...(pageParam ? [`cursor=${encodeURIComponent(pageParam)}`] : []),
+        ];
+        return {
+          url: `/api/groups/${groupId}/expenses${params.length ? `?${params.join("&")}` : ""}`,
+        };
+      },
+      providesTags: (_r, _e, { groupId }) => [tag("Expenses", g(groupId))],
+    }),
+    /** The counts in the record list's filter panel, for the filter being edited there. */
+    getExpenseFacets: build.query<ExpenseFacetsResponse, { groupId: GroupId; filter: string }>({
+      query: ({ groupId, filter }) => ({
+        url: `/api/groups/${groupId}/expenses/facets${filter ? `?${filter}` : ""}`,
       }),
-      providesTags: (_r, _e, groupId) => [tag("Expenses", g(groupId))],
+      providesTags: (_r, _e, { groupId }) => [tag("Expenses", g(groupId))],
     }),
     getBalance: build.query<BalanceResponse, GroupId>({
       query: (groupId) => ({ url: `/api/groups/${groupId}/balance` }),
@@ -1133,6 +1148,7 @@ export const {
   useGetMembersQuery,
   useGetGroupInfoQuery,
   useGetSettingsQuery,
+  useGetExpenseFacetsQuery,
   useGetExpensesInfiniteQuery,
   useGetBalanceQuery,
   useGetExpenseQuery,

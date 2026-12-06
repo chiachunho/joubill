@@ -271,6 +271,7 @@ export function SettlementForm({
                 variant="ghost"
                 size="icon"
                 className="shrink-0 rounded-lg"
+                aria-label="返回"
                 onClick={backToList}
               >
                 <ArrowLeft className="size-4" />
