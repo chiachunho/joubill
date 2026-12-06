@@ -26,9 +26,10 @@ import {
   NOTE_FILTERS,
   RECORD_TYPE_LABEL,
   RECORD_TYPES,
-  summaryTotalText,
+  summaryParts,
   toggleValue,
 } from "@/lib/expense-filter";
+import type { ExpenseViewMode } from "@/lib/expense-view";
 import { memberLabels } from "@/lib/label";
 import { cn } from "@/lib/utils";
 import { useGetExpenseFacetsQuery, useGetMembersQuery } from "@/store/api";
@@ -163,28 +164,41 @@ export function ExpenseFilterChips({
  */
 export function ExpenseFilterSummary({
   summary,
+  viewMode,
   onlyMine,
   canClear,
   onClear,
 }: {
   summary: ExpenseListSummary | null | undefined;
+  viewMode: ExpenseViewMode;
   onlyMine: boolean;
   canClear: boolean;
   onClear: () => void;
 }) {
-  const total = summary ? summaryTotalText(summary) : null;
+  const parts = summary ? summaryParts(summary, viewMode) : [];
   return (
     <div className="mb-3 flex items-center justify-between gap-2 rounded-lg bg-secondary px-3 py-2">
       <p className="min-w-0 text-xs text-muted-foreground">
         {onlyMine && "只看我的 · "}
         符合 <span className="font-semibold num text-foreground">{summary?.matched ?? "…"}</span> 筆
-        {total && (
-          <>
+        {parts.map((p) => (
+          <span key={p.label}>
             {" "}
-            · {total.label}{" "}
-            <span className="font-semibold num text-foreground">{total.amount}</span>
-          </>
-        )}
+            · {p.label}{" "}
+            <span
+              className={cn(
+                "font-semibold num",
+                p.tone === "positive"
+                  ? "text-emerald-500"
+                  : p.tone === "negative"
+                    ? "text-rose-500"
+                    : "text-foreground",
+              )}
+            >
+              {p.amount}
+            </span>
+          </span>
+        ))}
       </p>
       {canClear && (
         <button

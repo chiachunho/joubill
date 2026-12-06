@@ -42,8 +42,10 @@ test.describe("Record list filter", () => {
     total: number;
     summary: {
       matched: number;
-      spend: { converted: number; byCurrency: { currency: string; amount: number }[] } | null;
+      expenses: { converted: number; byCurrency: { currency: string; amount: number }[] } | null;
+      refunds: { converted: number } | null;
       settlements: { converted: number } | null;
+      net: { converted: number; byCurrency: { currency: string; amount: number }[] } | null;
     } | null;
   };
 
@@ -60,8 +62,10 @@ test.describe("Record list filter", () => {
     expect(byPartner.expenses.map((e) => e.id)).toEqual([jpyId]);
     expect(byPartner.total).toBe(3);
     expect(byPartner.summary?.matched).toBe(1);
-    expect(byPartner.summary?.spend?.byCurrency).toEqual([{ currency: "JPY", amount: 1000 }]);
-    expect(byPartner.summary?.spend?.converted).toBeCloseTo(200, 2);
+    expect(byPartner.summary?.expenses?.byCurrency).toEqual([{ currency: "JPY", amount: 1000 }]);
+    expect(byPartner.summary?.expenses?.converted).toBeCloseTo(200, 2);
+    // The user neither paid nor shares it: nothing to their net.
+    expect(byPartner.summary?.net).toEqual({ converted: 0, byCurrency: [] });
 
     // 只看我的: the partner-only JPY expense is not the user's.
     const mine = await list("involves=me");
@@ -75,10 +79,18 @@ test.describe("Record list filter", () => {
       jpyId,
     ]);
 
-    // Repayments alone sum apart.
+    // Each kind sums apart; the net is the user's paid − owed over what matched.
     const repaid = await list("type=settlement");
-    expect(repaid.summary?.spend).toBeNull();
+    expect(repaid.summary?.expenses).toBeNull();
+    expect(repaid.summary?.refunds).toBeNull();
     expect(repaid.summary?.settlements?.converted).toBeCloseTo(100, 2);
+    expect(repaid.summary?.net?.converted).toBeCloseTo(100, 2);
+
+    // The seeded 300 TWD (paid by the user, 150 each) and the repayment: +150 and +100.
+    const twd = await list("currency=TWD");
+    expect(twd.summary?.expenses?.converted).toBeCloseTo(300, 2);
+    expect(twd.summary?.settlements?.converted).toBeCloseTo(100, 2);
+    expect(twd.summary?.net?.converted).toBeCloseTo(250, 2);
 
     // No filter: no summary, as before.
     expect((await list("")).summary).toBeNull();

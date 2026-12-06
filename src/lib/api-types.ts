@@ -187,10 +187,15 @@ export type ExpenseListSummary = {
   matched: number;
   /** The group's settlement currency, which `converted` is in. */
   currency: string;
-  /** Expenses less refunds; null when none matched. */
-  spend: ExpenseSum | null;
-  /** Repayments, summed apart; null when none matched. */
+  /** Each kind summed apart, as positive amounts; null when none of that kind matched. */
+  expenses: ExpenseSum | null;
+  refunds: ExpenseSum | null;
   settlements: ExpenseSum | null;
+  /**
+   * The viewer's net over what matched (paid − owed, what 淨額 shows on each row); null
+   * when no rate could be fetched, like the sums above.
+   */
+  net: ExpenseSum | null;
 };
 
 /** `GET …/expenses/facets`: the counts in the filter panel (keys are ids or codes). */

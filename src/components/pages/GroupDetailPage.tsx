@@ -477,6 +477,7 @@ export function GroupDetailPage({
         {(filtered || onlyMine) && (
           <ExpenseFilterSummary
             summary={listStale ? undefined : listSummary}
+            viewMode={viewMode}
             onlyMine={onlyMine}
             canClear={filtered}
             onClear={() => setFilter(EMPTY_FILTER)}

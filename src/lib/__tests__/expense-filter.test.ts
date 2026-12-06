@@ -13,7 +13,7 @@ import {
   parseFilterParams,
   parseFilterParamsLenient,
   parseStoredFilter,
-  summaryTotalText,
+  summaryParts,
   toggleValue,
 } from "@/lib/expense-filter";
 
@@ -163,49 +163,69 @@ describe("labels and counts", () => {
   });
 });
 
-describe("summary total", () => {
-  const base = { matched: 2, currency: "TWD", settlements: null };
+describe("summary parts", () => {
+  const none = { expenses: null, refunds: null, settlements: null, net: null };
+  const base = { matched: 2, currency: "TWD", ...none };
+  const twd = (v: number) => ({ converted: v, byCurrency: [{ currency: "TWD", amount: v }] });
 
   it("reads one foreign currency in that currency, converted after it", () => {
     expect(
-      summaryTotalText({
-        ...base,
-        spend: { converted: 213.4, byCurrency: [{ currency: "JPY", amount: 1000 }] },
-      }),
-    ).toEqual({ label: "合計", amount: "1,000.00 JPY（≈ 213.40 TWD）" });
-  });
-
-  it("reads the settlement currency alone without a conversion", () => {
-    expect(
-      summaryTotalText({
-        ...base,
-        spend: { converted: 500, byCurrency: [{ currency: "TWD", amount: 500 }] },
-      }),
-    ).toEqual({ label: "合計", amount: "500.00 TWD" });
+      summaryParts(
+        {
+          ...base,
+          expenses: { converted: 213.4, byCurrency: [{ currency: "JPY", amount: 1000 }] },
+        },
+        "total",
+      ),
+    ).toEqual([{ label: "支出合計", amount: "1,000.00 JPY（≈ 213.40 TWD）" }]);
   });
 
   it("reads mixed currencies converted", () => {
     expect(
-      summaryTotalText({
-        ...base,
-        spend: {
-          converted: 713.4,
-          byCurrency: [
-            { currency: "TWD", amount: 500 },
-            { currency: "JPY", amount: 1000 },
-          ],
+      summaryParts(
+        {
+          ...base,
+          expenses: {
+            converted: 713.4,
+            byCurrency: [
+              { currency: "TWD", amount: 500 },
+              { currency: "JPY", amount: 1000 },
+            ],
+          },
         },
-      }),
-    ).toEqual({ label: "合計", amount: "≈ 713.40 TWD" });
+        "total",
+      ),
+    ).toEqual([{ label: "支出合計", amount: "≈ 713.40 TWD" }]);
   });
 
-  it("sums repayments only when nothing else matched, under the same 合計", () => {
-    const settlements = { converted: 300, byCurrency: [{ currency: "TWD", amount: 300 }] };
-    expect(summaryTotalText({ ...base, spend: null, settlements })).toEqual({
-      label: "合計",
-      amount: "300.00 TWD",
-    });
-    expect(summaryTotalText({ ...base, spend: null, settlements: null })).toBeNull();
+  it("sums each kind apart under 總額, only the kinds that matched", () => {
+    const s = { ...base, expenses: twd(4000), refunds: twd(300), settlements: twd(1000) };
+    expect(summaryParts(s, "total")).toEqual([
+      { label: "支出合計", amount: "4,000.00 TWD" },
+      { label: "退稅合計", amount: "300.00 TWD" },
+      { label: "還款合計", amount: "1,000.00 TWD" },
+    ]);
+    expect(summaryParts({ ...base, settlements: twd(1000) }, "total")).toEqual([
+      { label: "還款合計", amount: "1,000.00 TWD" },
+    ]);
+  });
+
+  it("gives one signed 淨額合計 under 淨額", () => {
+    const s = { ...base, expenses: twd(4000), net: twd(2175) };
+    expect(summaryParts(s, "balance")).toEqual([
+      { label: "淨額合計", amount: "+2,175.00 TWD", tone: "positive" },
+    ]);
+    expect(summaryParts({ ...s, net: twd(-225) }, "balance")).toEqual([
+      { label: "淨額合計", amount: "-225.00 TWD", tone: "negative" },
+    ]);
+    expect(summaryParts({ ...s, net: { converted: 0, byCurrency: [] } }, "balance")).toEqual([
+      { label: "淨額合計", amount: "0.00 TWD", tone: undefined },
+    ]);
+  });
+
+  it("shows no total when no rate could be fetched", () => {
+    expect(summaryParts(base, "total")).toEqual([]);
+    expect(summaryParts(base, "balance")).toEqual([]);
   });
 });
 

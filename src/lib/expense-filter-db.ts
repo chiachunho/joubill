@@ -182,22 +182,24 @@ function finishSum(acc: SumAcc | null, settlementCurrency: string): ExpenseSum |
 }
 
 /**
- * The line under a filtered list: how many records match and what they add up to. 支出
- * counts expenses less their refunds, the way the stats count them; repayments are money
- * moving between members, not spending, so they are summed apart and shown only when the
- * filter left nothing else. Converted the same way as the balance (`resolveRate`), so a
- * filter for every record of one currency agrees with what the balance makes of them.
+ * The line under a filtered list: how many records match and what they add up to. Each
+ * kind is summed apart (支出、退稅、還款 are different things, and netting them hides
+ * what matched), plus the viewer's net, the sum of what 淨額 shows on each row. Converted
+ * the same way as the balance (`resolveRate`), so a filter for every record of one
+ * currency agrees with what the balance makes of them.
  */
 export async function loadExpenseSummary(
   q: ExpenseListQuery,
   ctx: FilterContext,
   settlementCurrency: string,
 ): Promise<ExpenseListSummary> {
+  const mine = sql<string>`coalesce((select sum(${expensePayers.amount}) from ${expensePayers} where ${expensePayers.expenseId} = ${expenses.id} and ${expensePayers.payerId} = ${ctx.userId}), 0) - coalesce((select sum(${expenseSplits.amount}) from ${expenseSplits} where ${expenseSplits.expenseId} = ${expenses.id} and ${expenseSplits.debtorId} = ${ctx.userId}), 0)`;
   const [rows, rateCtx] = await Promise.all([
     db
       .select({
         type: expenses.type,
         amount: expenses.amount,
+        mine,
         currency: expenses.currency,
         fxRate: expenses.fxRate,
         fxQuote: expenses.fxQuote,
@@ -219,31 +221,46 @@ export async function loadExpenseSummary(
     return rate;
   };
 
-  let spend: SumAcc | null = null;
-  let settlements: SumAcc | null = null;
-  let converted: number[];
+  const empty = {
+    matched: rows.length,
+    currency: settlementCurrency,
+    expenses: null,
+    refunds: null,
+    settlements: null,
+    net: null,
+  };
+  let rateOfRow: number[];
   try {
-    converted = await Promise.all(rows.map(async (r) => n(r.amount) * (await rateOf(r))));
+    rateOfRow = await Promise.all(rows.map(rateOf));
   } catch (err) {
     // A rate that can't be fetched costs the totals, not the count: the line still says
     // how many records matched.
     console.error("[expenses] summary rates", err);
-    return { matched: rows.length, currency: settlementCurrency, spend: null, settlements: null };
+    return empty;
   }
+
+  const byKind: Record<string, SumAcc | null> = { expense: null, refund: null, settlement: null };
+  const net: SumAcc = { converted: 0, byCurrency: new Map() };
+  const add = (acc: SumAcc, currency: string, amount: number, rate: number) => {
+    acc.converted += amount * rate;
+    acc.byCurrency.set(currency, (acc.byCurrency.get(currency) ?? 0) + amount);
+  };
   for (const [i, r] of rows.entries()) {
-    const sign = r.type === "refund" ? -1 : 1;
-    const acc =
-      r.type === "settlement"
-        ? (settlements ??= { converted: 0, byCurrency: new Map() })
-        : (spend ??= { converted: 0, byCurrency: new Map() });
-    acc.converted += sign * converted[i];
-    acc.byCurrency.set(r.currency, (acc.byCurrency.get(r.currency) ?? 0) + sign * n(r.amount));
+    add(
+      (byKind[r.type] ??= { converted: 0, byCurrency: new Map() }),
+      r.currency,
+      n(r.amount),
+      rateOfRow[i],
+    );
+    const m = n(r.mine);
+    if (m !== 0) add(net, r.currency, m, rateOfRow[i]);
   }
 
   return {
-    matched: rows.length,
-    currency: settlementCurrency,
-    spend: finishSum(spend, settlementCurrency),
-    settlements: finishSum(settlements, settlementCurrency),
+    ...empty,
+    expenses: finishSum(byKind.expense, settlementCurrency),
+    refunds: finishSum(byKind.refund, settlementCurrency),
+    settlements: finishSum(byKind.settlement, settlementCurrency),
+    net: finishSum(net, settlementCurrency),
   };
 }

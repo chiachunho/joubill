@@ -11,8 +11,9 @@
  * Pure and free of server-only imports; the page imports it too.
  */
 
-import type { ExpenseListSummary } from "./api-types";
+import type { ExpenseListSummary, ExpenseSum } from "./api-types";
 import { addDays, isDay } from "./day";
+import type { ExpenseViewMode } from "./expense-view";
 import { fmt } from "./format";
 import { SUPPORTED_CURRENCIES } from "./zod";
 
@@ -281,28 +282,54 @@ export function toggleValue<T>(list: readonly T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
+export type SummaryPart = { label: string; amount: string; tone?: "positive" | "negative" };
+
 /**
- * The total on the line under a filtered list, or null when nothing matched. 合計 is the
- * spending (expenses less refunds); only when the filter left repayments alone is it
- * their sum. Labelled 合計 either way, by decision. One foreign currency reads in that currency with the converted
- * amount after it; anything mixed reads converted, with ≈ when a rate was involved.
+ * One sum as the line reads it: one foreign currency in that currency with the converted
+ * amount after it, the settlement currency alone as it is, anything mixed converted with ≈.
+ * `signed` writes a + on a positive amount, for the viewer's net.
  */
-export function summaryTotalText(
-  summary: ExpenseListSummary,
-): { label: string; amount: string } | null {
-  const sum = summary.spend ?? summary.settlements;
-  if (!sum) return null;
-  const label = "合計";
-  const quote = summary.currency;
+function sumText(sum: ExpenseSum, quote: string, signed: boolean): string {
+  const f = (v: number) => (signed && v > 0 ? "+" : "") + fmt(v);
+  // Nothing at all (the viewer is in none of the matched records): a plain zero.
+  if (sum.byCurrency.length === 0) return `${f(0)} ${quote}`;
   const only = sum.byCurrency.length === 1 ? sum.byCurrency[0] : null;
-  if (only && only.currency === quote) return { label, amount: `${fmt(only.amount)} ${quote}` };
-  if (only) {
-    return {
-      label,
-      amount: `${fmt(only.amount)} ${only.currency}（≈ ${fmt(sum.converted)} ${quote}）`,
-    };
+  if (only && only.currency === quote) return `${f(only.amount)} ${quote}`;
+  if (only) return `${f(only.amount)} ${only.currency}（≈ ${f(sum.converted)} ${quote}）`;
+  return `≈ ${f(sum.converted)} ${quote}`;
+}
+
+/**
+ * The totals on the line under a filtered list, following the list's 總額 / 淨額 switch.
+ * 總額 sums each kind apart (支出合計, 退稅合計, 還款合計, each shown only when that kind
+ * matched), so nothing is netted out of sight; 淨額 gives one 淨額合計, the sum of what
+ * each row shows, signed and coloured like the rows. Empty when no rate could be fetched.
+ */
+export function summaryParts(
+  summary: ExpenseListSummary,
+  viewMode: ExpenseViewMode,
+): SummaryPart[] {
+  const quote = summary.currency;
+  if (viewMode === "balance") {
+    if (!summary.net) return [];
+    const v = summary.net.converted;
+    return [
+      {
+        label: "淨額合計",
+        amount: sumText(summary.net, quote, true),
+        tone: v > 0 ? "positive" : v < 0 ? "negative" : undefined,
+      },
+    ];
   }
-  return { label, amount: `≈ ${fmt(sum.converted)} ${quote}` };
+  const parts: SummaryPart[] = [];
+  if (summary.expenses)
+    parts.push({ label: "支出合計", amount: sumText(summary.expenses, quote, false) });
+  if (summary.refunds)
+    parts.push({ label: "退稅合計", amount: sumText(summary.refunds, quote, false) });
+  if (summary.settlements) {
+    parts.push({ label: "還款合計", amount: sumText(summary.settlements, quote, false) });
+  }
+  return parts;
 }
 
 /** Where a group's filter is kept for the session (sessionStorage), one per group. */

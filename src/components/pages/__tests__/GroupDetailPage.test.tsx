@@ -7,7 +7,7 @@ import { GroupDetailPage } from "@/components/pages/GroupDetailPage";
 import type { Platform } from "@/components/pages/platform";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { expenseFilterKey } from "@/lib/expense-filter";
-import { EXPENSE_ONLY_MINE_KEY } from "@/lib/expense-view";
+import { EXPENSE_ONLY_MINE_KEY, EXPENSE_VIEW_MODE_KEY } from "@/lib/expense-view";
 import { Failure, fakeRequest, StoreWrapper } from "@/store/test-utils";
 
 // Child components (the delete-request banner) navigate; the list itself doesn't.
@@ -22,6 +22,15 @@ afterEach(() => {
   localStorage.clear();
   sessionStorage.clear();
 });
+
+const NO_TOTALS = {
+  matched: 0,
+  currency: "TWD",
+  expenses: null,
+  refunds: null,
+  settlements: null,
+  net: null,
+};
 
 const ME = {
   userId: 1,
@@ -90,7 +99,7 @@ function pageRequest(extra: Parameters<typeof fakeRequest>[0] = {}) {
       expenses: [],
       nextCursor: null,
       total: 1,
-      summary: { matched: 0, currency: "TWD", spend: null, settlements: null },
+      summary: NO_TOTALS,
     },
     "/api/groups/7/balance": BALANCE,
     "/api/groups/7/avatars": AVATARS,
@@ -543,8 +552,10 @@ describe("GroupDetailPage", () => {
       summary: {
         matched: 1,
         currency: "TWD",
-        spend: { converted: 213.4, byCurrency: [{ currency: "JPY", amount: 1000 }] },
+        expenses: { converted: 213.4, byCurrency: [{ currency: "JPY", amount: 1000 }] },
+        refunds: null,
         settlements: null,
+        net: { converted: -53.35, byCurrency: [{ currency: "JPY", amount: -250 }] },
       },
     };
 
@@ -555,7 +566,7 @@ describe("GroupDetailPage", () => {
         pageRequest({ "/api/groups/7/expenses?currency=JPY&note=yes": FILTERED }),
       );
       expect(screen.getByText(/符合/)).toHaveTextContent(
-        "符合 1 筆 · 合計 1,000.00 JPY（≈ 213.40 TWD）",
+        "符合 1 筆 · 支出合計 1,000.00 JPY（≈ 213.40 TWD）",
       );
       // The header still counts the whole group.
       expect(screen.getByText("紀錄 (5)")).toBeInTheDocument();
@@ -565,6 +576,18 @@ describe("GroupDetailPage", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "清除篩選" }));
       expect(sessionStorage.getItem(FILTER_KEY)).toBe("");
+    });
+
+    it("totals the viewer's net under 淨額", async () => {
+      localStorage.setItem(EXPENSE_VIEW_MODE_KEY, "balance");
+      sessionStorage.setItem(FILTER_KEY, "currency=JPY&note=yes");
+      await renderPage(
+        fakePlatform("/app"),
+        pageRequest({ "/api/groups/7/expenses?currency=JPY&note=yes": FILTERED }),
+      );
+      expect(screen.getByText(/符合/)).toHaveTextContent(
+        "符合 1 筆 · 淨額合計 -250.00 JPY（≈ -53.35 TWD）",
+      );
     });
 
     it("applies what the panel picked, counted with 只看我的", async () => {
@@ -618,7 +641,7 @@ describe("GroupDetailPage", () => {
             expenses: [],
             nextCursor: null,
             total: 5,
-            summary: { matched: 0, currency: "TWD", spend: null, settlements: null },
+            summary: NO_TOTALS,
           },
         }),
       );
