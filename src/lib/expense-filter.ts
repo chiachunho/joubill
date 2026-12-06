@@ -285,18 +285,12 @@ export function toggleValue<T>(list: readonly T[], value: T): T[] {
 export type SummaryPart = { label: string; amount: string; tone?: "positive" | "negative" };
 
 /**
- * One sum as the line reads it: one foreign currency in that currency with the converted
- * amount after it, the settlement currency alone as it is, anything mixed converted with ≈.
+ * One sum as the line reads it: always in the settlement currency, converted like the
+ * balance, so every total on the line reads the same way whatever currencies matched.
  * `signed` writes a + on a positive amount, for the viewer's net.
  */
 function sumText(sum: ExpenseSum, quote: string, signed: boolean): string {
-  const f = (v: number) => (signed && v > 0 ? "+" : "") + fmt(v);
-  // Nothing at all (the viewer is in none of the matched records): a plain zero.
-  if (sum.byCurrency.length === 0) return `${f(0)} ${quote}`;
-  const only = sum.byCurrency.length === 1 ? sum.byCurrency[0] : null;
-  if (only && only.currency === quote) return `${f(only.amount)} ${quote}`;
-  if (only) return `${f(only.amount)} ${only.currency}（≈ ${f(sum.converted)} ${quote}）`;
-  return `≈ ${f(sum.converted)} ${quote}`;
+  return `${signed && sum.converted > 0 ? "+" : ""}${fmt(sum.converted)} ${quote}`;
 }
 
 /**
