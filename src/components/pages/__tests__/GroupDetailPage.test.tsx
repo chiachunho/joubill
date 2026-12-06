@@ -9,14 +9,20 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { EXPENSE_ONLY_MINE_KEY } from "@/lib/expense-view";
 import { Failure, fakeRequest, StoreWrapper } from "@/store/test-utils";
 
+// The list's filter is read from the page's URL and written back with router.replace.
+const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
+  usePathname: () => "/app/groups/7",
+  useSearchParams: () => new URLSearchParams(nav.search),
 }));
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   localStorage.clear();
+  nav.search = "";
+  nav.replace.mockReset();
 });
 
 const ME = {
@@ -81,6 +87,13 @@ function pageRequest(extra: Parameters<typeof fakeRequest>[0] = {}) {
   return fakeRequest({
     "/api/me/groups": ME,
     "/api/groups/7/expenses": EXPENSES,
+    // 只看我的 is applied by the server; the sample expense has no payer or split.
+    "/api/groups/7/expenses?involves=me": {
+      expenses: [],
+      nextCursor: null,
+      total: 1,
+      summary: { matched: 0, currency: "TWD", spend: null, settlements: null },
+    },
     "/api/groups/7/balance": BALANCE,
     "/api/groups/7/avatars": AVATARS,
     ...extra,
@@ -438,18 +451,18 @@ describe("GroupDetailPage", () => {
   });
 
   // The "only mine" filter is the one preference with a visible effect that doesn't depend on
-  // styling: the sample expense has no payer or split, so it isn't the viewer's.
+  // styling: the server answers it with no records, since the sample has no payer or split.
   describe("the 只看我的 preference", () => {
     const NOT_MINE = "沒有和你有關的紀錄";
 
     it("is restored from storage and saved when toggled", async () => {
       localStorage.setItem(EXPENSE_ONLY_MINE_KEY, "1");
       await renderPage(fakePlatform("/app"));
-      expect(screen.getByText(NOT_MINE)).toBeInTheDocument();
+      expect(await screen.findByText(NOT_MINE)).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: "只看我的" }));
 
-      expect(screen.queryByText(NOT_MINE)).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText(NOT_MINE)).not.toBeInTheDocument());
       expect(localStorage.getItem(EXPENSE_ONLY_MINE_KEY)).toBe("0");
     });
 
@@ -460,12 +473,12 @@ describe("GroupDetailPage", () => {
       await renderPage(fakePlatform("/app"));
 
       fireEvent.click(screen.getByRole("button", { name: "只看我的" }));
-      expect(screen.getByText(NOT_MINE)).toBeInTheDocument();
+      expect(await screen.findByText(NOT_MINE)).toBeInTheDocument();
 
       // Storage works again: the next toggle persists, and the in-memory copy stops overriding.
       vi.restoreAllMocks();
       fireEvent.click(screen.getByRole("button", { name: "只看我的" }));
-      expect(screen.queryByText(NOT_MINE)).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText(NOT_MINE)).not.toBeInTheDocument());
       expect(localStorage.getItem(EXPENSE_ONLY_MINE_KEY)).toBe("0");
     });
 
@@ -475,7 +488,7 @@ describe("GroupDetailPage", () => {
       });
       await renderPage(fakePlatform("/app"));
       fireEvent.click(screen.getByRole("button", { name: "只看我的" }));
-      expect(screen.getByText(NOT_MINE)).toBeInTheDocument();
+      expect(await screen.findByText(NOT_MINE)).toBeInTheDocument();
 
       // Another tab turns the filter off; storage works there, and that value is newer.
       vi.restoreAllMocks();
@@ -484,7 +497,122 @@ describe("GroupDetailPage", () => {
         window.dispatchEvent(new StorageEvent("storage", { key: EXPENSE_ONLY_MINE_KEY }));
       });
 
-      expect(screen.queryByText(NOT_MINE)).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText(NOT_MINE)).not.toBeInTheDocument());
+    });
+
+    it("names itself on the line under the list, with nothing to clear", async () => {
+      localStorage.setItem(EXPENSE_ONLY_MINE_KEY, "1");
+      await renderPage(fakePlatform("/app"));
+      expect(await screen.findByText(/只看我的 · 符合/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "清除篩選" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("the date column", () => {
+    it("dates a day's first record only", async () => {
+      const request = pageRequest({
+        "/api/groups/7/expenses": {
+          nextCursor: null,
+          expenses: [
+            { ...EXPENSES.expenses[0], id: 1, description: "晚餐" },
+            { ...EXPENSES.expenses[0], id: 2, description: "午餐" },
+            { ...EXPENSES.expenses[0], id: 3, description: "早餐", spentAt: "2026-07-09" },
+          ],
+        },
+      });
+      await renderPage(fakePlatform("/app"), request);
+      expect(screen.getAllByText("週五")).toHaveLength(1);
+      expect(screen.getAllByText("週四")).toHaveLength(1);
+    });
+  });
+
+  describe("the filter", () => {
+    const FILTERED = {
+      expenses: [{ ...EXPENSES.expenses[0], currency: "JPY", amount: 1000 }],
+      nextCursor: null,
+      total: 5,
+      summary: {
+        matched: 1,
+        currency: "TWD",
+        spend: { converted: 213.4, byCurrency: [{ currency: "JPY", amount: 1000 }] },
+        settlements: null,
+      },
+    };
+
+    it("asks the server with the URL's filter and shows it as removable chips", async () => {
+      nav.search = "currency=JPY&note=yes";
+      await renderPage(
+        fakePlatform("/app"),
+        pageRequest({ "/api/groups/7/expenses?currency=JPY&note=yes": FILTERED }),
+      );
+      expect(screen.getByText(/符合/)).toHaveTextContent(
+        "符合 1 筆 · 合計 1,000.00 JPY（≈ 213.40 TWD）",
+      );
+      // The header still counts the whole group.
+      expect(screen.getByText("紀錄 (5)")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "移除篩選：JPY" }));
+      expect(nav.replace).toHaveBeenCalledWith("/app/groups/7?note=yes", { scroll: false });
+
+      fireEvent.click(screen.getByRole("button", { name: "清除篩選" }));
+      expect(nav.replace).toHaveBeenLastCalledWith("/app/groups/7", { scroll: false });
+    });
+
+    it("applies what the panel picked, counted with 只看我的", async () => {
+      localStorage.setItem(EXPENSE_ONLY_MINE_KEY, "1");
+      const facets = {
+        matched: 4,
+        currenciesUsed: ["JPY", "TWD"],
+        date: { all: 4, this_month: 2, last_month: 0 },
+        payer: { "1": 3 },
+        sharer: { "1": 4 },
+        currency: { JPY: 3, TWD: 1 },
+        type: { expense: 4, settlement: 0, refund: 0 },
+        note: { all: 4, yes: 1, no: 3 },
+      };
+      await renderPage(
+        fakePlatform("/app"),
+        pageRequest({
+          "/api/groups/7/members": {
+            members: [
+              {
+                id: 1,
+                displayName: null,
+                firstName: "Alice",
+                lastName: null,
+                username: null,
+                status: "active",
+                isPlaceholder: false,
+              },
+            ],
+          },
+          "/api/groups/7/expenses/facets?involves=me": facets,
+          "/api/groups/7/expenses/facets?currency=JPY&involves=me": { ...facets, matched: 3 },
+        }),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "篩選" }));
+      fireEvent.click(await screen.findByRole("button", { name: /^JPY/ }));
+      const show = await screen.findByRole("button", { name: "顯示 3 筆" });
+      fireEvent.click(show);
+      expect(nav.replace).toHaveBeenCalledWith("/app/groups/7?currency=JPY", { scroll: false });
+    });
+
+    it("says nothing matched and offers to clear", async () => {
+      nav.search = "type=refund";
+      await renderPage(
+        fakePlatform("/app"),
+        pageRequest({
+          "/api/groups/7/expenses?type=refund": {
+            expenses: [],
+            nextCursor: null,
+            total: 5,
+            summary: { matched: 0, currency: "TWD", spend: null, settlements: null },
+          },
+        }),
+      );
+      expect(screen.getByText("沒有符合這些條件的紀錄")).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "清除篩選" }).length).toBeGreaterThan(0);
     });
   });
 });

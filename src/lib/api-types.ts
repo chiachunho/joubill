@@ -169,6 +169,41 @@ export type ExpensesResponse = {
   nextCursor: string | null;
   /** Every record in the group, expenses and settlements; sent with the first page only. */
   total?: number | null;
+  /**
+   * With a filter or 只看我的 on: how many records match and what they add up to. Sent
+   * with the first page only, and null without a filter.
+   */
+  summary?: ExpenseListSummary | null;
+};
+
+/** A sum of records, in the settlement currency and in each original currency. */
+export type ExpenseSum = {
+  converted: number;
+  /** Settlement currency first. */
+  byCurrency: Array<{ currency: string; amount: number }>;
+};
+
+export type ExpenseListSummary = {
+  matched: number;
+  /** The group's settlement currency, which `converted` is in. */
+  currency: string;
+  /** Expenses less refunds; null when none matched. */
+  spend: ExpenseSum | null;
+  /** Repayments, summed apart; null when none matched. */
+  settlements: ExpenseSum | null;
+};
+
+/** `GET …/expenses/facets`: the counts in the filter panel (keys are ids or codes). */
+export type ExpenseFacetsResponse = {
+  matched: number;
+  /** Every currency the group has a record in; 幣別 is offered only for two or more. */
+  currenciesUsed: string[];
+  date: { all: number; this_month: number; last_month: number };
+  payer: Record<string, number>;
+  sharer: Record<string, number>;
+  currency: Record<string, number>;
+  type: Record<string, number>;
+  note: { all: number; yes: number; no: number };
 };
 
 export type BalanceResponse = {

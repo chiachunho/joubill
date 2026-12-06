@@ -12,12 +12,19 @@ import {
   User,
 } from "lucide-react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { startTransition, use, useMemo, useOptimistic, useState } from "react";
 
 import { Avatar, AvatarOverflow } from "@/components/mini/Avatar";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { DeleteRequestBanner } from "@/components/mini/DeleteRequestBanner";
 import { ErrorNote } from "@/components/mini/ErrorNote";
+import {
+  ExpenseFilterButton,
+  ExpenseFilterChips,
+  ExpenseFilterDialog,
+  ExpenseFilterSummary,
+} from "@/components/mini/ExpenseFilter";
 import { LoadError } from "@/components/mini/LoadError";
 import { LoadMoreFooter } from "@/components/mini/LoadMoreFooter";
 import { Panel } from "@/components/mini/Panel";
@@ -29,13 +36,20 @@ import { TimezonePrompt } from "@/components/mini/TimezonePrompt";
 import type { Platform } from "@/components/pages/platform";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { describeError } from "@/lib/api-error";
+import { weekdayLabel } from "@/lib/day";
+import {
+  EMPTY_FILTER,
+  type ExpenseFilter,
+  filterQueryString,
+  isFilterActive,
+  parseFilterParamsLenient,
+} from "@/lib/expense-filter";
 import {
   EXPENSE_ONLY_MINE_KEY,
   EXPENSE_VIEW_MODE_KEY,
   expenseUserBalance,
   type ExpenseViewMode,
   isRefund,
-  isRelatedToUser,
   isSettlement,
   settlementParties,
 } from "@/lib/expense-view";
@@ -46,6 +60,7 @@ import { minimizeTransfers } from "@/lib/settlement-core";
 import { byCurrencyLine } from "@/lib/settlement-mode";
 import { useAutoLoadMore } from "@/lib/use-auto-load-more";
 import { useLocalPref } from "@/lib/use-local-pref";
+import { cn } from "@/lib/utils";
 import {
   useCreateSettlementMutation,
   useGetAvatarsQuery,
@@ -86,6 +101,29 @@ export function GroupDetailPage({
 
   const selfPhotoUrl = platform.useSelfPhoto();
 
+  // Expense-list view preferences, persisted in localStorage. The defaults render until the
+  // browser's value is read, so the server and the first client render agree.
+  const [storedViewMode, setStoredViewMode] = useLocalPref(EXPENSE_VIEW_MODE_KEY);
+  const [storedOnlyMine, setStoredOnlyMine] = useLocalPref(EXPENSE_ONLY_MINE_KEY);
+  const viewMode: ExpenseViewMode = storedViewMode === "balance" ? "balance" : "total";
+  const onlyMine = storedOnlyMine === "1";
+  function toggleOnlyMine() {
+    setStoredOnlyMine(onlyMine ? "0" : "1");
+  }
+
+  // The panel's filter lives in the page's URL, so it survives opening a record and coming
+  // back; 只看我的 stays a per-device setting. Both are applied by the server, since the
+  // list is paged.
+  const router = useRouter();
+  const pathname = usePathname();
+  const filter = parseFilterParamsLenient(useSearchParams());
+  const filtered = isFilterActive(filter);
+  const [filterOpen, setFilterOpen] = useState(false);
+  function setFilter(next: ExpenseFilter) {
+    const qs = filterQueryString({ filter: next, involvesMe: false });
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
+
   // Paged by cursor; the pages are stitched back into one list below.
   const {
     data: expensesResult,
@@ -94,7 +132,10 @@ export function GroupDetailPage({
     hasNextPage: hasMoreExpenses,
     fetchNextPage: fetchMoreExpenses,
     isFetching: expensesFetching,
-  } = useGetExpensesInfiniteQuery(id);
+  } = useGetExpensesInfiniteQuery({
+    groupId: id,
+    filter: filterQueryString({ filter, involvesMe: onlyMine }),
+  });
   const expensePages = expensesResult?.pages;
   const { sentinelRef, loadMore, needsButton } = useAutoLoadMore({
     hasMore: hasMoreExpenses,
@@ -141,16 +182,6 @@ export function GroupDetailPage({
     null,
   );
   const [settleError, setSettleError] = useState<string | null>(null);
-
-  // Expense-list view preferences, persisted in localStorage. The defaults render until the
-  // browser's value is read, so the server and the first client render agree.
-  const [storedViewMode, setStoredViewMode] = useLocalPref(EXPENSE_VIEW_MODE_KEY);
-  const [storedOnlyMine, setStoredOnlyMine] = useLocalPref(EXPENSE_ONLY_MINE_KEY);
-  const viewMode: ExpenseViewMode = storedViewMode === "balance" ? "balance" : "total";
-  const onlyMine = storedOnlyMine === "1";
-  function toggleOnlyMine() {
-    setStoredOnlyMine(onlyMine ? "0" : "1");
-  }
 
   function getPhoto(userId: number): string | null {
     const apiPhoto = avatars?.userPhotos[userId] ?? null;
@@ -202,13 +233,10 @@ export function GroupDetailPage({
     return <GroupPageSkeleton />;
   }
 
-  // "Only mine" filter, then group by YYYY/MM
-  const allExpenses = expensePages.flatMap((p) => p.expenses);
-  const visibleExpenses =
-    onlyMine && selfUserId !== undefined
-      ? allExpenses.filter((e) => isRelatedToUser(e, selfUserId))
-      : allExpenses;
-  const expensesByMonth = new Map<string, typeof allExpenses>();
+  // Filtered by the server (filter and 只看我的), then grouped by YYYY/MM.
+  const visibleExpenses = expensePages.flatMap((p) => p.expenses);
+  const listSummary = expensePages[0]?.summary;
+  const expensesByMonth = new Map<string, typeof visibleExpenses>();
   for (const e of visibleExpenses) {
     const m = monthLabel(e.spentAt);
     if (!expensesByMonth.has(m)) expensesByMonth.set(m, []);
@@ -378,14 +406,8 @@ export function GroupDetailPage({
       {/* Expenses */}
       <section className="px-4">
         <div className="mb-2.5 flex items-center justify-between">
-          <p className="sect">
-            紀錄 (
-            {onlyMine
-              ? // Filtered client-side over the loaded pages, so the count is a lower bound.
-                `${visibleExpenses.length}${hasMoreExpenses ? "+" : ""}`
-              : (expensePages[0]?.total ?? visibleExpenses.length)}
-            )
-          </p>
+          {/* The group's whole count; what a filter leaves is on the line under the controls. */}
+          <p className="sect">紀錄 ({expensePages[0]?.total ?? visibleExpenses.length})</p>
           <div className="flex items-center gap-1.5">
             <Link
               href={`${platform.basePath}/groups/${id}/settlements/new`}
@@ -404,7 +426,7 @@ export function GroupDetailPage({
           </div>
         </div>
 
-        {/* View controls: total/balance segmented toggle + "only mine" filter */}
+        {/* View controls: total/balance segmented toggle, 只看我的 and 篩選 */}
         <div className="mb-3 flex items-center justify-between gap-2">
           <SegmentedControl
             size="sm"
@@ -416,8 +438,10 @@ export function GroupDetailPage({
             ]}
             onChange={setStoredViewMode}
           />
+          <div className="flex-1" />
           {selfUserId !== undefined && (
             <button
+              aria-pressed={onlyMine}
               onClick={toggleOnlyMine}
               className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                 onlyMine
@@ -429,28 +453,60 @@ export function GroupDetailPage({
               只看我的
             </button>
           )}
+          <ExpenseFilterButton filter={filter} onClick={() => setFilterOpen(true)} />
         </div>
+
+        <ExpenseFilterChips
+          groupId={id}
+          filter={filter}
+          selfUserId={selfUserId}
+          onChange={setFilter}
+        />
+        {(filtered || onlyMine) && (
+          <ExpenseFilterSummary
+            summary={listSummary}
+            onlyMine={onlyMine}
+            canClear={filtered}
+            onClear={() => setFilter(EMPTY_FILTER)}
+          />
+        )}
 
         {visibleExpenses.length === 0 ? (
           <div className="rounded-2xl bg-secondary/50 px-4 py-8 text-center">
             <p className="text-sm text-muted-foreground">
-              {onlyMine
-                ? hasMoreExpenses
-                  ? "已載入的部分還沒有和你有關的紀錄"
-                  : "沒有和你有關的紀錄"
-                : onlyMember
-                  ? "先加入成員，再記第一筆支出"
-                  : "還沒有任何紀錄"}
+              {filtered
+                ? "沒有符合這些條件的紀錄"
+                : onlyMine
+                  ? "沒有和你有關的紀錄"
+                  : onlyMember
+                    ? "先加入成員，再記第一筆支出"
+                    : "還沒有任何紀錄"}
             </p>
+            {filtered && (
+              <button
+                type="button"
+                onClick={() => setFilter(EMPTY_FILTER)}
+                className="mt-2 rounded-lg px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+              >
+                清除篩選
+              </button>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
             {Array.from(expensesByMonth.entries()).map(([month, exps]) => (
               <div key={month}>
                 <p className="mb-2 text-xs font-medium text-muted-foreground">{month}</p>
-                <Panel>
-                  {exps.map((e) => {
-                    const day = Number(e.spentAt.slice(8, 10));
+                <Panel divided={false}>
+                  {exps.map((e, i) => {
+                    // Date gutter: the day shows on its first record only, and a line
+                    // separates days, not the records within one.
+                    const firstOfDay = i === 0 || exps[i - 1].spentAt !== e.spentAt;
+                    const rowClass = cn(
+                      "flex min-h-14 items-center gap-3 pr-4 transition-colors hover:bg-accent/30 active:bg-accent/50",
+                      i > 0 && firstOfDay && "border-t border-border/40",
+                    );
+                    const gutter = <DayGutter day={e.spentAt} show={firstOfDay} />;
 
                     // A refund renders with the person it was paid out to and links to
                     // the refund form (issue #178).
@@ -464,8 +520,9 @@ export function GroupDetailPage({
                         <Link
                           key={e.id}
                           href={`${platform.basePath}/groups/${id}/refunds/${e.id}`}
-                          className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/30 active:bg-accent/50"
+                          className={rowClass}
                         >
+                          {gutter}
                           <Avatar
                             src={getPhoto(to?.debtorId ?? 0)}
                             name={to ? labelUser({ ...to, userId: to.debtorId }) : "?"}
@@ -516,7 +573,6 @@ export function GroupDetailPage({
                                 </span>
                               </p>
                             )}
-                            <p className="text-xs text-muted-foreground">{day} 日</p>
                           </div>
                         </Link>
                       );
@@ -531,8 +587,9 @@ export function GroupDetailPage({
                         <Link
                           key={e.id}
                           href={`${platform.basePath}/groups/${id}/settlements/${e.id}`}
-                          className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/30 active:bg-accent/50"
+                          className={rowClass}
                         >
+                          {gutter}
                           <div className="flex min-w-0 flex-1 items-center gap-1.5">
                             <Avatar
                               src={getPhoto(from?.userId ?? 0)}
@@ -588,7 +645,6 @@ export function GroupDetailPage({
                                 </span>
                               </p>
                             )}
-                            <p className="text-xs text-muted-foreground">{day} 日</p>
                           </div>
                         </Link>
                       );
@@ -622,8 +678,9 @@ export function GroupDetailPage({
                         // Every row in view would otherwise prefetch its edit page: about six requests
                         // per visit to this page, for pages hardly any of them will open.
                         prefetch={false}
-                        className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/30 active:bg-accent/50"
+                        className={rowClass}
                       >
+                        {gutter}
                         {/* Stacked avatars for multiple payers */}
                         <div className="relative flex shrink-0">
                           {e.payers.slice(0, 2).map((p, idx) => (
@@ -686,7 +743,6 @@ export function GroupDetailPage({
                               </span>
                             </p>
                           )}
-                          <p className="text-xs text-muted-foreground">{day} 日</p>
                         </div>
                       </Link>
                     );
@@ -715,6 +771,17 @@ export function GroupDetailPage({
         </ErrorNote>
       )}
 
+      <ExpenseFilterDialog
+        open={filterOpen}
+        onOpenChange={setFilterOpen}
+        groupId={id}
+        filter={filter}
+        onlyMine={onlyMine}
+        selfUserId={selfUserId}
+        photoOf={getPhoto}
+        onApply={setFilter}
+      />
+
       <ConfirmDialog
         open={settleConfirm !== null}
         onOpenChange={(open) => {
@@ -740,6 +807,25 @@ export function GroupDetailPage({
         confirmLabel="記一筆還款"
         onConfirm={doSettle}
       />
+    </div>
+  );
+}
+
+/**
+ * The list's date column: the day and weekday on a day's first record, empty beside the
+ * rest, so a busy trip day reads as one run and a sparse group still dates every row.
+ */
+function DayGutter({ day, show }: { day: string; show: boolean }) {
+  return (
+    <div className="flex w-12 shrink-0 flex-col items-center justify-center self-stretch border-r border-border/40 py-3">
+      {show && (
+        <>
+          <span className="text-base leading-none font-semibold num">
+            {Number(day.slice(8, 10))}
+          </span>
+          <span className="mt-1 text-2xs text-muted-foreground">{weekdayLabel(day)}</span>
+        </>
+      )}
     </div>
   );
 }

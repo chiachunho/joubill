@@ -6,6 +6,8 @@ import { expensePayers, expenseReceipts, expenses, expenseSplits, users } from "
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { encodeExpenseCursor, EXPENSES_PAGE_SIZE, parseExpenseCursor } from "@/lib/expense-cursor";
+import { isFilterActive, parseFilterParams } from "@/lib/expense-filter";
+import { filterConditions, loadExpenseSummary, loadFilterGroup } from "@/lib/expense-filter-db";
 import { n } from "@/lib/money";
 import { resolveReceiptFileIds } from "@/lib/receipts";
 import { createExpense } from "@/lib/records";
@@ -22,17 +24,38 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   const groupId = requireId((await params).id, "group id");
   await assertGroupMember(auth.user.id, groupId);
 
-  const rawCursor = new URL(req.url).searchParams.get("cursor");
+  const searchParams = new URL(req.url).searchParams;
+  const rawCursor = searchParams.get("cursor");
   const cursor = rawCursor != null ? parseExpenseCursor(rawCursor) : null;
   if (rawCursor != null && !cursor) {
     return NextResponse.json({ error: "invalid cursor" }, { status: 400 });
   }
+  const parsedFilter = parseFilterParams(searchParams);
+  if (!parsedFilter.ok) {
+    return NextResponse.json({ error: parsedFilter.error }, { status: 400 });
+  }
+  const query = parsedFilter.query;
+  const filtered = query.involvesMe || isFilterActive(query.filter);
+  // The group's today (for 本月 / 上個月) and currency (for the totals) only matter filtered.
+  const group = filtered ? await loadFilterGroup(groupId) : null;
+  const conditions = group
+    ? filterConditions(query, { groupId, userId: auth.user.id, today: group.today })
+    : [eq(expenses.groupId, groupId)];
 
   // The total covers every record in the group (expenses and settlements, as the
-  // list does) and is only needed once, so later pages skip the count.
+  // list does), filtered or not, and is only needed once, so later pages skip the count;
+  // so does the filtered summary.
   const totalQuery = cursor
     ? null
     : db.select({ value: count() }).from(expenses).where(eq(expenses.groupId, groupId));
+  const summaryQuery =
+    cursor || !group
+      ? null
+      : loadExpenseSummary(
+          query,
+          { groupId, userId: auth.user.id, today: group.today },
+          group.settlementCurrency,
+        );
 
   const pageQuery = db
     .select({
@@ -52,7 +75,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
     .from(expenses)
     .where(
       and(
-        eq(expenses.groupId, groupId),
+        ...conditions,
         cursor
           ? sql`(${expenses.spentAt}, ${expenses.id}) < (${cursor.spentAt}::date, ${cursor.id})`
           : undefined,
@@ -62,13 +85,13 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
     .limit(EXPENSES_PAGE_SIZE + 1);
 
   // Together, so a failure in either is handled here rather than left dangling.
-  const [totalRows, fetched] = await Promise.all([totalQuery, pageQuery]);
+  const [totalRows, fetched, summary] = await Promise.all([totalQuery, pageQuery, summaryQuery]);
   const total = totalRows ? totalRows[0].value : null;
 
   // One extra row says whether another page exists.
   const expenseRows = fetched.slice(0, EXPENSES_PAGE_SIZE);
   if (expenseRows.length === 0) {
-    return NextResponse.json({ expenses: [], nextCursor: null, total });
+    return NextResponse.json({ expenses: [], nextCursor: null, total, summary });
   }
   const last = expenseRows[expenseRows.length - 1];
   const nextCursor =
@@ -136,6 +159,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   return NextResponse.json({
     nextCursor,
     total,
+    summary,
     expenses: expenseRows.map((e) => ({
       id: e.id,
       type: e.type,

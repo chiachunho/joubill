@@ -8,6 +8,7 @@ import {
   localDateToDay,
   snapshotDay,
   todayIn,
+  weekdayLabel,
 } from "../day";
 
 describe("isDay", () => {
@@ -70,5 +71,13 @@ describe("snapshotDay", () => {
     // An old bot record kept its real time; 17:00 UTC is already the next day in Taipei, the
     // day the rate lookup always used for it.
     expect(snapshotDay("2026-07-24T17:00:00.000Z")).toBe("2026-07-25");
+  });
+});
+
+describe("weekdayLabel", () => {
+  it("names the calendar weekday, whatever the device's zone", () => {
+    expect(weekdayLabel("2026-12-06")).toBe("週日");
+    expect(weekdayLabel("2026-12-02")).toBe("週三");
+    expect(weekdayLabel("2024-02-29")).toBe("週四");
   });
 });

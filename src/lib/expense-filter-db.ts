@@ -1,0 +1,240 @@
+/**
+ * The record list's filters in SQL (see `expense-filter.ts` for the rules). Kept apart from
+ * the pure module, which the page imports, because this one needs the database.
+ */
+
+import { and, count, eq, gte, inArray, lte, ne, type SQL, sql } from "drizzle-orm";
+
+import { db } from "@/db";
+import { expensePayers, expenses, expenseSplits, groups } from "@/db/schema";
+import type { ExpenseFacetsResponse, ExpenseListSummary, ExpenseSum } from "@/lib/api-types";
+import { todayIn } from "@/lib/day";
+import {
+  dateFilterRange,
+  type ExpenseListQuery,
+  type FilterDimension,
+  RECORD_TYPES,
+} from "@/lib/expense-filter";
+import { loadGroupRateContext, resolveRate } from "@/lib/fx";
+import { n } from "@/lib/money";
+
+export type FilterContext = { groupId: number; userId: number; today: string };
+
+/** The group's today, for 本月 / 上個月, and its settlement currency, for the totals. */
+export async function loadFilterGroup(
+  groupId: number,
+): Promise<{ today: string; settlementCurrency: string }> {
+  const [g] = await db
+    .select({ timeZone: groups.timezone, settlementCurrency: groups.settlementCurrency })
+    .from(groups)
+    .where(eq(groups.id, groupId));
+  return { today: todayIn(g.timeZone), settlementCurrency: g.settlementCurrency };
+}
+
+// A payer or split row of 0 is someone who neither paid nor owes; `isRelatedToUser` has
+// always read it that way, and the filters follow.
+const paidBy = (userIds: number[]) =>
+  sql`exists (select 1 from ${expensePayers} where ${expensePayers.expenseId} = ${expenses.id} and ${inArray(expensePayers.payerId, userIds)} and ${expensePayers.amount} <> 0)`;
+const sharedBy = (userIds: number[]) =>
+  sql`exists (select 1 from ${expenseSplits} where ${expenseSplits.expenseId} = ${expenses.id} and ${inArray(expenseSplits.debtorId, userIds)} and ${expenseSplits.amount} <> 0)`;
+
+/**
+ * The WHERE conditions for a list query, the group included. `omit` leaves one dimension
+ * out, for its facet counts ("how many would there be if only this option were picked").
+ */
+export function filterConditions(
+  q: ExpenseListQuery,
+  ctx: FilterContext,
+  omit?: FilterDimension,
+): SQL[] {
+  const f = q.filter;
+  const out: SQL[] = [eq(expenses.groupId, ctx.groupId)];
+  if (f.date && omit !== "date") {
+    const { from, to } = dateFilterRange(f.date, ctx.today);
+    if (from) out.push(gte(expenses.spentAt, from));
+    if (to) out.push(lte(expenses.spentAt, to));
+  }
+  if (f.payers.length && omit !== "payer") out.push(paidBy(f.payers));
+  if (f.sharers.length && omit !== "sharer") out.push(sharedBy(f.sharers));
+  if (f.currencies.length && omit !== "currency") {
+    out.push(inArray(expenses.currency, f.currencies));
+  }
+  if (f.types.length && omit !== "type") out.push(inArray(expenses.type, f.types));
+  if (f.note && omit !== "note") {
+    out.push(f.note === "yes" ? sql`${expenses.note} is not null` : sql`${expenses.note} is null`);
+  }
+  if (q.involvesMe) {
+    out.push(sql`(${paidBy([ctx.userId])} or ${sharedBy([ctx.userId])})`);
+  }
+  return out;
+}
+
+async function countWhere(conds: SQL[]): Promise<number> {
+  const [row] = await db
+    .select({ value: count() })
+    .from(expenses)
+    .where(and(...conds));
+  return row?.value ?? 0;
+}
+
+function toRecord(rows: { key: string | number; value: number }[]): Record<string, number> {
+  return Object.fromEntries(rows.map((r) => [String(r.key), r.value]));
+}
+
+/**
+ * The number beside each option in the filter panel: for one option, how many records
+ * there would be with that option alone picked in its dimension and every other dimension
+ * as it is. Plus `matched` for the panel's 顯示 N 筆 and the group's currencies in use,
+ * which decide whether 幣別 is offered at all.
+ */
+export async function loadExpenseFacets(
+  q: ExpenseListQuery,
+  ctx: FilterContext,
+): Promise<ExpenseFacetsResponse> {
+  const without = (d: FilterDimension) => and(...filterConditions(q, ctx, d));
+  const thisMonth = dateFilterRange({ kind: "preset", preset: "this_month" }, ctx.today);
+  const lastMonth = dateFilterRange({ kind: "preset", preset: "last_month" }, ctx.today);
+  const between = (r: { from: string | null; to: string | null }) =>
+    sql<number>`count(*) filter (where ${expenses.spentAt} between ${r.from} and ${r.to})::int`;
+
+  const [matched, used, dateRow, payers, sharers, currencies, types, noteRow] = await Promise.all([
+    countWhere(filterConditions(q, ctx)),
+    db
+      .selectDistinct({ currency: expenses.currency })
+      .from(expenses)
+      .where(eq(expenses.groupId, ctx.groupId)),
+    db
+      .select({
+        all: sql<number>`count(*)::int`,
+        thisMonth: between(thisMonth),
+        lastMonth: between(lastMonth),
+      })
+      .from(expenses)
+      .where(without("date")),
+    db
+      .select({ key: expensePayers.payerId, value: count() })
+      .from(expensePayers)
+      .innerJoin(expenses, eq(expenses.id, expensePayers.expenseId))
+      .where(and(without("payer"), ne(expensePayers.amount, "0")))
+      .groupBy(expensePayers.payerId),
+    db
+      .select({ key: expenseSplits.debtorId, value: count() })
+      .from(expenseSplits)
+      .innerJoin(expenses, eq(expenses.id, expenseSplits.expenseId))
+      .where(and(without("sharer"), ne(expenseSplits.amount, "0")))
+      .groupBy(expenseSplits.debtorId),
+    db
+      .select({ key: expenses.currency, value: count() })
+      .from(expenses)
+      .where(without("currency"))
+      .groupBy(expenses.currency),
+    db
+      .select({ key: expenses.type, value: count() })
+      .from(expenses)
+      .where(without("type"))
+      .groupBy(expenses.type),
+    db
+      .select({
+        all: sql<number>`count(*)::int`,
+        yes: sql<number>`count(*) filter (where ${expenses.note} is not null)::int`,
+      })
+      .from(expenses)
+      .where(without("note")),
+  ]);
+
+  const typeCounts = toRecord(types);
+  return {
+    matched,
+    currenciesUsed: used.map((u) => u.currency).sort(),
+    date: {
+      all: dateRow[0]?.all ?? 0,
+      this_month: dateRow[0]?.thisMonth ?? 0,
+      last_month: dateRow[0]?.lastMonth ?? 0,
+    },
+    payer: toRecord(payers),
+    sharer: toRecord(sharers),
+    currency: toRecord(currencies),
+    type: Object.fromEntries(RECORD_TYPES.map((t) => [t, typeCounts[t] ?? 0])),
+    note: {
+      all: noteRow[0]?.all ?? 0,
+      yes: noteRow[0]?.yes ?? 0,
+      no: (noteRow[0]?.all ?? 0) - (noteRow[0]?.yes ?? 0),
+    },
+  };
+}
+
+type SumAcc = { converted: number; byCurrency: Map<string, number> };
+
+function finishSum(acc: SumAcc | null, settlementCurrency: string): ExpenseSum | null {
+  if (!acc) return null;
+  const byCurrency = [...acc.byCurrency.entries()]
+    .map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 }))
+    // The settlement currency first, as `byCurrency` reads elsewhere, then by code.
+    .sort((a, b) =>
+      a.currency === settlementCurrency
+        ? -1
+        : b.currency === settlementCurrency
+          ? 1
+          : a.currency.localeCompare(b.currency),
+    );
+  return { converted: Math.round(acc.converted * 100) / 100, byCurrency };
+}
+
+/**
+ * The line under a filtered list: how many records match and what they add up to. 支出
+ * counts expenses less their refunds, the way the stats count them; repayments are money
+ * moving between members, not spending, so they are summed apart and shown only when the
+ * filter left nothing else. Converted the same way as the balance (`resolveRate`), so a
+ * filter for every record of one currency agrees with what the balance makes of them.
+ */
+export async function loadExpenseSummary(
+  q: ExpenseListQuery,
+  ctx: FilterContext,
+  settlementCurrency: string,
+): Promise<ExpenseListSummary> {
+  const [rows, rateCtx] = await Promise.all([
+    db
+      .select({
+        type: expenses.type,
+        amount: expenses.amount,
+        currency: expenses.currency,
+        fxRate: expenses.fxRate,
+        fxQuote: expenses.fxQuote,
+        spentAt: expenses.spentAt,
+      })
+      .from(expenses)
+      .where(and(...filterConditions(q, ctx))),
+    loadGroupRateContext(ctx.groupId),
+  ]);
+
+  const rates = new Map<string, Promise<number>>();
+  const rateOf = (r: (typeof rows)[number]) => {
+    const key = `${r.currency}|${r.spentAt}|${r.fxRate ?? ""}|${r.fxQuote ?? ""}`;
+    let rate = rates.get(key);
+    if (!rate) {
+      rate = resolveRate(r, settlementCurrency, r.spentAt, rateCtx);
+      rates.set(key, rate);
+    }
+    return rate;
+  };
+
+  let spend: SumAcc | null = null;
+  let settlements: SumAcc | null = null;
+  const converted = await Promise.all(rows.map(async (r) => n(r.amount) * (await rateOf(r))));
+  for (const [i, r] of rows.entries()) {
+    const sign = r.type === "refund" ? -1 : 1;
+    const acc =
+      r.type === "settlement"
+        ? (settlements ??= { converted: 0, byCurrency: new Map() })
+        : (spend ??= { converted: 0, byCurrency: new Map() });
+    acc.converted += sign * converted[i];
+    acc.byCurrency.set(r.currency, (acc.byCurrency.get(r.currency) ?? 0) + sign * n(r.amount));
+  }
+
+  return {
+    matched: rows.length,
+    currency: settlementCurrency,
+    spend: finishSum(spend, settlementCurrency),
+    settlements: finishSum(settlements, settlementCurrency),
+  };
+}

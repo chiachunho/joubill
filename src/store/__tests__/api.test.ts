@@ -63,7 +63,7 @@ describe("record mutations", () => {
 
   async function subscribe(request: ReturnType<typeof fakeRequest>) {
     const store = makeStore(request);
-    void store.dispatch(api.endpoints.getExpenses.initiate(7));
+    void store.dispatch(api.endpoints.getExpenses.initiate({ groupId: 7 }));
     void store.dispatch(api.endpoints.getBalance.initiate(7));
     void store.dispatch(api.endpoints.getStats.initiate({ groupId: 7, range: "6m" }));
     void store.dispatch(api.endpoints.getExpense.initiate({ groupId: 7, expenseId: 11 }));
@@ -442,11 +442,13 @@ describe("the expense list", () => {
     const request = fakeRequest(routes);
     const store = makeStore(request);
 
-    await store.dispatch(api.endpoints.getExpenses.initiate(7));
-    await store.dispatch(api.endpoints.getExpenses.initiate(7, { direction: "forward" }));
+    await store.dispatch(api.endpoints.getExpenses.initiate({ groupId: 7 }));
+    await store.dispatch(
+      api.endpoints.getExpenses.initiate({ groupId: 7 }, { direction: "forward" }),
+    );
     await settle();
 
-    const state = api.endpoints.getExpenses.select(7)(store.getState());
+    const state = api.endpoints.getExpenses.select({ groupId: 7 })(store.getState());
     expect(state.data?.pages.flatMap((p) => p.expenses.map((e) => e.id))).toEqual([3, 1]);
   });
 
@@ -462,8 +464,10 @@ describe("the expense list", () => {
       "/api/groups/7/expenses/11": { ok: true },
     });
     const store = makeStore(request);
-    await store.dispatch(api.endpoints.getExpenses.initiate(7));
-    await store.dispatch(api.endpoints.getExpenses.initiate(7, { direction: "forward" }));
+    await store.dispatch(api.endpoints.getExpenses.initiate({ groupId: 7 }));
+    await store.dispatch(
+      api.endpoints.getExpenses.initiate({ groupId: 7 }, { direction: "forward" }),
+    );
     await settle();
 
     edited = true;
@@ -472,7 +476,7 @@ describe("the expense list", () => {
     );
     await settle();
 
-    const state = api.endpoints.getExpenses.select(7)(store.getState());
+    const state = api.endpoints.getExpenses.select({ groupId: 7 })(store.getState());
     expect(state.data?.pages.flatMap((p) => p.expenses.map((e) => e.id))).toEqual([30, 10]);
   });
 });
