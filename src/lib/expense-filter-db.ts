@@ -3,7 +3,19 @@
  * the pure module, which the page imports, because this one needs the database.
  */
 
-import { and, count, countDistinct, eq, gte, inArray, lte, ne, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  countDistinct,
+  eq,
+  gte,
+  inArray,
+  lte,
+  ne,
+  type SQL,
+  sql,
+  sum,
+} from "drizzle-orm";
 
 import { db } from "@/db";
 import { expensePayers, expenses, expenseSplits, groups } from "@/db/schema";
@@ -193,22 +205,40 @@ export async function loadExpenseSummary(
   ctx: FilterContext,
   settlementCurrency: string,
 ): Promise<ExpenseListSummary> {
-  const mine = sql<string>`coalesce((select sum(${expensePayers.amount}) from ${expensePayers} where ${expensePayers.expenseId} = ${expenses.id} and ${expensePayers.payerId} = ${ctx.userId}), 0) - coalesce((select sum(${expenseSplits.amount}) from ${expenseSplits} where ${expenseSplits.expenseId} = ${expenses.id} and ${expenseSplits.debtorId} = ${ctx.userId}), 0)`;
-  const [rows, rateCtx] = await Promise.all([
+  const where = and(...filterConditions(q, ctx));
+  // The viewer's legs, joined rather than as correlated subqueries in the select list:
+  // Drizzle writes a single-table select's columns unqualified, so a subquery there
+  // would compare the inner table's own columns and quietly sum nothing.
+  const [rows, paidRows, owedRows, rateCtx] = await Promise.all([
     db
       .select({
+        id: expenses.id,
         type: expenses.type,
         amount: expenses.amount,
-        mine,
         currency: expenses.currency,
         fxRate: expenses.fxRate,
         fxQuote: expenses.fxQuote,
         spentAt: expenses.spentAt,
       })
       .from(expenses)
-      .where(and(...filterConditions(q, ctx))),
+      .where(where),
+    db
+      .select({ id: expensePayers.expenseId, amount: sum(expensePayers.amount) })
+      .from(expensePayers)
+      .innerJoin(expenses, eq(expenses.id, expensePayers.expenseId))
+      .where(and(where, eq(expensePayers.payerId, ctx.userId)))
+      .groupBy(expensePayers.expenseId),
+    db
+      .select({ id: expenseSplits.expenseId, amount: sum(expenseSplits.amount) })
+      .from(expenseSplits)
+      .innerJoin(expenses, eq(expenses.id, expenseSplits.expenseId))
+      .where(and(where, eq(expenseSplits.debtorId, ctx.userId)))
+      .groupBy(expenseSplits.expenseId),
     loadGroupRateContext(ctx.groupId),
   ]);
+  const mine = new Map<number, number>();
+  for (const r of paidRows) mine.set(r.id, (mine.get(r.id) ?? 0) + n(r.amount ?? "0"));
+  for (const r of owedRows) mine.set(r.id, (mine.get(r.id) ?? 0) - n(r.amount ?? "0"));
 
   const rates = new Map<string, Promise<number>>();
   const rateOf = (r: (typeof rows)[number]) => {
@@ -252,7 +282,7 @@ export async function loadExpenseSummary(
       n(r.amount),
       rateOfRow[i],
     );
-    const m = n(r.mine);
+    const m = mine.get(r.id) ?? 0;
     if (m !== 0) add(net, r.currency, m, rateOfRow[i]);
   }
 
