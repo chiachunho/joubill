@@ -1,5 +1,6 @@
 "use client";
 
+import { skipToken } from "@reduxjs/toolkit/query";
 import {
   ArrowRight,
   BarChart3,
@@ -12,7 +13,14 @@ import {
   User,
 } from "lucide-react";
 import Link from "next/link";
-import { startTransition, use, useMemo, useOptimistic, useState } from "react";
+import {
+  startTransition,
+  use,
+  useMemo,
+  useOptimistic,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Avatar, AvatarOverflow } from "@/components/mini/Avatar";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
@@ -123,6 +131,12 @@ export function GroupDetailPage({
     setStoredFilter(filterQueryString({ filter: next, involvesMe: false }));
   }
 
+  const hydrated = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+
   // Paged by cursor; the pages are stitched back into one list below.
   const {
     data: expensesResult,
@@ -132,10 +146,13 @@ export function GroupDetailPage({
     hasNextPage: hasMoreExpenses,
     fetchNextPage: fetchMoreExpenses,
     isFetching: expensesFetching,
-  } = useGetExpensesInfiniteQuery({
-    groupId: id,
-    filter: filterQueryString({ filter, involvesMe: onlyMine }),
-  });
+  } = useGetExpensesInfiniteQuery(
+    // The stored filter and 只看我的 read as unset in the hydration render; asking before
+    // they are read would fetch (and briefly show) the unfiltered list first.
+    hydrated
+      ? { groupId: id, filter: filterQueryString({ filter, involvesMe: onlyMine }) }
+      : skipToken,
+  );
   const expensePages = expensesResult?.pages;
   const { sentinelRef, loadMore, needsButton } = useAutoLoadMore({
     hasMore: hasMoreExpenses,
@@ -820,6 +837,8 @@ export function GroupDetailPage({
     </div>
   );
 }
+
+const noSubscription = () => () => {};
 
 /**
  * The list's date column: the day and weekday on a day's first record, empty beside the

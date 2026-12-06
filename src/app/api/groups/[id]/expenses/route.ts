@@ -51,7 +51,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   const summaryQuery =
     cursor || !group
       ? null
-      : // The sum needs exchange rates; a rate that can't be fetched costs the line, not the list.
+      : // A failed summary costs the line, not the list (a missing rate only costs its totals).
         loadExpenseSummary(
           query,
           { groupId, userId: auth.user.id, today: group.today },

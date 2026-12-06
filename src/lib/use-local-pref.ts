@@ -18,7 +18,12 @@ function subscribe(onChange: () => void): () => void {
   // A write from another tab is newer than anything this tab kept in memory after storage
   // refused a write, and it shows storage works again: stop letting the old copy win.
   const onStorage = (e: StorageEvent) => {
-    const area = e.storageArea === window.sessionStorage ? "session" : "local";
+    let area: Area = "local";
+    try {
+      if (e.storageArea === window.sessionStorage) area = "session";
+    } catch {
+      // Blocked site data: reading the property throws; treat it as localStorage's event.
+    }
     if (e.key === null) unpersisted.clear();
     else unpersisted.delete(`${area}:${e.key}`);
     onChange();

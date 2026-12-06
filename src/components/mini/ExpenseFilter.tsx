@@ -308,7 +308,11 @@ function FilterPanel({
   const { members, name } = useMemberNames(groupId, selfUserId, false);
   // The counts of the draft before stay up while the new ones load, so the panel doesn't
   // flash empty on every tap; 顯示 waits for them.
-  const { data: facets, isFetching } = useGetExpenseFacetsQuery({
+  const {
+    data: facets,
+    isFetching,
+    isError: facetsFailed,
+  } = useGetExpenseFacetsQuery({
     groupId,
     filter: filterQueryString({ filter: draft, involvesMe: onlyMine }),
   });
@@ -469,7 +473,8 @@ function FilterPanel({
           onClick={() => onApply(toApply)}
           loading={isFetching}
         >
-          {facets ? `顯示 ${facets.matched} 筆` : "顯示結果"}
+          {/* After a failed count, the number shown would be the previous draft's. */}
+          {facets && !facetsFailed ? `顯示 ${facets.matched} 筆` : "顯示結果"}
         </Button>
       </div>
     </>

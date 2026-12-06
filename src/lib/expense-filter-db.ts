@@ -221,7 +221,15 @@ export async function loadExpenseSummary(
 
   let spend: SumAcc | null = null;
   let settlements: SumAcc | null = null;
-  const converted = await Promise.all(rows.map(async (r) => n(r.amount) * (await rateOf(r))));
+  let converted: number[];
+  try {
+    converted = await Promise.all(rows.map(async (r) => n(r.amount) * (await rateOf(r))));
+  } catch (err) {
+    // A rate that can't be fetched costs the totals, not the count: the line still says
+    // how many records matched.
+    console.error("[expenses] summary rates", err);
+    return { matched: rows.length, currency: settlementCurrency, spend: null, settlements: null };
+  }
   for (const [i, r] of rows.entries()) {
     const sign = r.type === "refund" ? -1 : 1;
     const acc =
