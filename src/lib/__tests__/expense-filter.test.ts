@@ -6,15 +6,15 @@ import {
   dateFilterRange,
   EMPTY_FILTER,
   type ExpenseFilter,
+  expenseFilterKey,
   type ExpenseListQuery,
   filterQueryString,
   filterToParams,
-  groupPathWithListFilter,
   parseFilterParams,
   parseFilterParamsLenient,
+  parseStoredFilter,
   summaryTotalText,
   toggleValue,
-  withListFilter,
 } from "@/lib/expense-filter";
 
 const full: ExpenseFilter = {
@@ -209,27 +209,22 @@ describe("summary total", () => {
   });
 });
 
-describe("the list's filter on record pages", () => {
-  const f: ExpenseFilter = { ...EMPTY_FILTER, payers: [2], currencies: ["JPY"] };
-
-  it("goes back to the list as it was", () => {
-    const href = withListFilter("/app/groups/7/expenses/3/edit", f);
-    const sp = new URL(href, "https://x.test").searchParams;
-    expect(groupPathWithListFilter("/app/groups/7", sp)).toBe("/app/groups/7?payer=2&currency=JPY");
+describe("the stored filter", () => {
+  it("reads back what was stored, and nothing for nothing", () => {
+    const q = { filter: { ...EMPTY_FILTER, payers: [2], note: "no" as const }, involvesMe: false };
+    expect(parseStoredFilter(filterQueryString(q))).toEqual(q.filter);
+    expect(parseStoredFilter(null)).toEqual(EMPTY_FILTER);
+    expect(parseStoredFilter("")).toEqual(EMPTY_FILTER);
   });
 
-  it("adds to a link that already has a query", () => {
-    expect(withListFilter("/a?focus=receipts", f)).toMatch(/^\/a\?focus=receipts&list=/);
+  it("drops what it can't read", () => {
+    expect(parseStoredFilter("currency=XYZ&type=refund&involves=me")).toEqual({
+      ...EMPTY_FILTER,
+      types: ["refund"],
+    });
   });
 
-  it("leaves a link alone without a filter", () => {
-    expect(withListFilter("/a", EMPTY_FILTER)).toBe("/a");
-    expect(groupPathWithListFilter("/g", new URLSearchParams())).toBe("/g");
-  });
-
-  it("passes on only filter parameters", () => {
-    const sp = new URLSearchParams({ list: "payer=2&next=https://evil.test&currency=XYZ" });
-    expect(groupPathWithListFilter("/g", sp)).toBe("/g?payer=2");
-    expect(groupPathWithListFilter("/g", new URLSearchParams({ list: "a=b" }))).toBe("/g");
+  it("keeps one per group", () => {
+    expect(expenseFilterKey(7)).not.toBe(expenseFilterKey(8));
   });
 });

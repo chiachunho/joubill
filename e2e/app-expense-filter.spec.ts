@@ -4,7 +4,7 @@ import { addExpense, addSettlement } from "./helpers";
 /**
  * The record list's filter: applied by the server (the list is paged), across dimensions
  * AND-ed and within one OR-ed, with 只看我的 (`involves=me`) as its own switch. The page
- * keeps the filter in its URL, shows it as chips and sums what matched.
+ * keeps the filter per group in sessionStorage, shows it as chips and sums what matched.
  *
  * Seeded: the fixture's 300 TWD expense today (the user paid, both share). Added here: a
  * 1,000 JPY expense the partner paid and alone shares, with a note and a pinned rate (so
@@ -103,47 +103,52 @@ test.describe("Record list filter", () => {
     expect(facets.payer).toEqual({ [String(seeded.partnerId)]: 1 });
   });
 
-  test("the page reads the filter from its URL, and the panel writes it back", async ({
+  test("the panel's filter lasts for the session and survives opening a record", async ({
     authedPage,
     seeded,
   }) => {
     const { description } = await seedRecords(authedPage.request, seeded);
-    await authedPage.goto(`/app/groups/${seeded.groupId}?currency=JPY`);
+    const groupPath = `/app/groups/${seeded.groupId}`;
+    await authedPage.goto(groupPath);
+
+    await authedPage.getByRole("button", { name: /^篩選/ }).click();
+    let dialog = authedPage.getByRole("dialog");
+    await dialog.getByRole("button", { name: /^JPY/ }).click();
+    await dialog.getByRole("button", { name: /^顯示 1 筆/ }).click();
 
     await expect(authedPage.getByRole("button", { name: "移除篩選：JPY" })).toBeVisible();
     await expect(authedPage.getByText(/符合 1 筆/)).toBeVisible();
-    await expect(authedPage.getByText(description)).toBeVisible();
+    await expect(authedPage.getByText(seeded.expenseDescription)).toHaveCount(0);
+    // Not in the URL.
+    await expect(authedPage).toHaveURL(new RegExp(`${groupPath}$`));
+
+    // Open the record and come back: still filtered.
+    await authedPage.getByText(description).click();
+    await expect(authedPage).toHaveURL(/\/expenses\/\d+\/edit/);
+    await authedPage.getByRole("link", { name: "返回" }).click();
+    await expect(authedPage.getByRole("button", { name: "移除篩選：JPY" })).toBeVisible();
+
+    // A reload keeps it too.
+    await authedPage.reload();
+    await expect(authedPage.getByRole("button", { name: "移除篩選：JPY" })).toBeVisible();
     await expect(authedPage.getByText(seeded.expenseDescription)).toHaveCount(0);
 
+    // Another tab is another session: no filter there.
+    const other = await authedPage.context().newPage();
+    await other.goto(groupPath);
+    await expect(other.getByText(seeded.expenseDescription)).toBeVisible();
+    await expect(other.getByRole("button", { name: "移除篩選：JPY" })).toHaveCount(0);
+    await other.close();
+
     await authedPage.getByRole("button", { name: /^篩選/ }).click();
-    const dialog = authedPage.getByRole("dialog");
+    dialog = authedPage.getByRole("dialog");
     await dialog.getByRole("button", { name: /^JPY/ }).click();
     await dialog.getByRole("button", { name: /^還款/ }).click();
     await dialog.getByRole("button", { name: /^顯示 1 筆/ }).click();
-
-    await expect(authedPage).toHaveURL(/[?&]type=settlement/);
-    await expect(authedPage).not.toHaveURL(/currency=/);
     await expect(authedPage.getByRole("button", { name: "移除篩選：還款" })).toBeVisible();
     await expect(authedPage.getByText(description)).toHaveCount(0);
 
     await authedPage.getByRole("button", { name: "清除篩選" }).click();
-    await expect(authedPage).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}$`));
     await expect(authedPage.getByText(description)).toBeVisible();
-  });
-
-  test("a record opened from a filtered list goes back to it", async ({ authedPage, seeded }) => {
-    const { description } = await seedRecords(authedPage.request, seeded);
-    await authedPage.goto(`/app/groups/${seeded.groupId}?currency=JPY`);
-    await authedPage.getByText(description).click();
-    await expect(authedPage).toHaveURL(/\/expenses\/\d+\/edit\?list=/);
-
-    await authedPage.getByRole("link", { name: "返回" }).click();
-    await expect(authedPage).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}\\?currency=JPY$`));
-    await expect(authedPage.getByRole("button", { name: "移除篩選：JPY" })).toBeVisible();
-
-    // Saving goes back to the same list.
-    await authedPage.getByText(description).click();
-    await authedPage.getByRole("button", { name: "儲存", exact: true }).click();
-    await expect(authedPage).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}\\?currency=JPY$`));
   });
 });

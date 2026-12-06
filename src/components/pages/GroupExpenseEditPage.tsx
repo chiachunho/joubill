@@ -8,7 +8,6 @@ import { LoadError } from "@/components/mini/LoadError";
 import { FormSkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
 import { describeError } from "@/lib/api-error";
-import { groupPathWithListFilter } from "@/lib/expense-filter";
 import { focusesReceipts } from "@/lib/record-path";
 import {
   useGetAvatarsQuery,
@@ -27,8 +26,7 @@ export function GroupExpenseEditPage({
   const { id, expenseId } = use(params);
   const groupId = Number(id);
   const eid = Number(expenseId);
-  const searchParams = useSearchParams();
-  const focusReceipts = focusesReceipts(searchParams);
+  const focusReceipts = focusesReceipts(useSearchParams());
 
   const { data: me, error: meError } = useGetMeQuery();
   const { data: ms, error: msError } = useGetMembersQuery(groupId);
@@ -62,7 +60,7 @@ export function GroupExpenseEditPage({
       settlementMode={group.settlementMode}
       members={ms.members}
       photos={photos}
-      returnPath={groupPathWithListFilter(`${platform.basePath}/groups/${groupId}`, searchParams)}
+      returnPath={`${platform.basePath}/groups/${groupId}`}
       initial={exp}
       focusReceipts={focusReceipts}
     />

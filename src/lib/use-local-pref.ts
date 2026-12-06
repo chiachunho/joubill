@@ -18,8 +18,9 @@ function subscribe(onChange: () => void): () => void {
   // A write from another tab is newer than anything this tab kept in memory after storage
   // refused a write, and it shows storage works again: stop letting the old copy win.
   const onStorage = (e: StorageEvent) => {
+    const area = e.storageArea === window.sessionStorage ? "session" : "local";
     if (e.key === null) unpersisted.clear();
-    else unpersisted.delete(e.key);
+    else unpersisted.delete(`${area}:${e.key}`);
     onChange();
   };
   window.addEventListener("storage", onStorage);
@@ -29,9 +30,16 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-function read(key: string): string | null {
+type Area = "local" | "session";
+
+// Accessing the property itself can throw (blocked site data), so it is read inside the guards.
+function storageOf(area: Area): Storage {
+  return area === "local" ? localStorage : sessionStorage;
+}
+
+function read(area: Area, key: string): string | null {
   try {
-    return localStorage.getItem(key);
+    return storageOf(area).getItem(key);
   } catch {
     return null;
   }
@@ -43,27 +51,41 @@ function read(key: string): string | null {
  */
 const unpersisted = new Map<string, string>();
 
-function readWithFallback(key: string): string | null {
-  return unpersisted.get(key) ?? read(key);
+function readWithFallback(area: Area, key: string): string | null {
+  return unpersisted.get(`${area}:${key}`) ?? read(area, key);
 }
 
-export function useLocalPref(key: string): [string | null, (value: string) => void] {
+function usePref(area: Area, key: string): [string | null, (value: string) => void] {
   const value = useSyncExternalStore(
     subscribe,
-    () => readWithFallback(key),
+    () => readWithFallback(area, key),
     () => null,
   );
   const set = useCallback(
     (next: string) => {
       try {
-        localStorage.setItem(key, next);
-        unpersisted.delete(key);
+        storageOf(area).setItem(key, next);
+        unpersisted.delete(`${area}:${key}`);
       } catch {
-        unpersisted.set(key, next);
+        unpersisted.set(`${area}:${key}`, next);
       }
       listeners.forEach((l) => l());
     },
-    [key],
+    [area, key],
   );
   return [value, set];
+}
+
+/** A preference kept on this device for good (localStorage). */
+export function useLocalPref(key: string): [string | null, (value: string) => void] {
+  return usePref("local", key);
+}
+
+/**
+ * Kept only while this tab (or the Mini App's webview) stays open (sessionStorage): for
+ * something picked for the task at hand, such as the record list's filter, which should not
+ * still be on when the group is opened again another day.
+ */
+export function useSessionPref(key: string): [string | null, (value: string) => void] {
+  return usePref("session", key);
 }

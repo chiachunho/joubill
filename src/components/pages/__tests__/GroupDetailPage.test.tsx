@@ -6,23 +6,21 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GroupDetailPage } from "@/components/pages/GroupDetailPage";
 import type { Platform } from "@/components/pages/platform";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { expenseFilterKey } from "@/lib/expense-filter";
 import { EXPENSE_ONLY_MINE_KEY } from "@/lib/expense-view";
 import { Failure, fakeRequest, StoreWrapper } from "@/store/test-utils";
 
-// The list's filter is read from the page's URL and written back with router.replace.
-const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
-  usePathname: () => "/app/groups/7",
-  useSearchParams: () => new URLSearchParams(nav.search),
-}));
+// Child components (the delete-request banner) navigate; the list itself doesn't.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+
+// The list's filter is kept per group in sessionStorage.
+const FILTER_KEY = expenseFilterKey(7);
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   localStorage.clear();
-  nav.search = "";
-  nav.replace.mockReset();
+  sessionStorage.clear();
 });
 
 const ME = {
@@ -539,8 +537,8 @@ describe("GroupDetailPage", () => {
       },
     };
 
-    it("asks the server with the URL's filter and shows it as removable chips", async () => {
-      nav.search = "currency=JPY&note=yes";
+    it("asks the server with the stored filter and shows it as removable chips", async () => {
+      sessionStorage.setItem(FILTER_KEY, "currency=JPY&note=yes");
       await renderPage(
         fakePlatform("/app"),
         pageRequest({ "/api/groups/7/expenses?currency=JPY&note=yes": FILTERED }),
@@ -551,22 +549,11 @@ describe("GroupDetailPage", () => {
       // The header still counts the whole group.
       expect(screen.getByText("紀錄 (5)")).toBeInTheDocument();
 
-      // A record opened from here carries the filter, so its 返回 lands on this list.
-      const list = `list=${encodeURIComponent("currency=JPY&note=yes")}`;
-      for (const link of screen.getAllByRole("link")) {
-        const href = link.getAttribute("href") ?? "";
-        if (/\/(expenses|settlements)\//.test(href)) expect(href).toContain(list);
-      }
-      expect(screen.getByRole("link", { name: /支出/ })).toHaveAttribute(
-        "href",
-        `/app/groups/7/expenses/new?${list}`,
-      );
-
       fireEvent.click(screen.getByRole("button", { name: "移除篩選：JPY" }));
-      expect(nav.replace).toHaveBeenCalledWith("/app/groups/7?note=yes", { scroll: false });
+      expect(sessionStorage.getItem(FILTER_KEY)).toBe("note=yes");
 
       fireEvent.click(screen.getByRole("button", { name: "清除篩選" }));
-      expect(nav.replace).toHaveBeenLastCalledWith("/app/groups/7", { scroll: false });
+      expect(sessionStorage.getItem(FILTER_KEY)).toBe("");
     });
 
     it("applies what the panel picked, counted with 只看我的", async () => {
@@ -606,11 +593,13 @@ describe("GroupDetailPage", () => {
       fireEvent.click(await screen.findByRole("button", { name: /^JPY/ }));
       const show = await screen.findByRole("button", { name: "顯示 3 筆" });
       fireEvent.click(show);
-      expect(nav.replace).toHaveBeenCalledWith("/app/groups/7?currency=JPY", { scroll: false });
+      // Stored without 只看我的, which keeps its own setting.
+      expect(sessionStorage.getItem(FILTER_KEY)).toBe("currency=JPY");
+      expect(localStorage.getItem(FILTER_KEY)).toBeNull();
     });
 
     it("says nothing matched and offers to clear", async () => {
-      nav.search = "type=refund";
+      sessionStorage.setItem(FILTER_KEY, "type=refund");
       await renderPage(
         fakePlatform("/app"),
         pageRequest({

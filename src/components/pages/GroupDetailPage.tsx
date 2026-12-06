@@ -12,7 +12,6 @@ import {
   User,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { startTransition, use, useMemo, useOptimistic, useState } from "react";
 
 import { Avatar, AvatarOverflow } from "@/components/mini/Avatar";
@@ -40,10 +39,10 @@ import { weekdayLabel } from "@/lib/day";
 import {
   EMPTY_FILTER,
   type ExpenseFilter,
+  expenseFilterKey,
   filterQueryString,
   isFilterActive,
-  parseFilterParamsLenient,
-  withListFilter,
+  parseStoredFilter,
 } from "@/lib/expense-filter";
 import {
   EXPENSE_ONLY_MINE_KEY,
@@ -60,7 +59,7 @@ import { fmtGrouped } from "@/lib/money";
 import { minimizeTransfers } from "@/lib/settlement-core";
 import { byCurrencyLine } from "@/lib/settlement-mode";
 import { useAutoLoadMore } from "@/lib/use-auto-load-more";
-import { useLocalPref } from "@/lib/use-local-pref";
+import { useLocalPref, useSessionPref } from "@/lib/use-local-pref";
 import { cn } from "@/lib/utils";
 import {
   useCreateSettlementMutation,
@@ -112,17 +111,16 @@ export function GroupDetailPage({
     setStoredOnlyMine(onlyMine ? "0" : "1");
   }
 
-  // The panel's filter lives in the page's URL, so it survives opening a record and coming
-  // back; 只看我的 stays a per-device setting. Both are applied by the server, since the
-  // list is paged.
-  const router = useRouter();
-  const pathname = usePathname();
-  const filter = parseFilterParamsLenient(useSearchParams());
+  // The panel's filter is kept per group for this session (sessionStorage), so it survives
+  // opening a record and coming back however one comes back, and is gone the next time
+  // the app is opened; 只看我的 is a standing per-device setting. Both are applied by the
+  // server, since the list is paged.
+  const [storedFilter, setStoredFilter] = useSessionPref(expenseFilterKey(id));
+  const filter = useMemo(() => parseStoredFilter(storedFilter), [storedFilter]);
   const filtered = isFilterActive(filter);
   const [filterOpen, setFilterOpen] = useState(false);
   function setFilter(next: ExpenseFilter) {
-    const qs = filterQueryString({ filter: next, involvesMe: false });
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    setStoredFilter(filterQueryString({ filter: next, involvesMe: false }));
   }
 
   // Paged by cursor; the pages are stitched back into one list below.
@@ -415,14 +413,14 @@ export function GroupDetailPage({
           <p className="sect">紀錄 ({expensePages[0]?.total ?? visibleExpenses.length})</p>
           <div className="flex items-center gap-1.5">
             <Link
-              href={withListFilter(`${platform.basePath}/groups/${id}/settlements/new`, filter)}
+              href={`${platform.basePath}/groups/${id}/settlements/new`}
               className="inline-flex items-center gap-1 rounded-lg bg-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-secondary/70"
             >
               <Plus className="size-3" />
               還款
             </Link>
             <Link
-              href={withListFilter(`${platform.basePath}/groups/${id}/expenses/new`, filter)}
+              href={`${platform.basePath}/groups/${id}/expenses/new`}
               className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
             >
               <Plus className="size-3" />
@@ -595,10 +593,7 @@ export function GroupDetailPage({
                         return (
                           <Link
                             key={e.id}
-                            href={withListFilter(
-                              `${platform.basePath}/groups/${id}/settlements/${e.id}`,
-                              filter,
-                            )}
+                            href={`${platform.basePath}/groups/${id}/settlements/${e.id}`}
                             className={rowClass}
                           >
                             {gutter}
@@ -686,10 +681,7 @@ export function GroupDetailPage({
                       return (
                         <Link
                           key={e.id}
-                          href={withListFilter(
-                            `${platform.basePath}/groups/${id}/expenses/${e.id}/edit`,
-                            filter,
-                          )}
+                          href={`${platform.basePath}/groups/${id}/expenses/${e.id}/edit`}
                           // Every row in view would otherwise prefetch its edit page: about six requests
                           // per visit to this page, for pages hardly any of them will open.
                           prefetch={false}
