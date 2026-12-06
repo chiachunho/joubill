@@ -104,6 +104,17 @@ async function renderPage(platform: Platform, request = pageRequest()) {
   await screen.findByRole("button", { name: "標記已還" });
 }
 
+describe("GroupDetailPage: 餘額", () => {
+  it("says who receives and who pays, in the settlement currency, without a sign", async () => {
+    await renderPage(fakePlatform("/app"), pageRequest());
+    const section = screen.getByRole("region", { name: "餘額" });
+    expect(within(section).getByText("應收")).toBeInTheDocument();
+    expect(within(section).getByText("應付")).toBeInTheDocument();
+    expect(within(section).getAllByText("TWD")).toHaveLength(2);
+    expect(within(section).queryByText(/[+-]\s*50/)).not.toBeInTheDocument();
+  });
+});
+
 describe("GroupDetailPage: 保留各幣別", () => {
   const withParts = (mode: string) => ({
     currency: "TWD",
@@ -124,15 +135,6 @@ describe("GroupDetailPage: 保留各幣別", () => {
         ],
       },
     ],
-  });
-
-  it("says who receives and who pays, in the settlement currency, without a sign", async () => {
-    await renderPage(fakePlatform("/app"), pageRequest());
-    const section = screen.getByRole("region", { name: "餘額" });
-    expect(within(section).getByText("應收")).toBeInTheDocument();
-    expect(within(section).getByText("應付")).toBeInTheDocument();
-    expect(within(section).getAllByText("TWD")).toHaveLength(2);
-    expect(within(section).queryByText(/[+-]\s*50/)).not.toBeInTheDocument();
   });
 
   it("lists what each balance is made of, per currency", async () => {
