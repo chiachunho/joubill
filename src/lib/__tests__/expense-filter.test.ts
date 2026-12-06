@@ -199,10 +199,10 @@ describe("summary total", () => {
     ).toEqual({ label: "合計", amount: "≈ 713.40 TWD" });
   });
 
-  it("sums repayments only when nothing else matched", () => {
+  it("sums repayments only when nothing else matched, under the same 合計", () => {
     const settlements = { converted: 300, byCurrency: [{ currency: "TWD", amount: 300 }] };
     expect(summaryTotalText({ ...base, spend: null, settlements })).toEqual({
-      label: "還款合計",
+      label: "合計",
       amount: "300.00 TWD",
     });
     expect(summaryTotalText({ ...base, spend: null, settlements: null })).toBeNull();

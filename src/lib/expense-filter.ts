@@ -284,7 +284,7 @@ export function toggleValue<T>(list: readonly T[], value: T): T[] {
 /**
  * The total on the line under a filtered list, or null when nothing matched. 合計 is the
  * spending (expenses less refunds); only when the filter left repayments alone is it
- * their sum, 還款合計. One foreign currency reads in that currency with the converted
+ * their sum. Labelled 合計 either way, by decision. One foreign currency reads in that currency with the converted
  * amount after it; anything mixed reads converted, with ≈ when a rate was involved.
  */
 export function summaryTotalText(
@@ -292,7 +292,7 @@ export function summaryTotalText(
 ): { label: string; amount: string } | null {
   const sum = summary.spend ?? summary.settlements;
   if (!sum) return null;
-  const label = summary.spend ? "合計" : "還款合計";
+  const label = "合計";
   const quote = summary.currency;
   const only = sum.byCurrency.length === 1 ? sum.byCurrency[0] : null;
   if (only && only.currency === quote) return { label, amount: `${fmt(only.amount)} ${quote}` };
