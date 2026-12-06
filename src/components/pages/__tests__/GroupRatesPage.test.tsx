@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GroupRatesPage } from "@/components/pages/GroupRatesPage";
@@ -96,7 +96,11 @@ describe("GroupRatesPage", () => {
     fireEvent.click(save);
     await waitFor(() =>
       expect(writes(request)).toEqual([
-        ["PUT", "/api/groups/7/rates", { base: "JPY", quote: "TWD", rate: 0.23, existing: "auto" }],
+        [
+          "PUT",
+          "/api/groups/7/rates",
+          { base: "JPY", quote: "TWD", rate: 0.23, followers: "change", pinned: "keep" },
+        ],
       ]),
     );
   });
@@ -143,7 +147,7 @@ describe("GroupRatesPage", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "儲存" })).toBeEnabled());
   });
 
-  it("keeps old records at their rate unless another choice is picked", async () => {
+  it("asks about each group of old records, keeping both until another choice is picked", async () => {
     const request = renderPage([JPY, KRW], {
       "/api/groups/7/rates/effective?base=JPY&counts=1": effective(0.2087, 9, 3),
       "/api/groups/7/rates/effective?base=KRW&counts=1": effective(0.023, 2),
@@ -154,37 +158,52 @@ describe("GroupRatesPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "刪除 KRW 自訂匯率" }));
 
     expect(await screen.findByText("舊紀錄要用哪個匯率")).toBeInTheDocument();
-    // JPY has both kinds of old record, so all three choices; KRW only records without a rate.
-    const jpyAll = await screen.findByRole("radio", { name: /全部 12 筆改用 0.23/ });
-    expect(screen.getByRole("radio", { name: /沒填匯率的 9 筆改用 0.23/ })).not.toBeChecked();
-    expect(screen.getByRole("radio", { name: /全部 2 筆改用當天市場匯率/ })).not.toBeChecked();
-    expect(screen.queryByRole("radio", { name: /^沒填匯率的 2 筆改用/ })).not.toBeInTheDocument();
-    const keep = screen.getAllByRole("radio", { name: /維持現在的匯率/ });
-    expect(keep).toHaveLength(2);
-    keep.forEach((r) => expect(r).toBeChecked());
-    fireEvent.click(jpyAll);
+    // JPY has both groups; KRW only records without a rate of their own.
+    const jpy = await screen.findByRole("group", { name: "JPY 0.22 → 0.23" });
+    const jpyFollowers = within(jpy).getByRole("group", { name: /^跟著群組匯率的\s*9 筆/ });
+    const jpyPinned = within(jpy).getByRole("group", { name: /^自己填過匯率的\s*3 筆/ });
+    expect(within(jpyFollowers).getByRole("radio", { name: /^不變，固定在 0.22/ })).toBeChecked();
+    expect(within(jpyFollowers).getByRole("radio", { name: /^改用 0.23/ })).not.toBeChecked();
+    expect(within(jpyPinned).getByRole("radio", { name: /^不變，照紀錄上的匯率/ })).toBeChecked();
+    const krw = screen.getByRole("group", { name: "KRW 刪除自訂匯率 0.024" });
+    expect(within(krw).getByRole("radio", { name: /^不變，固定在 0.024/ })).toBeChecked();
+    expect(within(krw).getByRole("radio", { name: /^改用當天市場匯率/ })).not.toBeChecked();
+    expect(within(krw).queryByRole("group", { name: /^自己填過匯率的/ })).not.toBeInTheDocument();
+
+    // The records without a rate keep theirs while the ones typed in follow the new rate.
+    fireEvent.click(within(jpyPinned).getByRole("radio", { name: /^改用 0.23/ }));
 
     fireEvent.click(screen.getByRole("button", { name: "儲存" }));
     await waitFor(() =>
       expect(writes(request)).toEqual([
-        ["PUT", "/api/groups/7/rates", { base: "JPY", quote: "TWD", rate: 0.23, existing: "all" }],
-        ["DELETE", "/api/groups/7/rates?base=KRW&quote=TWD&existing=keep", null],
+        [
+          "PUT",
+          "/api/groups/7/rates",
+          { base: "JPY", quote: "TWD", rate: 0.23, followers: "keep", pinned: "change" },
+        ],
+        ["DELETE", "/api/groups/7/rates?base=KRW&quote=TWD&followers=keep&pinned=keep", null],
       ]),
     );
   });
 
-  it("asks about a currency whose old records all have their own rate", async () => {
+  it("asks only about the records with their own rate when every old record has one", async () => {
     const request = renderPage([JPY], {
       "/api/groups/7/rates/effective?base=JPY&counts=1": effective(0.2087, 0, 3),
     });
     fireEvent.change(await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" }), {
       target: { value: "0.23" },
     });
-    fireEvent.click(await screen.findByRole("radio", { name: /全部 3 筆改用 0.23/ }));
+    const jpy = await screen.findByRole("group", { name: "JPY 0.22 → 0.23" });
+    expect(within(jpy).queryByRole("group", { name: /^跟著群組匯率的/ })).not.toBeInTheDocument();
+    fireEvent.click(within(jpy).getByRole("radio", { name: /^改用 0.23/ }));
     fireEvent.click(screen.getByRole("button", { name: "儲存" }));
     await waitFor(() =>
       expect(writes(request)).toEqual([
-        ["PUT", "/api/groups/7/rates", { base: "JPY", quote: "TWD", rate: 0.23, existing: "all" }],
+        [
+          "PUT",
+          "/api/groups/7/rates",
+          { base: "JPY", quote: "TWD", rate: 0.23, followers: "change", pinned: "change" },
+        ],
       ]),
     );
   });
@@ -385,7 +404,7 @@ describe("GroupRatesPage: balance preview for a rate change", () => {
     newRates: [],
   };
 
-  it("previews the balances a choice moves, and none for 維持現在的匯率", async () => {
+  it("previews each group's choice, keeping both by default", async () => {
     const request = renderPage([JPY], {
       "/api/groups/7/rates/effective?base=JPY&counts=1": effective(0.2087, 9, 3),
       "/api/groups/7/settings/preview": MERGED_PREVIEW,
@@ -396,20 +415,28 @@ describe("GroupRatesPage: balance preview for a rate change", () => {
     });
     expect(await screen.findByText("儲存後，餘額會這樣變（TWD）")).toBeInTheDocument();
 
-    // 維持: the old records keep their rate, so the preview gets no edit and nothing moves.
-    await screen.findByRole("radio", { name: /維持現在的匯率/ });
-    await waitFor(() => expect(previewBodies(request).at(-1)).toEqual({}));
-    fireEvent.click(screen.getByRole("radio", { name: /沒填匯率的 9 筆改用 0.23/ }));
+    const edits = { put: [{ base: "JPY", rate: 0.23 }], remove: [] };
+    const jpy = await screen.findByRole("group", { name: "JPY 0.22 → 0.23" });
     await waitFor(() =>
       expect(previewBodies(request).at(-1)).toEqual({
-        rateEdits: { put: [{ base: "JPY", rate: 0.23 }], remove: [] },
+        rateEdits: edits,
+        oldRecords: [{ base: "JPY", followers: "keep", pinned: "keep" }],
       }),
     );
-    // 全部改用 also converts the records with their own rate as if they had none.
-    fireEvent.click(screen.getByRole("radio", { name: /全部 12 筆改用 0.23/ }));
+    const followers = within(jpy).getByRole("group", { name: /^跟著群組匯率的/ });
+    fireEvent.click(within(followers).getByRole("radio", { name: /^改用 0.23/ }));
     await waitFor(() =>
       expect(previewBodies(request).at(-1)).toEqual({
-        rateEdits: { put: [{ base: "JPY", rate: 0.23 }], remove: [], clearPins: ["JPY"] },
+        rateEdits: edits,
+        oldRecords: [{ base: "JPY", followers: "change", pinned: "keep" }],
+      }),
+    );
+    const pinned = within(jpy).getByRole("group", { name: /^自己填過匯率的/ });
+    fireEvent.click(within(pinned).getByRole("radio", { name: /^改用 0.23/ }));
+    await waitFor(() =>
+      expect(previewBodies(request).at(-1)).toEqual({
+        rateEdits: edits,
+        oldRecords: [{ base: "JPY", followers: "change", pinned: "change" }],
       }),
     );
     expect(await screen.findByText("小明")).toBeInTheDocument();
@@ -492,37 +519,21 @@ describe("GroupRatesPage: under 保留各幣別", () => {
       .filter(([path]) => path === "/api/groups/7/settings/preview")
       .map(([, init]) => JSON.parse(String(init?.body)));
 
-  it("strikes every rate on a switch back to 合併換算, and saves the switch alone", async () => {
+  it("keeps every rate on a switch back to 合併換算, and saves them with the switch", async () => {
     const request = renderPage([], keptGroup);
     fireEvent.click(await screen.findByRole("radio", { name: /合併換算/ }));
 
-    // Back to each record's own day's market rate unless kept (issue #208).
-    expect(await screen.findByRole("button", { name: "復原 JPY 自訂匯率" })).toBeInTheDocument();
-    await waitFor(() =>
-      expect(previewBodiesOf(request).at(-1)).toEqual({ settlementMode: "merged" }),
-    );
-
-    const save = screen.getByRole("button", { name: "儲存" });
-    await waitFor(() => expect(save).toBeEnabled());
-    fireEvent.click(save);
-    // The server deletes the rates with the switch: no DELETE of its own.
-    await waitFor(() =>
-      expect(writes(request)).toEqual([
-        ["PATCH", "/api/groups/7/settings", { settlementMode: "merged" }],
-      ]),
-    );
-  });
-
-  it("keeps a rate restored on the switch back, in the same PATCH", async () => {
-    const request = renderPage([], keptGroup);
-    fireEvent.click(await screen.findByRole("radio", { name: /合併換算/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "復原 JPY 自訂匯率" }));
+    // The list stays as it was (issue #208): nothing is struck.
+    expect(await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "復原 JPY 自訂匯率" })).not.toBeInTheDocument();
     await waitFor(() =>
       expect(previewBodiesOf(request).at(-1)).toEqual({
         settlementMode: "merged",
         rates: [{ base: "JPY", rate: 0.22 }],
       }),
     );
+    // No record has its own rate and the rate is kept: nothing to ask.
+    expect(screen.queryByText("舊紀錄要用哪個匯率")).not.toBeInTheDocument();
 
     const save = screen.getByRole("button", { name: "儲存" });
     await waitFor(() => expect(save).toBeEnabled());
@@ -538,12 +549,90 @@ describe("GroupRatesPage: under 保留各幣別", () => {
     );
   });
 
-  it("brings the struck rates back when 保留各幣別 is picked again", async () => {
+  it("asks whether the paused own rates come back on a switch back", async () => {
+    const request = renderPage([], {
+      ...keptGroup,
+      "/api/groups/7/rates/effective?base=JPY&counts=1": effective(0.2087, 6, 2),
+    });
+    fireEvent.click(await screen.findByRole("radio", { name: /合併換算/ }));
+
+    const jpy = await screen.findByRole("group", { name: "JPY 0.22 留著" });
+    // The records without a rate of their own go on using the kept rate: not asked.
+    expect(within(jpy).queryByRole("group", { name: /^跟著群組匯率的/ })).not.toBeInTheDocument();
+    const pinned = within(jpy).getByRole("group", {
+      name: /^自己填過匯率的（保留各幣別時暫停）\s*2 筆/,
+    });
+    expect(within(pinned).getByRole("radio", { name: /^不變，繼續用 0.22/ })).toBeChecked();
+    await waitFor(() =>
+      expect(previewBodiesOf(request).at(-1)).toEqual({
+        settlementMode: "merged",
+        rates: [{ base: "JPY", rate: 0.22 }],
+        oldRecords: [{ base: "JPY", followers: "change", pinned: "keep" }],
+      }),
+    );
+    fireEvent.click(within(pinned).getByRole("radio", { name: /^恢復紀錄上的匯率/ }));
+    await waitFor(() =>
+      expect(previewBodiesOf(request).at(-1)).toEqual({
+        settlementMode: "merged",
+        rates: [{ base: "JPY", rate: 0.22 }],
+        oldRecords: [{ base: "JPY", followers: "change", pinned: "change" }],
+      }),
+    );
+
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(writes(request)).toEqual([
+        [
+          "PATCH",
+          "/api/groups/7/settings",
+          {
+            settlementMode: "merged",
+            rates: [{ base: "JPY", rate: 0.22 }],
+            oldRecords: [{ base: "JPY", followers: "change", pinned: "change" }],
+          },
+        ],
+      ]),
+    );
+  });
+
+  it("asks about every group when a rate is deleted on the switch back", async () => {
+    const request = renderPage([], {
+      ...keptGroup,
+      "/api/groups/7/rates/effective?base=JPY&counts=1": effective(0.2087, 6, 2),
+    });
+    fireEvent.click(await screen.findByRole("radio", { name: /合併換算/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "刪除 JPY 自訂匯率" }));
+
+    const jpy = await screen.findByRole("group", { name: "JPY 刪除自訂匯率 0.22" });
+    const followers = within(jpy).getByRole("group", { name: /^跟著群組匯率的\s*6 筆/ });
+    expect(within(followers).getByRole("radio", { name: /^不變，固定在 0.22/ })).toBeChecked();
+    expect(within(followers).getByRole("radio", { name: /^改用當天市場匯率/ })).not.toBeChecked();
+    const pinned = within(jpy).getByRole("group", { name: /^自己填過匯率的/ });
+    expect(within(pinned).getByRole("radio", { name: /^不變，固定在 0.22/ })).toBeChecked();
+
+    const save = screen.getByRole("button", { name: "儲存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(writes(request)).toEqual([
+        [
+          "PATCH",
+          "/api/groups/7/settings",
+          {
+            settlementMode: "merged",
+            oldRecords: [{ base: "JPY", followers: "keep", pinned: "keep" }],
+          },
+        ],
+      ]),
+    );
+  });
+
+  it("has nothing to save when 保留各幣別 is picked again", async () => {
     renderPage([], keptGroup);
     fireEvent.click(await screen.findByRole("radio", { name: /合併換算/ }));
-    await screen.findByRole("button", { name: "復原 JPY 自訂匯率" });
     fireEvent.click(screen.getByRole("radio", { name: /保留各幣別/ }));
-    expect(screen.queryByRole("button", { name: "復原 JPY 自訂匯率" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "儲存" })).toBeDisabled();
   });
 
@@ -558,7 +647,11 @@ describe("GroupRatesPage: under 保留各幣別", () => {
     fireEvent.click(save);
     await waitFor(() =>
       expect(writes(request)).toEqual([
-        ["PUT", "/api/groups/7/rates", { base: "JPY", quote: "TWD", rate: 0.23, existing: "auto" }],
+        [
+          "PUT",
+          "/api/groups/7/rates",
+          { base: "JPY", quote: "TWD", rate: 0.23, followers: "change", pinned: "keep" },
+        ],
       ]),
     );
   });

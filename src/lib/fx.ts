@@ -86,9 +86,19 @@ export type GroupRateContext = {
   mode: SettlementMode;
   /**
    * Preview only (issue #208): currencies whose records' own rates a save is about to clear
-   * (「全部改用」), so the preview converts them as if they had none.
+   * (「改用」 for 自己填過匯率的), so the preview converts them as if they had none.
    */
   clearedPins?: ReadonlySet<string>;
+  /**
+   * Preview only (issue #208): records a save leaves converting as they do now (「不變」 in
+   * 舊紀錄要用哪個匯率), by currency: `followers` for records without a rate of their own for the
+   * quote, `pinned` for those with one. They resolve with `before`, the group's context today.
+   */
+  frozen?: {
+    before: GroupRateContext;
+    followers: ReadonlySet<string>;
+    pinned: ReadonlySet<string>;
+  };
 };
 
 /** Load a group's rate context (two small queries per request). */
@@ -279,9 +289,10 @@ export function marketRate(
  * conversions must go through this so the priority order lives in one place.
  *
  * Under 保留各幣別 (`ctx.mode === "per_currency"`) the pin is skipped: every record in a
- * currency converts at the group's one rate for it. The pin stays in the row and applies
- * again once the group is back on 合併換算. A currency whose group rate could not be created
- * yet (market API down) falls through to that day's market rate, like any rate-less pair.
+ * currency converts at the group's one rate for it. The pin stays in the row; a switch back to
+ * 合併換算 restores it or replaces it, as 「舊紀錄要用哪個匯率」 says (issue #208). A currency
+ * whose group rate could not be created yet (market API down) falls through to that day's
+ * market rate, like any rate-less pair.
  */
 export async function resolveRate(
   record: { currency: string; fxRate: string | number | null; fxQuote: string | null },
@@ -289,6 +300,11 @@ export async function resolveRate(
   day: string,
   ctx: GroupRateContext,
 ): Promise<number> {
+  const frozen = ctx.frozen;
+  if (frozen) {
+    const group = pinnedRate(record, quote) != null ? frozen.pinned : frozen.followers;
+    if (group.has(record.currency)) return resolveRate(record, quote, day, frozen.before);
+  }
   const pin =
     usesRecordPins(ctx.mode) && !ctx.clearedPins?.has(record.currency)
       ? pinnedRate(record, quote)

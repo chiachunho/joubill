@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { isDay } from "./day";
-import { MAX_RATE } from "./rate-draft";
+import { MAX_RATE, OLD_RECORD_CHOICES } from "./rate-draft";
 import { SETTLEMENT_MODES } from "./settlement-mode";
 import { isValidTimeZone } from "./timezone";
 
@@ -387,6 +387,21 @@ export const draftRatesSchema = z
     }),
   )
   .max(SUPPORTED_CURRENCIES.length);
+
+/** 「舊紀錄要用哪個匯率」 per currency (issue #208), on `PATCH …/settings` and its preview. */
+export const oldRecordsSchema = z
+  .array(
+    z.object({
+      base: z.enum(SUPPORTED_CURRENCIES),
+      followers: z.enum(OLD_RECORD_CHOICES),
+      pinned: z.enum(OLD_RECORD_CHOICES),
+    }),
+  )
+  .max(SUPPORTED_CURRENCIES.length)
+  // One entry per currency: a second would lock or overwrite the same records again.
+  .refine((rows) => new Set(rows.map((r) => r.base)).size === rows.length, {
+    message: "oldRecords name a currency more than once",
+  });
 
 export type GroupCreateInput = z.infer<typeof groupCreateSchema>;
 

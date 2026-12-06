@@ -1,5 +1,5 @@
 import type { Pool } from "@neondatabase/serverless";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-serverless";
 
@@ -8,9 +8,10 @@ import { expect, type Seeded, test } from "./fixtures";
 import { addExpense } from "./helpers";
 
 // Issues #195 / #196: 貨幣與匯率 is saved by one 儲存, and a custom rate is edited in its own line.
-// Issue #208: a change that touches old records asks 舊紀錄要用哪個匯率 for each currency:
-// 維持現在的匯率 (the default; a lock), 沒填匯率的 N 筆改用 (only records without their own rate
-// follow), or 全部 N 筆改用 (records' own rates are cleared too).
+// Issue #208: a change that touches old records asks 舊紀錄要用哪個匯率 for each currency, one
+// question per group of records: 跟著群組匯率的 (records without their own rate: 不變 pins them at
+// the old rate, 改用 lets them follow) and 自己填過匯率的 (不變 leaves their rate, 改用 clears it).
+// Both default to 不變.
 //
 // Every case starts from a saved group rate, so a lock freezes records at that rate and never
 // needs a market rate from the network.
@@ -36,10 +37,18 @@ function addForeign(request: APIRequestContext, seeded: Seeded, currency: string
   });
 }
 
-/** The 舊紀錄要用哪個匯率 options for one currency, headed by its change. */
-function oldRecords(page: Page, heading: RegExp) {
-  return page.getByRole("group", { name: heading });
+/** The 舊紀錄要用哪個匯率 questions for one currency, headed by its change. */
+function oldRecords(page: Page, heading: string) {
+  return page.getByRole("group", { name: heading, exact: true });
 }
+
+/** One group's question inside a currency's: 跟著群組匯率的 or 自己填過匯率的. */
+function question(currency: Locator, title: RegExp) {
+  return currency.getByRole("group", { name: title });
+}
+
+const FOLLOWERS = /^跟著群組匯率的/;
+const PINNED = /^自己填過匯率的/;
 
 async function pinOf(dbPool: Pool, expenseId: number): Promise<number | null> {
   const [row] = await drizzle(dbPool, { schema })
@@ -90,7 +99,7 @@ test.describe("Custom rates, edited in the list", () => {
 
   for (const all of [false, true]) {
     test(`a changed rate ${all ? "re-converts" : "leaves"} old records with ${
-      all ? "全部改用" : "the default 維持現在的匯率"
+      all ? "改用" : "the default 不變"
     }`, async ({ authedPage, seeded, dbPool }) => {
       await putRate(authedPage.request, seeded.groupId, "JPY", 0.2);
       const expenseId = await addForeign(authedPage.request, seeded, "JPY");
@@ -98,11 +107,12 @@ test.describe("Custom rates, edited in the list", () => {
 
       await rateField(authedPage, "JPY").fill("0.22");
       await expect(authedPage.getByText("舊紀錄要用哪個匯率")).toBeVisible();
-      const options = oldRecords(authedPage, /^JPY 改成 0\.22/);
-      await expect(options.getByRole("radio", { name: /^維持現在的匯率/ })).toBeChecked();
-      // Only records without their own rate: 「沒填匯率的」 is folded into 全部.
-      await expect(options.getByRole("radio")).toHaveCount(2);
-      if (all) await options.getByRole("radio", { name: /^全部 1 筆改用 0\.22/ }).check();
+      const jpy = oldRecords(authedPage, "JPY 0.2 → 0.22");
+      const followers = question(jpy, FOLLOWERS);
+      await expect(followers.getByRole("radio", { name: /^不變，固定在 0\.2/ })).toBeChecked();
+      // No record has its own rate: that question isn't asked.
+      await expect(question(jpy, PINNED)).toHaveCount(0);
+      if (all) await followers.getByRole("radio", { name: /^改用 0\.22/ }).check();
       await save(authedPage);
 
       await expect.poll(() => rateOf(dbPool, seeded.groupId, "JPY")).toBe(0.22);
@@ -110,8 +120,12 @@ test.describe("Custom rates, edited in the list", () => {
     });
   }
 
-  for (const choice of ["auto", "all"] as const) {
-    test(`a record's own rate ${choice === "all" ? "is cleared by 全部改用" : "stays with 沒填匯率的改用"}`, async ({
+  for (const [followers, pinned] of [
+    ["change", "keep"],
+    ["change", "change"],
+    ["keep", "change"],
+  ] as const) {
+    test(`old records answer each question on their own: ${followers} / ${pinned}`, async ({
       authedPage,
       seeded,
       dbPool,
@@ -132,23 +146,27 @@ test.describe("Custom rates, edited in the list", () => {
       await authedPage.goto(`/app/groups/${seeded.groupId}/settings/rates`);
 
       await rateField(authedPage, "JPY").fill("0.22");
-      const options = oldRecords(authedPage, /^JPY 改成 0\.22/);
-      await expect(options.getByRole("radio")).toHaveCount(3);
-      await options
-        .getByRole("radio", {
-          name: choice === "all" ? /^全部 2 筆改用 0\.22/ : /^沒填匯率的 1 筆改用 0\.22/,
-        })
-        .check();
+      const jpy = oldRecords(authedPage, "JPY 0.2 → 0.22");
+      if (followers === "change") {
+        await question(jpy, FOLLOWERS)
+          .getByRole("radio", { name: /^改用 0\.22/ })
+          .check();
+      }
+      if (pinned === "change") {
+        await question(jpy, PINNED)
+          .getByRole("radio", { name: /^改用 0\.22/ })
+          .check();
+      }
       await save(authedPage);
 
       await expect.poll(() => rateOf(dbPool, seeded.groupId, "JPY")).toBe(0.22);
-      expect(await pinOf(dbPool, plain)).toBeNull();
-      expect(await pinOf(dbPool, own)).toBe(choice === "all" ? null : 0.25);
+      await expect.poll(() => pinOf(dbPool, plain)).toBe(followers === "keep" ? 0.2 : null);
+      expect(await pinOf(dbPool, own)).toBe(pinned === "change" ? null : 0.25);
       const { rows } = await dbPool.query(
         "SELECT after FROM record_audit_log WHERE group_id = $1 AND action = 'rate_pins_cleared'",
         [seeded.groupId],
       );
-      if (choice === "auto") {
+      if (pinned === "keep") {
         expect(rows).toHaveLength(0);
       } else {
         expect(rows).toHaveLength(1);
@@ -164,7 +182,7 @@ test.describe("Custom rates, edited in the list", () => {
     });
   }
 
-  test("two currencies, one 全部改用 and one left as it is, are each saved their own way", async ({
+  test("two currencies, one 改用 and one left as it is, are each saved their own way", async ({
     authedPage,
     seeded,
     dbPool,
@@ -177,11 +195,13 @@ test.describe("Custom rates, edited in the list", () => {
 
     await rateField(authedPage, "JPY").fill("0.22");
     await rateField(authedPage, "KRW").fill("0.025");
-    await oldRecords(authedPage, /^KRW 改成 0\.025/)
-      .getByRole("radio", { name: /^全部 1 筆改用 0\.025/ })
+    await question(oldRecords(authedPage, "KRW 0.02 → 0.025"), FOLLOWERS)
+      .getByRole("radio", { name: /^改用 0\.025/ })
       .check();
     await expect(
-      oldRecords(authedPage, /^JPY 改成 0\.22/).getByRole("radio", { name: /^維持現在的匯率/ }),
+      question(oldRecords(authedPage, "JPY 0.2 → 0.22"), FOLLOWERS).getByRole("radio", {
+        name: /^不變/,
+      }),
     ).toBeChecked();
     await save(authedPage);
 
@@ -211,16 +231,16 @@ test.describe("Custom rates, edited in the list", () => {
 
   for (const all of [false, true]) {
     test(`deleting a rate ${all ? "moves" : "keeps"} old records ${
-      all ? "to market rates with 全部改用" : "at the rate by default"
+      all ? "to market rates with 改用" : "at the rate by default"
     }`, async ({ authedPage, seeded, dbPool }) => {
       await putRate(authedPage.request, seeded.groupId, "JPY", 0.2);
       const expenseId = await addForeign(authedPage.request, seeded, "JPY");
       await authedPage.goto(`/app/groups/${seeded.groupId}/settings/rates`);
 
       await authedPage.getByRole("button", { name: "刪除 JPY 自訂匯率" }).click();
-      const options = oldRecords(authedPage, /^JPY 刪除自訂匯率/);
-      await expect(options.getByRole("radio", { name: /^維持現在的匯率/ })).toBeChecked();
-      if (all) await options.getByRole("radio", { name: /^全部 1 筆改用當天市場匯率/ }).check();
+      const options = question(oldRecords(authedPage, "JPY 刪除自訂匯率 0.2"), FOLLOWERS);
+      await expect(options.getByRole("radio", { name: /^不變，固定在 0\.2/ })).toBeChecked();
+      if (all) await options.getByRole("radio", { name: /^改用當天市場匯率/ }).check();
       await save(authedPage);
 
       await expect.poll(() => rateOf(dbPool, seeded.groupId, "JPY")).toBeNull();

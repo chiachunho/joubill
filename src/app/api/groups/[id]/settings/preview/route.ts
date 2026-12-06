@@ -6,7 +6,7 @@ import { withAuth } from "@/lib/auth/route";
 import { InvalidDraftError, previewSettlementChange } from "@/lib/group-settlement-settings";
 import { requireId } from "@/lib/route-params";
 import { SETTLEMENT_MODES } from "@/lib/settlement-mode";
-import { draftRatesSchema, SUPPORTED_CURRENCIES } from "@/lib/zod";
+import { draftRatesSchema, oldRecordsSchema, SUPPORTED_CURRENCIES } from "@/lib/zod";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +25,8 @@ const bodySchema = z.object({
       clearPins: z.array(z.enum(SUPPORTED_CURRENCIES)).max(SUPPORTED_CURRENCIES.length).optional(),
     })
     .optional(),
+  /** 「舊紀錄要用哪個匯率」 per currency: a 「不變」 group converts as it does now. */
+  oldRecords: oldRecordsSchema.optional(),
 });
 
 /**
@@ -47,6 +49,7 @@ export const POST = withAuth(async (req: Request, { params }: Params) => {
       settlementMode: body.data.settlementMode,
       draftRates: body.data.rates,
       rateEdits: body.data.rateEdits,
+      oldRecords: body.data.oldRecords,
     });
     if (!preview) return NextResponse.json({ error: "group not found" }, { status: 404 });
     return NextResponse.json(preview);
