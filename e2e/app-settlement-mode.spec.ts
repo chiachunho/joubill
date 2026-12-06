@@ -447,7 +447,8 @@ test.describe("結算方式: rates sent by old clients, and the 結算貨幣 eve
     );
     expect(locks).toHaveLength(1);
     expect(locks[0].after).toMatchObject({ kind: "rateLock", base: "EUR", quote: "TWD", rate: 40 });
-    expect([...locks[0].after.expenseIds].sort()).toEqual([plain, own].sort());
+    // The record whose own rate was replaced is listed only as cleared, below.
+    expect(locks[0].after.expenseIds).toEqual([plain]);
     const { rows: cleared } = await dbPool.query(
       `SELECT after FROM record_audit_log WHERE group_id = $1 AND action = 'rate_pins_cleared'`,
       [groupId],

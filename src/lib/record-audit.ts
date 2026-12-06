@@ -91,7 +91,11 @@ export type RateLockPayload = {
   kind: "rateLock";
   base: string;
   quote: string;
-  /** NULL when the group rate was deleted rather than changed. */
+  /**
+   * On a rate change (`PUT` / `DELETE …/rates`): the new group rate, NULL when it was deleted.
+   * On a switch from 保留各幣別 back to 合併換算: the rate the records were pinned at, the one they
+   * used under 保留各幣別 (NULL when that was each day's market rate).
+   */
   rate: number | null;
   expenseIds: number[];
   settlementIds: number[];

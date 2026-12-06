@@ -415,9 +415,9 @@ export async function applySettlementChange(
       let replaced: ClearedPin[] = [];
       if (w.clearPinned) replaced = await clearPins(tx, groupId, w.base, sc);
       if (w.pinned) {
-        const done = await applyPinOverwrite(tx, groupId, w.pinned);
-        locked.push(done.written);
-        replaced = done.previous;
+        // Logged only as cleared (`rate_pins_cleared`), not as locked too, so the feed counts
+        // each record once.
+        replaced = (await applyPinOverwrite(tx, groupId, w.pinned)).previous;
       }
       if (w.followers) locked.push(await applyRateLock(tx, groupId, w.followers));
       oldDone.push({ base: w.base, from: w.from, locked, replaced });
