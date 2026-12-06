@@ -69,6 +69,8 @@ test.describe("Record list filter", () => {
 
     // 只看我的: the partner-only JPY expense is not the user's.
     const mine = await list("involves=me");
+    // 只看我的 alone filters the list but adds no totals.
+    expect(mine.summary).toBeNull();
     expect(mine.expenses.map((e) => e.id).sort()).toEqual([seeded.expenseId, settlementId].sort());
 
     // AND across dimensions, OR within one.

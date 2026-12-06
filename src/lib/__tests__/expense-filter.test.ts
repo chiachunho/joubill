@@ -168,7 +168,7 @@ describe("summary parts", () => {
   const base = { matched: 2, currency: "TWD", ...none };
   const twd = (v: number) => ({ converted: v, byCurrency: [{ currency: "TWD", amount: v }] });
 
-  it("reads one foreign currency in that currency, converted after it", () => {
+  it("reads one foreign currency converted into the settlement currency", () => {
     expect(
       summaryParts(
         {
@@ -177,7 +177,7 @@ describe("summary parts", () => {
         },
         "total",
       ),
-    ).toEqual([{ label: "支出合計", amount: "1,000.00 JPY（≈ 213.40 TWD）" }]);
+    ).toEqual([{ label: "支出合計", amount: "213.40 TWD" }]);
   });
 
   it("reads mixed currencies converted", () => {
@@ -195,7 +195,7 @@ describe("summary parts", () => {
         },
         "total",
       ),
-    ).toEqual([{ label: "支出合計", amount: "≈ 713.40 TWD" }]);
+    ).toEqual([{ label: "支出合計", amount: "713.40 TWD" }]);
   });
 
   it("sums each kind apart under 總額, only the kinds that matched", () => {

@@ -474,12 +474,10 @@ export function GroupDetailPage({
           selfUserId={selfUserId}
           onChange={setFilter}
         />
-        {(filtered || onlyMine) && (
+        {filtered && (
           <ExpenseFilterSummary
             summary={listStale ? undefined : listSummary}
             viewMode={viewMode}
-            onlyMine={onlyMine}
-            canClear={filtered}
             onClear={() => setFilter(EMPTY_FILTER)}
           />
         )}

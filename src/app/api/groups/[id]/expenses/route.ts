@@ -48,8 +48,9 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   const totalQuery = cursor
     ? null
     : db.select({ value: count() }).from(expenses).where(eq(expenses.groupId, groupId));
+  // The line under the list is for the panel's filter; 只看我的 alone gets none.
   const summaryQuery =
-    cursor || !group
+    cursor || !group || !isFilterActive(query.filter)
       ? null
       : // A failed summary costs the line, not the list (a missing rate only costs its totals).
         loadExpenseSummary(
