@@ -17,7 +17,7 @@ import { requestedSettlementCurrency, withLegacyCurrency } from "@/lib/legacy-cu
 import { requireId } from "@/lib/route-params";
 import { SETTLEMENT_MODES } from "@/lib/settlement-mode";
 import { isValidTimeZone } from "@/lib/timezone";
-import { draftRatesSchema, SUPPORTED_CURRENCIES } from "@/lib/zod";
+import { draftRatesSchema, oldRecordsSchema, SUPPORTED_CURRENCIES } from "@/lib/zod";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,6 +54,8 @@ const patchSchema = z
      *  (a foreign currency in use that has none gets today's market rate), or with a switch back
      *  to 合併換算 (the rates to keep; every other group rate is deleted, issue #208). */
     rates: draftRatesSchema.optional(),
+    /** With a switch back to 合併換算: what each currency's old records use (issue #208). */
+    oldRecords: oldRecordsSchema.optional(),
   })
   .refine(
     (b) =>
@@ -84,6 +86,7 @@ export const PATCH = withAuth(async (req: Request, { params }: Params) => {
         settlementCurrency: newCurrency,
         settlementMode: body.data.settlementMode,
         draftRates: body.data.rates,
+        oldRecords: body.data.oldRecords,
       });
     } catch (err) {
       if (err instanceof InvalidDraftError) {

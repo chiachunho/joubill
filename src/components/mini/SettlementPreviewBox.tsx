@@ -50,11 +50,7 @@ export function SettlementPreviewBox({
   // says, so there is no paused or restored rate to mention here.
   const currencyChanges =
     preview !== undefined && preview.from.settlementCurrency !== preview.to.settlementCurrency;
-  const pins = currencyChanges
-    ? 0
-    : toPerCurrency
-      ? (preview?.pins.before ?? 0)
-      : (preview?.pins.after ?? 0);
+  const pins = currencyChanges || !toPerCurrency ? 0 : (preview?.pins.before ?? 0);
   const changed = preview?.balances ?? [];
   return (
     <div className="rounded-2xl border border-border bg-secondary/30 px-4 py-3">
@@ -81,12 +77,9 @@ export function SettlementPreviewBox({
                     )}
                   </>
                 ) : (
-                  <>
-                    <p>
-                      外幣紀錄改回各自換算：沒填匯率的照下面留下的自訂匯率，沒有自訂匯率就用那天的市場匯率。
-                    </p>
-                    {pins > 0 && <p>有 {pins} 筆紀錄自己填過匯率，恢復用那個匯率。</p>}
-                  </>
+                  <p>
+                    外幣舊紀錄用哪個匯率，照上面「舊紀錄要用哪個匯率」的選擇；沒問到的，照留下的自訂匯率，沒有自訂匯率就用那天的市場匯率。
+                  </p>
                 )}
               </InfoPopover>
             )}
