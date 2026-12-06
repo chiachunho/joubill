@@ -1,13 +1,25 @@
+import type { Page } from "@playwright/test";
+
 import { todayIn } from "../src/lib/day";
 import { expect, test } from "./fixtures";
+
+/** The user receives `amount` and the partner pays it, as the 餘額 section words it. */
+async function expectBalances(page: Page, amount: string) {
+  const section = page.getByRole("region", { name: "餘額" });
+  await expect(section.getByText("應收", { exact: true })).toBeVisible();
+  await expect(section.getByText("應付", { exact: true })).toBeVisible();
+  await expect(section.getByText(`${amount} TWD`, { exact: true })).toHaveCount(2);
+}
 
 // The seeded expense is 300 paid by the user and split 150/150 with the partner,
 // so the user is owed 150 and the partner owes 150.
 test.describe("Balances and settle-up", () => {
-  test("balance section shows the net amount for each member", async ({ authedPage, seeded }) => {
+  test("balance section says who receives and who pays, and how much", async ({
+    authedPage,
+    seeded,
+  }) => {
     await authedPage.goto(`/app/groups/${seeded.groupId}`);
-    await expect(authedPage.getByText("+150.00", { exact: true })).toBeVisible();
-    await expect(authedPage.getByText("-150.00", { exact: true })).toBeVisible();
+    await expectBalances(authedPage, "150.00");
   });
 
   test("to-settle lists the partner paying the user", async ({ authedPage, seeded }) => {
@@ -55,8 +67,7 @@ test.describe("Balances and settle-up", () => {
     expect(res.ok()).toBeTruthy();
 
     await authedPage.goto(`/app/groups/${seeded.groupId}`);
-    await expect(authedPage.getByText("+210.00", { exact: true })).toBeVisible();
-    await expect(authedPage.getByText("-210.00", { exact: true })).toBeVisible();
+    await expectBalances(authedPage, "210.00");
   });
 
   test("an expense entered in the form is split equally among members by default", async ({
@@ -72,8 +83,7 @@ test.describe("Balances and settle-up", () => {
     await authedPage.getByRole("button", { name: "儲存", exact: true }).click();
 
     await expect(authedPage).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}$`));
-    await expect(authedPage.getByText("+195.00", { exact: true })).toBeVisible();
-    await expect(authedPage.getByText("-195.00", { exact: true })).toBeVisible();
+    await expectBalances(authedPage, "195.00");
   });
 
   test("API rejects an expense that splits to a user outside the group", async ({
