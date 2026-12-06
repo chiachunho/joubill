@@ -107,7 +107,7 @@ export function GroupRatesPage({
    *  the rows so its arrival doesn't freeze an untouched list into a draft (which would then
    *  ignore the rates refetched behind a cached copy). */
   const [fallbacks, setFallbacks] = useState<Record<string, string>>({});
-  /** 「舊紀錄要用哪個匯率」 picks by currency; both 「不變」 until one is made (issue #208). */
+  /** 「舊紀錄要用哪個匯率」 picks by currency; both keeping what the records use now until one is made (issue #208). */
   const [choices, setChoices] = useState<Record<string, OldRecordChoices>>({});
   /** Each changed currency's old records, by kind (undefined while loading). */
   const [counts, setCounts] = useState<Record<string, OldRecordCounts | undefined>>({});

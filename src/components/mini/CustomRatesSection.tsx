@@ -53,7 +53,7 @@ type Props = {
    * when nothing is asked (a new 結算貨幣, or 保留各幣別, where a rate applies to every record).
    */
   questions: OldRateQuestion[];
-  /** The picks, by currency; both 「不變」 until one is made. */
+  /** The picks, by currency; both keeping what the records use now until one is made. */
   choices: Record<string, OldRecordChoices>;
   onChoiceChange: (base: string, choices: OldRecordChoices) => void;
   /** Each changed currency's old records, by kind; undefined while loading. */

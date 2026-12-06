@@ -25,7 +25,7 @@ const bodySchema = z.object({
       clearPins: z.array(z.enum(SUPPORTED_CURRENCIES)).max(SUPPORTED_CURRENCIES.length).optional(),
     })
     .optional(),
-  /** 「舊紀錄要用哪個匯率」 per currency: a 「不變」 group converts as it does now. */
+  /** 「舊紀錄要用哪個匯率」 per currency: a group kept as it is (固定在 / 保留) converts as it does now. */
   oldRecords: oldRecordsSchema.optional(),
 });
 
