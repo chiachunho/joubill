@@ -84,19 +84,27 @@ describe("diffRecords", () => {
     expect(diffRecords(snapshot(), reordered)).toEqual([]);
   });
 
-  it("keeps amount and currency as separate rows", () => {
-    // Collapsed into one line, a pure currency change would read as if the
-    // number had moved too.
-    const changed = diffRecords(snapshot(), snapshot({ amount: 1600, currency: "JPY" }));
-    expect(changed.map((c) => c.key)).toEqual(["amount", "currency"]);
-    expect(changed[0]).toMatchObject({ label: "金額", before: "1,200", after: "1,600" });
-    expect(changed[1]).toMatchObject({ label: "幣別", before: "TWD", after: "JPY" });
+  it("shows amount and currency together when either changes", () => {
+    const both = diffRecords(snapshot(), snapshot({ amount: 1600, currency: "JPY" }));
+    expect(both).toHaveLength(1);
+    expect(both[0]).toMatchObject({
+      key: "amount",
+      label: "金額、幣別",
+      before: "NT$1,200",
+      after: "¥1,600",
+    });
+
+    const amount = diffRecords(snapshot(), snapshot({ amount: 1600 }));
+    expect(amount).toEqual([
+      { key: "amount", label: "金額", before: "NT$1,200", after: "NT$1,600" },
+    ]);
   });
 
-  it("reports a currency change on its own", () => {
+  it("reports a currency change on its own, with the amount beside it", () => {
     const changed = diffRecords(snapshot(), snapshot({ currency: "JPY" }));
-    expect(changed).toHaveLength(1);
-    expect(changed[0].key).toBe("currency");
+    expect(changed).toEqual([
+      { key: "currency", label: "幣別", before: "NT$1,200", after: "¥1,200" },
+    ]);
   });
 
   it("reports a rescaled total once, not once per leg", () => {

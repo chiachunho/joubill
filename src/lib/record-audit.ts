@@ -322,9 +322,10 @@ function fxLabel(rate: number | null, quote: string | null): string {
 /**
  * What changed between two snapshots, in display order.
  *
- * Amount and currency stay separate rows on purpose — collapsing them into one
- * "1,200 TWD → 1,200 JPY" line reads as if the number changed when only the
- * currency did. Each row states exactly one fact.
+ * Amount and currency are one row, written as each side's money ("NT$1,200 →
+ * ¥1,600"): when either changes, both sides show in full, so a currency change
+ * can't read as a bare number moving. The label names what actually changed
+ * (金額, 幣別, or 金額、幣別), so the heading says it too.
  *
  * An empty result means nothing a reader would care about moved, and the caller
  * should not write a log row at all: a PATCH that rewrites identical payers and
@@ -333,21 +334,14 @@ function fxLabel(rate: number | null, quote: string | null): string {
 export function diffRecords(before: RecordSnapshot, after: RecordSnapshot): ChangedField[] {
   const out: ChangedField[] = [];
 
-  if (before.amount !== after.amount) {
+  const amountChanged = before.amount !== after.amount;
+  const currencyChanged = before.currency !== after.currency;
+  if (amountChanged || currencyChanged) {
     out.push({
-      key: "amount",
-      label: "金額",
-      before: fmtGrouped(before.amount),
-      after: fmtGrouped(after.amount),
-    });
-  }
-
-  if (before.currency !== after.currency) {
-    out.push({
-      key: "currency",
-      label: "幣別",
-      before: before.currency,
-      after: after.currency,
+      key: amountChanged ? "amount" : "currency",
+      label: amountChanged && currencyChanged ? "金額、幣別" : amountChanged ? "金額" : "幣別",
+      before: formatMoney(before.amount, before.currency),
+      after: formatMoney(after.amount, after.currency),
     });
   }
 

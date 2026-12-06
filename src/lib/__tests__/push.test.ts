@@ -203,7 +203,7 @@ describe("formatPushNotice", () => {
       formatPushNotice(
         input({ action: "updated", before, after, actor: ming, creatorId: 2, recipientId: 2 }),
       )?.body,
-    ).toBe("小明 修改了你記的「電費」：金額 1,200 → 1,450");
+    ).toBe("小明 修改了你記的「電費」：金額 NT$1,200 → NT$1,450");
 
     const more = { ...after, description: "電費（十月）" };
     expect(
@@ -217,7 +217,7 @@ describe("formatPushNotice", () => {
           recipientId: 2,
         }),
       )?.body,
-    ).toBe("小明 修改了你記的「電費（十月）」：金額 1,200 → 1,450 等 2 項");
+    ).toBe("小明 修改了你記的「電費（十月）」：金額 NT$1,200 → NT$1,450 等 2 項");
   });
 
   it("quotes only the start of a long changed 備註, so the payload stays under the push limit", () => {
