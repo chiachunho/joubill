@@ -62,6 +62,7 @@ import {
   settlementParties,
 } from "@/lib/expense-view";
 import { fmt, monthLabel } from "@/lib/format";
+import { STANDING_LABEL, standingOf } from "@/lib/group-list";
 import { labelUser } from "@/lib/label";
 import { fmtGrouped } from "@/lib/money";
 import { minimizeTransfers } from "@/lib/settlement-core";
@@ -327,9 +328,11 @@ export function GroupDetailPage({
       )}
 
       {!allSettled && (
-        <section className="px-4">
+        <section className="px-4" aria-labelledby="balance-heading">
           <div className="mb-2.5 flex items-center justify-between">
-            <p className="sect">餘額 · {balance.currency}</p>
+            <p id="balance-heading" className="sect">
+              餘額
+            </p>
             <Link
               href={`${platform.basePath}/groups/${id}/stats`}
               className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
@@ -350,18 +353,7 @@ export function GroupDetailPage({
                     </span>
                   )}
                 </span>
-                <span
-                  className={`text-sm font-semibold num ${
-                    b.amount > 0
-                      ? "text-emerald-500"
-                      : b.amount < 0
-                        ? "text-rose-500"
-                        : "text-muted-foreground"
-                  }`}
-                >
-                  {b.amount > 0 ? "+" : ""}
-                  {fmt(b.amount)}
-                </span>
+                <BalanceAmount amount={b.amount} currency={balance.currency} />
               </div>
             ))}
           </Panel>
@@ -863,5 +855,25 @@ function DayGutter({ day, show }: { day: string; show: boolean }) {
 function NoteMark() {
   return (
     <NotebookPen className="size-3 shrink-0 text-muted-foreground" aria-label="有備註" role="img" />
+  );
+}
+
+/**
+ * A member's balance, worded like the group list's: 應收 / 應付 above the amount, with the
+ * settlement currency beside it, so no sign is needed to read the direction.
+ */
+function BalanceAmount({ amount, currency }: { amount: number; currency: string }) {
+  const standing = standingOf(amount);
+  if (standing === "settled") {
+    return <span className="shrink-0 text-xs text-muted-foreground">{STANDING_LABEL.settled}</span>;
+  }
+  const tone = standing === "receive" ? "text-emerald-500" : "text-rose-500";
+  return (
+    <span className={`flex shrink-0 flex-col items-end ${tone}`}>
+      <span className="text-xs">{STANDING_LABEL[standing]}</span>
+      <span className="text-sm font-semibold num">
+        {fmt(Math.abs(amount))} <span className="text-xs font-normal">{currency}</span>
+      </span>
+    </span>
   );
 }
