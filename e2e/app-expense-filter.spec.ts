@@ -130,4 +130,20 @@ test.describe("Record list filter", () => {
     await expect(authedPage).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}$`));
     await expect(authedPage.getByText(description)).toBeVisible();
   });
+
+  test("a record opened from a filtered list goes back to it", async ({ authedPage, seeded }) => {
+    const { description } = await seedRecords(authedPage.request, seeded);
+    await authedPage.goto(`/app/groups/${seeded.groupId}?currency=JPY`);
+    await authedPage.getByText(description).click();
+    await expect(authedPage).toHaveURL(/\/expenses\/\d+\/edit\?list=/);
+
+    await authedPage.getByRole("link", { name: "返回" }).click();
+    await expect(authedPage).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}\\?currency=JPY$`));
+    await expect(authedPage.getByRole("button", { name: "移除篩選：JPY" })).toBeVisible();
+
+    // Saving goes back to the same list.
+    await authedPage.getByText(description).click();
+    await authedPage.getByRole("button", { name: "儲存", exact: true }).click();
+    await expect(authedPage).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}\\?currency=JPY$`));
+  });
 });

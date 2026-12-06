@@ -304,3 +304,29 @@ export function summaryTotalText(
   }
   return { label, amount: `≈ ${fmt(sum.converted)} ${quote}` };
 }
+
+/**
+ * The record pages opened from a filtered list carry its filter in `?list=`, so their
+ * 返回 and the push after a save land on the list as it was. Built and read here, next to
+ * the filter's own parameters: the value is re-parsed and rebuilt, so only filter
+ * parameters ever reach the group page's URL.
+ */
+export const LIST_FILTER_PARAM = "list";
+
+/** `href` with the list's filter attached (unchanged when there is none). */
+export function withListFilter(href: string, filter: ExpenseFilter): string {
+  const qs = filterQueryString({ filter, involvesMe: false });
+  if (!qs) return href;
+  return `${href}${href.includes("?") ? "&" : "?"}${LIST_FILTER_PARAM}=${encodeURIComponent(qs)}`;
+}
+
+/** The group page to go back to, with the filter a record page was opened with. */
+export function groupPathWithListFilter(groupPath: string, sp: Reader): string {
+  const raw = sp.get(LIST_FILTER_PARAM);
+  if (!raw) return groupPath;
+  const qs = filterQueryString({
+    filter: parseFilterParamsLenient(new URLSearchParams(raw)),
+    involvesMe: false,
+  });
+  return qs ? `${groupPath}?${qs}` : groupPath;
+}

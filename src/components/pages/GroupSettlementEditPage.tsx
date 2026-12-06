@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { use, useMemo } from "react";
 
 import { LoadError } from "@/components/mini/LoadError";
@@ -7,6 +8,7 @@ import { SettlementForm } from "@/components/mini/SettlementForm";
 import { FormSkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
 import { describeError } from "@/lib/api-error";
+import { groupPathWithListFilter } from "@/lib/expense-filter";
 import {
   useGetAvatarsQuery,
   useGetMembersQuery,
@@ -23,6 +25,7 @@ export function GroupSettlementEditPage({
 }) {
   const { id, settlementId } = use(params);
   const groupId = Number(id);
+  const searchParams = useSearchParams();
   const sid = Number(settlementId);
 
   const { data: me, error: meError } = useGetMeQuery();
@@ -60,7 +63,7 @@ export function GroupSettlementEditPage({
       currentUserId={me.userId}
       members={ms.members}
       photos={photos}
-      returnPath={`${platform.basePath}/groups/${groupId}`}
+      returnPath={groupPathWithListFilter(`${platform.basePath}/groups/${groupId}`, searchParams)}
       initial={settlement}
     />
   );

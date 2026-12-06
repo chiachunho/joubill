@@ -43,6 +43,7 @@ import {
   filterQueryString,
   isFilterActive,
   parseFilterParamsLenient,
+  withListFilter,
 } from "@/lib/expense-filter";
 import {
   EXPENSE_ONLY_MINE_KEY,
@@ -414,14 +415,14 @@ export function GroupDetailPage({
           <p className="sect">紀錄 ({expensePages[0]?.total ?? visibleExpenses.length})</p>
           <div className="flex items-center gap-1.5">
             <Link
-              href={`${platform.basePath}/groups/${id}/settlements/new`}
+              href={withListFilter(`${platform.basePath}/groups/${id}/settlements/new`, filter)}
               className="inline-flex items-center gap-1 rounded-lg bg-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-secondary/70"
             >
               <Plus className="size-3" />
               還款
             </Link>
             <Link
-              href={`${platform.basePath}/groups/${id}/expenses/new`}
+              href={withListFilter(`${platform.basePath}/groups/${id}/expenses/new`, filter)}
               className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
             >
               <Plus className="size-3" />
@@ -594,7 +595,10 @@ export function GroupDetailPage({
                         return (
                           <Link
                             key={e.id}
-                            href={`${platform.basePath}/groups/${id}/settlements/${e.id}`}
+                            href={withListFilter(
+                              `${platform.basePath}/groups/${id}/settlements/${e.id}`,
+                              filter,
+                            )}
                             className={rowClass}
                           >
                             {gutter}
@@ -682,7 +686,10 @@ export function GroupDetailPage({
                       return (
                         <Link
                           key={e.id}
-                          href={`${platform.basePath}/groups/${id}/expenses/${e.id}/edit`}
+                          href={withListFilter(
+                            `${platform.basePath}/groups/${id}/expenses/${e.id}/edit`,
+                            filter,
+                          )}
                           // Every row in view would otherwise prefetch its edit page: about six requests
                           // per visit to this page, for pages hardly any of them will open.
                           prefetch={false}

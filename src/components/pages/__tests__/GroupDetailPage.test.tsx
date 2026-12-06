@@ -551,6 +551,17 @@ describe("GroupDetailPage", () => {
       // The header still counts the whole group.
       expect(screen.getByText("紀錄 (5)")).toBeInTheDocument();
 
+      // A record opened from here carries the filter, so its 返回 lands on this list.
+      const list = `list=${encodeURIComponent("currency=JPY&note=yes")}`;
+      for (const link of screen.getAllByRole("link")) {
+        const href = link.getAttribute("href") ?? "";
+        if (/\/(expenses|settlements)\//.test(href)) expect(href).toContain(list);
+      }
+      expect(screen.getByRole("link", { name: /支出/ })).toHaveAttribute(
+        "href",
+        `/app/groups/7/expenses/new?${list}`,
+      );
+
       fireEvent.click(screen.getByRole("button", { name: "移除篩選：JPY" }));
       expect(nav.replace).toHaveBeenCalledWith("/app/groups/7?note=yes", { scroll: false });
 

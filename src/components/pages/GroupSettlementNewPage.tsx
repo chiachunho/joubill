@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { use, useMemo } from "react";
 
 import { LoadError } from "@/components/mini/LoadError";
@@ -7,6 +8,7 @@ import { SettlementForm } from "@/components/mini/SettlementForm";
 import { FormSkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
 import { describeError } from "@/lib/api-error";
+import { groupPathWithListFilter } from "@/lib/expense-filter";
 import { useGetAvatarsQuery, useGetMembersQuery, useGetMeQuery } from "@/store/api";
 
 export function GroupSettlementNewPage({
@@ -18,6 +20,7 @@ export function GroupSettlementNewPage({
 }) {
   const { id } = use(params);
   const groupId = Number(id);
+  const searchParams = useSearchParams();
 
   const { data: me, error: meError } = useGetMeQuery();
   const { data: ms, error: msError } = useGetMembersQuery(groupId);
@@ -50,7 +53,7 @@ export function GroupSettlementNewPage({
       currentUserId={me.userId}
       members={ms.members}
       photos={photos}
-      returnPath={`${platform.basePath}/groups/${groupId}`}
+      returnPath={groupPathWithListFilter(`${platform.basePath}/groups/${groupId}`, searchParams)}
     />
   );
 }
