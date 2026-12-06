@@ -130,7 +130,7 @@ describe("formatPushNotice", () => {
   it("tells a new expense's debtor their share", () => {
     expect(formatPushNotice(input({}))).toEqual({
       title: "東京五日遊",
-      body: "小明 記了「燒肉晚餐」12,000 JPY，你分 4,000 JPY",
+      body: "小明 記了「燒肉晚餐」¥12,000，你分 ¥4,000",
       url: "/app/groups/12/expenses/99/edit?via=push",
       tag: "r99",
     });
@@ -138,7 +138,7 @@ describe("formatPushNotice", () => {
 
   it("says which AI assistant the actor worked through", () => {
     expect(formatPushNotice(input({ via: "Claude" }))?.body).toBe(
-      "小明 透過 Claude 記了「燒肉晚餐」12,000 JPY，你分 4,000 JPY",
+      "小明 透過 Claude 記了「燒肉晚餐」¥12,000，你分 ¥4,000",
     );
     const edited = formatPushNotice(
       input({
@@ -157,25 +157,25 @@ describe("formatPushNotice", () => {
       splits: [{ user: ming, amount: 12000 }],
     });
     expect(formatPushNotice(input({ after }))?.body).toBe(
-      "小明 記了「燒肉晚餐」12,000 JPY，記你付了 12,000 JPY",
+      "小明 記了「燒肉晚餐」¥12,000，記你付了 ¥12,000",
     );
   });
 
   it("names an expense with no description by its amount", () => {
     expect(formatPushNotice(input({ after: expense({ description: null }) }))?.body).toBe(
-      "小明 記了一筆 12,000 JPY，你分 4,000 JPY",
+      "小明 記了一筆 ¥12,000，你分 ¥4,000",
     );
   });
 
   it("reads a repayment from the receiver's side", () => {
     const n = formatPushNotice(input({ after: settlement() }));
-    expect(n?.body).toBe("小明 還你 4,500 TWD");
+    expect(n?.body).toBe("小明 還你 NT$4,500");
     expect(n?.url).toBe("/app/groups/12/settlements/99?via=push");
   });
 
   it("says who recorded a repayment they didn't send", () => {
     expect(formatPushNotice(input({ after: settlement(), actor: wei }))?.body).toBe(
-      "阿偉 記了：小明 還你 4,500 TWD",
+      "阿偉 記了：小明 還你 NT$4,500",
     );
   });
 
@@ -234,7 +234,7 @@ describe("formatPushNotice", () => {
     const n = formatPushNotice(
       input({ action: "deleted", before: expense(), after: null, actor: hua, recipientId: 1 }),
     );
-    expect(n?.body).toBe("阿花 刪除了你記的「燒肉晚餐」12,000 JPY（你分 4,000 JPY）");
+    expect(n?.body).toBe("阿花 刪除了你記的「燒肉晚餐」¥12,000（你分 ¥4,000）");
     expect(n?.url).toBe("/app/groups/12/activity?record=99&via=push");
   });
 

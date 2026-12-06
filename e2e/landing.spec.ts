@@ -8,9 +8,9 @@ test.describe("Landing page", () => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText("記帳分帳就是這麼簡單");
 
     const card = page.getByTestId("life-demo-card");
-    await expect(card).toContainText("300 TWD");
+    await expect(card).toContainText("NT$300");
     await page.getByRole("tab", { name: "發現記錯" }).click();
-    await expect(card).toContainText("3,000 TWD");
+    await expect(card).toContainText("NT$3,000");
     await page.getByRole("tab", { name: "刪掉" }).click();
     await expect(card).toContainText("小明 記錄 · 阿華 刪除");
   });

@@ -1,6 +1,6 @@
 import { isDay, snapshotDay } from "@/lib/day";
 import { labelUser } from "@/lib/label";
-import { fmtGrouped } from "@/lib/money";
+import { fmtGrouped, formatMoney } from "@/lib/money";
 import {
   type NoticeLeg,
   type NoticeRecord,
@@ -591,7 +591,7 @@ export function pinsClearedLine(p: {
  * "created" lists what was entered, "deleted" what went.
  */
 export function summariseRecord(snapshot: RecordSnapshot): string {
-  const money = `${fmtGrouped(snapshot.amount)} ${snapshot.currency}`;
+  const money = formatMoney(snapshot.amount, snapshot.currency);
   if (snapshot.type === "settlement") {
     const from = snapshot.payers[0];
     const to = snapshot.splits[0];

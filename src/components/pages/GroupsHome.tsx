@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/mini/Avatar";
+import { BalanceStanding } from "@/components/mini/BalanceStanding";
 import { EmptyState } from "@/components/mini/EmptyState";
 import { LoadError } from "@/components/mini/LoadError";
 import { Panel } from "@/components/mini/Panel";
@@ -20,11 +21,8 @@ import {
   GROUP_SORTS,
   parseGroupSort,
   sortGroups,
-  STANDING_LABEL,
-  standingOf,
   updatedLabel,
 } from "@/lib/group-list";
-import { fmtGrouped } from "@/lib/money";
 import { expenseEditPath } from "@/lib/record-path";
 import { useLocalPref } from "@/lib/use-local-pref";
 import { useGetGroupPhotosQuery, useGetMeQuery, useGetMyBalancesQuery } from "@/store/api";
@@ -203,18 +201,5 @@ function GroupBalance({
     );
   }
   if (!balance) return null;
-  const standing = standingOf(balance.amount);
-  if (standing === "settled") {
-    return <span className="shrink-0 text-xs text-muted-foreground">{STANDING_LABEL.settled}</span>;
-  }
-  const tone = standing === "receive" ? "text-emerald-500" : "text-rose-500";
-  return (
-    <div className={`flex shrink-0 flex-col items-end ${tone}`}>
-      <span className="text-xs leading-tight">{STANDING_LABEL[standing]}</span>
-      <span className="text-sm leading-tight font-semibold num">
-        {fmtGrouped(Math.abs(balance.amount))}{" "}
-        <span className="text-xs font-normal">{balance.currency}</span>
-      </span>
-    </div>
-  );
+  return <BalanceStanding amount={balance.amount} currency={balance.currency} />;
 }

@@ -159,7 +159,7 @@ describe("refund wording", () => {
   it("notice names who received it and what each gets back, without an emoji", () => {
     const text = formatRefundNotice(record);
     expect(text).toContain("<b>藥妝 退稅</b>");
-    expect(text).toContain("小明 收到 <b>1,000 JPY</b>");
+    expect(text).toContain("小明 收到 <b>¥1,000</b>");
     expect(text).toContain("・小華 333.34");
     expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
   });
@@ -170,7 +170,7 @@ describe("refund wording", () => {
       creator: null,
       deleter: person(2, "小華"),
     });
-    expect(text).toContain("<s>藥妝 退稅　1,000 JPY</s>");
+    expect(text).toContain("<s>藥妝 退稅　¥1,000</s>");
   });
 
   it("audit summary says who received it, and when it went with its expense", () => {
@@ -181,9 +181,9 @@ describe("refund wording", () => {
       fxQuote: null,
       receipts: 0,
     };
-    expect(summariseRecord(snap)).toBe("1,000 JPY · 小明 收到");
+    expect(summariseRecord(snap)).toBe("¥1,000 · 小明 收到");
     expect(summariseRecord({ ...snap, cause: "parent_deleted" })).toBe(
-      "1,000 JPY · 小明 收到 · 隨支出一起刪除",
+      "¥1,000 · 小明 收到 · 隨支出一起刪除",
     );
   });
 });

@@ -40,6 +40,7 @@ import { viaText } from "@/lib/app-ui";
 import { dayToLocalDate, localDateToDay } from "@/lib/day";
 import { stampLabel } from "@/lib/format";
 import { FORMER_MEMBER, labelUser } from "@/lib/label";
+import { formatMoney } from "@/lib/money";
 import { rateSourceLabel } from "@/lib/rate-source-label";
 import type { SettlementMode } from "@/lib/settlement-mode";
 import { useTelegramBackButton } from "@/lib/use-tg-back-button";
@@ -423,7 +424,7 @@ export function SettlementForm({
                     <Skeleton className="h-4 w-48" />
                   ) : rateInUse != null && total > 0 ? (
                     <p className="text-xs num text-muted-foreground">
-                      ≈ {(total * rateInUse).toFixed(2)} {settlementCurrency}
+                      ≈ {formatMoney(total * rateInUse, settlementCurrency)}
                     </p>
                   ) : null}
                   <FormMessage />

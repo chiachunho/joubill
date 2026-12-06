@@ -90,6 +90,18 @@ describe("scanAmount", () => {
     expect(scan("3000円")).toMatchObject({ value: 3000, currency: "JPY" });
   });
 
+  it("reads every symbol the app shows amounts with, CN¥ apart from ¥", () => {
+    expect(scan("CN¥88")).toMatchObject({ value: 88, currency: "CNY" });
+    expect(scan("¥88")).toMatchObject({ value: 88, currency: "JPY" });
+    expect(scan("S$15")).toMatchObject({ value: 15, currency: "SGD" });
+    expect(scan("A$42.9")).toMatchObject({ value: 42.9, currency: "AUD" });
+    expect(scan("us$30")).toMatchObject({ value: 30, currency: "USD" });
+  });
+
+  it("reads a full-width yen sign as ¥", () => {
+    expect(parseAddMessage("/add ￥3000 拉麵")).toMatchObject({ amount: 3000, currency: "JPY" });
+  });
+
   it("reads ISO codes attached to or following the number", () => {
     expect(scan("3000jpy 拉麵")).toMatchObject({ value: 3000, currency: "JPY" });
     expect(scan("3000 JPY 拉麵")).toMatchObject({ value: 3000, currency: "JPY" });

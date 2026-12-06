@@ -1,3 +1,5 @@
+import { formatMoney } from "./money";
+
 /**
  * 結算方式 (issue #201): how a group turns records in several currencies into one balance.
  *
@@ -159,18 +161,15 @@ export const SETTLEMENT_MODE_HELP: readonly string[] = [
 ];
 
 /**
- * One line of a balance's make-up under 保留各幣別: 「1,220 TWD + 5,500 JPY」. A negative part
+ * One line of a balance's make-up under 保留各幣別: 「NT$1,220 + ¥5,500」. A negative part
  * after the first is joined with 「-」 rather than reading 「+ -5,500」; the first keeps its own
  * sign. All half-width, so the joiners match the leading minus (full-width ＋ / － render
- * wider). `format` gets the absolute value.
+ * wider).
  */
-export function byCurrencyLine(
-  parts: CurrencyAmount[],
-  format: (amount: number) => string,
-): string {
+export function byCurrencyLine(parts: CurrencyAmount[]): string {
   return parts
     .map((p, i) => {
-      const text = `${format(Math.abs(p.amount))} ${p.currency}`;
+      const text = formatMoney(Math.abs(p.amount), p.currency);
       if (i === 0) return p.amount < 0 ? `-${text}` : text;
       return `${p.amount < 0 ? "-" : "+"} ${text}`;
     })

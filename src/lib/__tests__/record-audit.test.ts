@@ -415,7 +415,7 @@ describe("rate_pins_cleared", () => {
 
 describe("summariseRecord", () => {
   it("describes an expense by its split size", () => {
-    expect(summariseRecord(snapshot())).toBe("1,200 TWD · 2 人分帳");
+    expect(summariseRecord(snapshot())).toBe("NT$1,200 · 2 人分帳");
   });
 
   it("describes a settlement by its direction", () => {
@@ -425,7 +425,7 @@ describe("summariseRecord", () => {
       payers: [{ user: alice, amount: 800 }],
       splits: [{ user: bob, amount: 800 }],
     });
-    expect(summariseRecord(stl)).toBe("1,200 TWD · Alice → Bob");
+    expect(summariseRecord(stl)).toBe("NT$1,200 · Alice → Bob");
   });
 });
 

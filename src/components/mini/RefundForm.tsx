@@ -37,6 +37,7 @@ import { viaText } from "@/lib/app-ui";
 import { dayToLocalDate, localDateToDay } from "@/lib/day";
 import { stampLabel } from "@/lib/format";
 import { FORMER_MEMBER, labelUser, memberLabels } from "@/lib/label";
+import { formatMoney } from "@/lib/money";
 import { rateSourceLabel } from "@/lib/rate-source-label";
 import { defaultRefundDescription, ratioShares } from "@/lib/refund";
 import type { SettlementMode } from "@/lib/settlement-mode";
@@ -174,7 +175,7 @@ export function RefundForm({
   // The expense's split as a whole, so each 原分攤 can say what part of it it is.
   const parentTotal = parent.splits.reduce((sum, p) => sum + p.amount, 0);
   const converted = (value: number) =>
-    rateInUse != null ? `≈ ${(value * rateInUse).toFixed(2)} ${settlementCurrency}` : null;
+    rateInUse != null ? `≈ ${formatMoney(value * rateInUse, settlementCurrency)}` : null;
 
   const [createRefund] = useCreateRefundMutation();
   const [updateRefund] = useUpdateRefundMutation();
@@ -377,7 +378,7 @@ export function RefundForm({
                 return <Skeleton className="h-4 w-48" />;
               return rate != null && total > 0 ? (
                 <p className="text-xs num text-muted-foreground">
-                  ≈ {(total * rate).toFixed(2)} {settlementCurrency}
+                  ≈ {formatMoney(total * rate, settlementCurrency)}
                 </p>
               ) : null;
             })()}
@@ -499,14 +500,13 @@ export function RefundForm({
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm leading-tight">{nameOf(p.userId)}</div>
                         <div className="mt-0.5 text-xs num text-muted-foreground">
-                          原分攤 {p.amount.toFixed(2)} {parent.currency}
+                          原分攤 {formatMoney(p.amount, parent.currency)}
                           {parentTotal > 0 && `（${sharePercent(p.amount, parentTotal)}）`}
                         </div>
                       </div>
                       <div className="shrink-0 text-right">
                         <div className="text-sm font-semibold num">
-                          {(share?.amount ?? 0).toFixed(2)}{" "}
-                          <span className="font-normal text-muted-foreground">{currency}</span>
+                          {formatMoney(share?.amount ?? 0, currency)}
                         </div>
                         {converted(share?.amount ?? 0) && (
                           <div className="mt-0.5 text-xs num text-muted-foreground">
@@ -578,11 +578,12 @@ export function RefundForm({
                   customBalanced ? "text-muted-foreground" : "text-rose-500",
                 )}
               >
-                {customSum.toFixed(2)} / {total.toFixed(2)} {currency}
+                {formatMoney(customSum, currency)} / {formatMoney(total, currency)}
                 {!customBalanced && total > 0 && (
                   <>
                     {" "}
-                    · {customSum < total ? "還差" : "超出"} {Math.abs(total - customSum).toFixed(2)}
+                    · {customSum < total ? "還差" : "超出"}{" "}
+                    {formatMoney(Math.abs(total - customSum), currency)}
                   </>
                 )}
                 {customBalanced ? (

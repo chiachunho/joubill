@@ -18,7 +18,6 @@ import { StatsSkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
 import { describeError } from "@/lib/api-error";
 import { dayToLocalDate } from "@/lib/day";
-import { fmt } from "@/lib/format";
 import { labelUser } from "@/lib/label";
 import { formatMoney } from "@/lib/money";
 import {
@@ -148,7 +147,7 @@ export function GroupStatsPage({
           const p = Array.isArray(params) ? params[0] : params;
           const [ts, value] = p.value as [number, number];
           const d = new Date(ts);
-          return `${d.getMonth() + 1}/${d.getDate()}<br/>${formatMoney(value, stats.currency)}`;
+          return `${d.getMonth() + 1}/${d.getDate()}<br/>${formatMoney(value, stats.currency, { signed: true })}`;
         },
       },
       series: [
@@ -207,7 +206,7 @@ export function GroupStatsPage({
           const month = stats.monthly[arr[0]?.dataIndex ?? -1]?.month;
           const name = month ? monthTooltipLabel(month) : "";
           const lines = arr.map(
-            (p) => `${p.marker} ${p.seriesName}: ${fmt(Number(p.value))} ${stats.currency}`,
+            (p) => `${p.marker} ${p.seriesName}: ${formatMoney(Number(p.value), stats.currency)}`,
           );
           return [name, ...lines].join("<br/>");
         },
@@ -265,7 +264,7 @@ export function GroupStatsPage({
         textStyle: { color: fg, fontSize: 12 },
         formatter: (params) => {
           const p = Array.isArray(params) ? params[0] : params;
-          return `${p.name}: ${Number(p.value).toFixed(2)} ${stats.currency}`;
+          return `${p.name}: ${formatMoney(Number(p.value), stats.currency)}`;
         },
       },
       series: [
@@ -284,7 +283,7 @@ export function GroupStatsPage({
             position: "right",
             color: fg,
             fontSize: 11,
-            formatter: (p) => Number(p.value).toFixed(2),
+            formatter: (p) => formatMoney(Number(p.value), stats.currency),
           },
         },
       ],
@@ -337,7 +336,7 @@ export function GroupStatsPage({
               <p
                 className={`text-2xl font-bold num ${latestNet >= 0 ? "text-emerald-500" : "text-rose-500"}`}
               >
-                {formatMoney(latestNet, stats.currency)}
+                {formatMoney(latestNet, stats.currency, { signed: true })}
               </p>
               {netTrendOption && <EChart option={netTrendOption} height={200} />}
             </>
@@ -385,8 +384,9 @@ export function GroupStatsPage({
             <>
               <p className="mb-3 text-xs text-muted-foreground">
                 {rangeLabel}合計{" "}
-                <span className="font-semibold num text-foreground">{fmt(grandTotal)}</span>{" "}
-                {stats.currency}
+                <span className="font-semibold num text-foreground">
+                  {formatMoney(grandTotal, stats.currency)}
+                </span>
               </p>
               {payerOption && (
                 <EChart option={payerOption} height={Math.max(40 * stats.byPayer.length, 80)} />

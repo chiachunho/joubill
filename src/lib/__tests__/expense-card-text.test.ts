@@ -34,7 +34,7 @@ function expense(over: Partial<ExpenseCardInput> = {}): ExpenseCardInput {
 describe("cardBody", () => {
   it("says what, who paid and how much on one line, then one person per line", () => {
     expect(cardBody(expense())).toEqual([
-      "<b>晚餐</b>　小明 付 <b>600 TWD</b>",
+      "<b>晚餐</b>　小明 付 <b>NT$600</b>",
       "・小明 200",
       "・阿華 200",
       "・Amy 200",
@@ -48,14 +48,14 @@ describe("cardBody", () => {
   });
 
   it("leaves the description out when there is none", () => {
-    expect(cardBody(expense({ description: null }))[0]).toBe("小明 付 <b>600 TWD</b>");
+    expect(cardBody(expense({ description: null }))[0]).toBe("小明 付 <b>NT$600</b>");
   });
 
   it("puts the conversion on the headline", () => {
     const [headline] = cardBody(
       expense({ amount: 3000, currency: "JPY", converted: { amount: 612, currency: "TWD" } }),
     );
-    expect(headline).toBe("<b>晚餐</b>　小明 付 <b>3,000 JPY</b>（≈ 612 TWD）");
+    expect(headline).toBe("<b>晚餐</b>　小明 付 <b>¥3,000</b>（≈ NT$612）");
   });
 
   it("shows a share weight next to the person who has it", () => {
@@ -84,7 +84,7 @@ describe("cardBody", () => {
       }),
     );
     expect(lines).toEqual([
-      "<b>住宿</b>　小明、阿華 付 <b>5,000 TWD</b>",
+      "<b>住宿</b>　小明、阿華 付 <b>NT$5,000</b>",
       "・小明 付 3,000，分 1,250",
       "・阿華 付 2,000，分 1,250",
       "・Amy 分 1,250",
@@ -114,7 +114,7 @@ describe("cardBody", () => {
       }),
     );
     expect(lines[0]).toBe(
-      '<b>&lt;b&gt;x&lt;/b&gt;</b>　<a href="tg://user?id=99">&lt;i&gt;</a> 付 <b>600 TWD</b>',
+      '<b>&lt;b&gt;x&lt;/b&gt;</b>　<a href="tg://user?id=99">&lt;i&gt;</a> 付 <b>NT$600</b>',
     );
   });
 

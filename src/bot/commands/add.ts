@@ -21,7 +21,7 @@ import { clientEnv } from "@/lib/env";
 import { spentAtForNow } from "@/lib/fx";
 import { ensureGroupRate } from "@/lib/group-rate-auto";
 import { labelUser } from "@/lib/label";
-import { fmtGrouped } from "@/lib/money";
+import { fmtGrouped, formatMoney } from "@/lib/money";
 import {
   ADD_USAGE,
   evalAmountExpr,
@@ -332,7 +332,10 @@ export async function privateAdd(ctx: BotContext & { dbUser: NonNullable<BotCont
   }
 
   const desc = parsed.description ? `${escapeHtml(parsed.description)}　` : "";
-  const money = `${fmtGrouped(parsed.amount)}${parsed.currency ? ` ${parsed.currency}` : ""}`;
+  // No currency typed: the group (and so its settlement currency) isn't picked yet.
+  const money = parsed.currency
+    ? formatMoney(parsed.amount, parsed.currency)
+    : fmtGrouped(parsed.amount);
   const group = await pickGroup(ctx, "add", `<b>${desc}${money}</b> 要記到哪個群組？`);
   if (group) await handleAddParsed(ctx, parsed, [], { group });
 }

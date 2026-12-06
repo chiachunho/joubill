@@ -1,6 +1,6 @@
 import { viaText } from "@/lib/app-ui";
 import { labelUser } from "@/lib/label";
-import { fmtGrouped } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import type { PushAction } from "@/lib/push-plan";
 import { openedFromPush } from "@/lib/pwa";
 import { diffRecords, type RecordSnapshot } from "@/lib/record-audit";
@@ -9,7 +9,7 @@ import { expenseEditPath } from "@/lib/record-path";
 
 /**
  * The text of one push notification, written for the person receiving it (issue #67): 你分
- * 3,000 JPY, not "A, B and C split it". Pure and plain text (a notification renders no
+ * ¥3,000, not "A, B and C split it". Pure and plain text (a notification renders no
  * HTML), so it is unit-tested and needs no escaping.
  *
  * The payload's shape is read by `public/sw.js`: `{ title, body, url, tag }`.
@@ -67,20 +67,20 @@ export function recordPushUrl(
 }
 
 function money(amount: number, currency: string): string {
-  return `${fmtGrouped(amount)} ${currency}`;
+  return formatMoney(amount, currency);
 }
 
 function legOf(legs: NoticeLeg[], userId: number): NoticeLeg | undefined {
   return legs.find((leg) => leg.user.userId === userId);
 }
 
-/** 「燒肉晚餐」12,000 JPY, or 一筆 12,000 JPY when there is no description. */
+/** 「燒肉晚餐」¥12,000, or 一筆 ¥12,000 when there is no description. */
 function what(record: NoticeRecord): string {
   const amount = money(record.amount, record.currency);
   return record.description ? `「${record.description}」${amount}` : `一筆 ${amount}`;
 }
 
-/** ，你分 3,000 JPY / ，記你付了 … — the recipient's own part, when they have one. */
+/** ，你分 ¥3,000 / ，記你付了 … — the recipient's own part, when they have one. */
 function yourPart(record: NoticeRecord, recipientId: number): string {
   if (record.type === "refund") {
     const back = legOf(record.payers, recipientId);
@@ -93,7 +93,7 @@ function yourPart(record: NoticeRecord, recipientId: number): string {
   return "";
 }
 
-/** "小明 還你 4,500 TWD" / "小明 還 阿花 4,500 TWD", with 你 for the recipient. */
+/** "小明 還你 NT$4,500" / "小明 還 阿花 NT$4,500", with 你 for the recipient. */
 function transfer(record: NoticeRecord, recipientId: number): string {
   const from = record.payers[0]?.user ?? null;
   const to = record.splits[0]?.user ?? null;

@@ -581,7 +581,7 @@ test.describe("結算方式 in the App", () => {
       await save.click();
       // Saved: straight to the group page, which lists each balance's make-up.
       await expect(page).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}$`));
-      await expect(page.getByText("150 TWD + 100 HKD", { exact: true })).toBeVisible();
+      await expect(page.getByText("NT$150 + HK$100", { exact: true })).toBeVisible();
       await expect
         .poll(async () => (await groupRates(dbPool, seeded.groupId)).map((r) => r.base))
         .toEqual(["HKD"]);
@@ -641,7 +641,7 @@ test.describe("結算方式 in the App", () => {
 
     await page.goto(`/app/groups/${seeded.groupId}/expenses/${id}/edit`);
     // The partner's line under the exact split reads the same, so take the first.
-    await expect(page.getByText("≈ 4000.00 TWD", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("≈ NT$4,000", { exact: true }).first()).toBeVisible();
     await expect(page.getByText(/匯率（1 GBP/)).toHaveCount(0);
     await page.getByRole("link", { name: "修改匯率" }).click();
     await expect(page).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}/settings/rates$`));

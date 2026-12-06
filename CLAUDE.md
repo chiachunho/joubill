@@ -165,6 +165,14 @@ The inventory for the bot side of "What to share, and what to leave duplicated" 
   red `danger` only for what deletes or detaches (⊗ 刪除, ✗ 解除綁定, ✓ 同意刪除),
   blue `primary` for 開啟揪帳 / ⊕ 加到群組 and the current choice in a picker; green is
   never used. `GROUP_ONLY` is the one reply to a group-only command in a private chat.
+- `src/lib/money.ts` — `formatMoney` and `CURRENCY_SYMBOLS` (issue #217): every
+  amount a person reads, in the App, the bot, a push or the audit log, is written
+  as symbol + amount (`NT$1,200`, `¥333.34`, `-US$33.50`), never `1,200 TWD` and
+  never through `toFixed` / `toLocaleString` at the call site. `parseAdd.ts` builds
+  its prefix symbols from the same table, so whatever is shown can be typed back
+  into `/add`; `money.test.ts` round-trips every currency. Machine-readable output
+  (CSV, beancount, MCP, DB writes) keeps codes and plain numbers, and text that
+  names a currency rather than an amount (pickers, 「1 JPY =」) keeps the code.
 - `src/lib/group-delete-notice.ts` — the group-deletion request message, its
   outcomes and its callback data, shared by `DELETE /api/groups/[id]`, the
   `delete-request` route and the bot's buttons (the route used to keep its own copy
