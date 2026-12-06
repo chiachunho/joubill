@@ -193,10 +193,10 @@ describe("old-record questions (issue #208)", () => {
     expect(groupTitle(kept, "pinned")).toBe("自己填過匯率的（保留各幣別時暫停）");
   });
 
-  it("writes the old rate into 「不變」 and the new one into 「改用」", () => {
+  it("writes the old rate into 「固定在」 and the new one into 「改用」", () => {
     const c = { auto: 2, pinned: 1 };
     expect(oldRecordOptionText(change, c, "followers", "keep")).toEqual({
-      label: "不變，固定在 0.21",
+      label: "固定在 0.21",
       hint: "之後再改 JPY 匯率，這 2 筆也不會跟著變。",
     });
     expect(oldRecordOptionText(change, c, "followers", "change")).toEqual({
@@ -204,14 +204,14 @@ describe("old-record questions (issue #208)", () => {
       hint: "之後再改 JPY 匯率，會繼續跟著變。",
     });
     expect(oldRecordOptionText(added, c, "followers", "keep").label).toBe(
-      "不變，固定在各自那天的市場匯率",
+      "固定在各自那天的市場匯率",
     );
     expect(oldRecordOptionText(deleted, c, "followers", "change")).toEqual({
       label: "改用當天市場匯率",
       hint: "每筆照它那天的市場匯率換算。",
     });
     expect(oldRecordOptionText(change, c, "pinned", "keep")).toEqual({
-      label: "不變，照紀錄上的匯率",
+      label: "保留紀錄上的匯率",
     });
     expect(oldRecordOptionText(change, c, "pinned", "change")).toEqual({
       label: "改用 0.22",
@@ -222,11 +222,11 @@ describe("old-record questions (issue #208)", () => {
   it("offers the paused own rates back on a switch back", () => {
     const c = { auto: 3, pinned: 1 };
     expect(oldRecordOptionText(kept, c, "pinned", "keep")).toEqual({
-      label: "不變，繼續用 0.21",
+      label: "繼續用 0.21",
       hint: "紀錄上原本填的匯率會清掉，動態紀錄查得到原本的數字。",
     });
     expect(oldRecordOptionText(dropped, c, "pinned", "keep")).toEqual({
-      label: "不變，固定在 0.024",
+      label: "固定在 0.024",
       hint: "紀錄上原本填的匯率會換成 0.024，動態紀錄查得到原本的數字。",
     });
     expect(oldRecordOptionText(dropped, c, "pinned", "change").label).toBe("恢復紀錄上的匯率");

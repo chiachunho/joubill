@@ -162,11 +162,11 @@ describe("GroupRatesPage", () => {
     const jpy = await screen.findByRole("group", { name: "JPY 0.22 → 0.23" });
     const jpyFollowers = within(jpy).getByRole("group", { name: /^跟著群組匯率的\s*9 筆/ });
     const jpyPinned = within(jpy).getByRole("group", { name: /^自己填過匯率的\s*3 筆/ });
-    expect(within(jpyFollowers).getByRole("radio", { name: /^不變，固定在 0.22/ })).toBeChecked();
+    expect(within(jpyFollowers).getByRole("radio", { name: /^固定在 0.22/ })).toBeChecked();
     expect(within(jpyFollowers).getByRole("radio", { name: /^改用 0.23/ })).not.toBeChecked();
-    expect(within(jpyPinned).getByRole("radio", { name: /^不變，照紀錄上的匯率/ })).toBeChecked();
+    expect(within(jpyPinned).getByRole("radio", { name: /^保留紀錄上的匯率/ })).toBeChecked();
     const krw = screen.getByRole("group", { name: "KRW 刪除自訂匯率 0.024" });
-    expect(within(krw).getByRole("radio", { name: /^不變，固定在 0.024/ })).toBeChecked();
+    expect(within(krw).getByRole("radio", { name: /^固定在 0.024/ })).toBeChecked();
     expect(within(krw).getByRole("radio", { name: /^改用當天市場匯率/ })).not.toBeChecked();
     expect(within(krw).queryByRole("group", { name: /^自己填過匯率的/ })).not.toBeInTheDocument();
 
@@ -562,7 +562,7 @@ describe("GroupRatesPage: under 保留各幣別", () => {
     const pinned = within(jpy).getByRole("group", {
       name: /^自己填過匯率的（保留各幣別時暫停）\s*2 筆/,
     });
-    expect(within(pinned).getByRole("radio", { name: /^不變，繼續用 0.22/ })).toBeChecked();
+    expect(within(pinned).getByRole("radio", { name: /^繼續用 0.22/ })).toBeChecked();
     await waitFor(() =>
       expect(previewBodiesOf(request).at(-1)).toEqual({
         settlementMode: "merged",
@@ -607,10 +607,10 @@ describe("GroupRatesPage: under 保留各幣別", () => {
 
     const jpy = await screen.findByRole("group", { name: "JPY 刪除自訂匯率 0.22" });
     const followers = within(jpy).getByRole("group", { name: /^跟著群組匯率的\s*6 筆/ });
-    expect(within(followers).getByRole("radio", { name: /^不變，固定在 0.22/ })).toBeChecked();
+    expect(within(followers).getByRole("radio", { name: /^固定在 0.22/ })).toBeChecked();
     expect(within(followers).getByRole("radio", { name: /^改用當天市場匯率/ })).not.toBeChecked();
     const pinned = within(jpy).getByRole("group", { name: /^自己填過匯率的/ });
-    expect(within(pinned).getByRole("radio", { name: /^不變，固定在 0.22/ })).toBeChecked();
+    expect(within(pinned).getByRole("radio", { name: /^固定在 0.22/ })).toBeChecked();
 
     const save = screen.getByRole("button", { name: "儲存" });
     await waitFor(() => expect(save).toBeEnabled());

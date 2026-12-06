@@ -543,7 +543,7 @@ export async function previewSettlementChange(
   const backToMerged = from.settlementMode === "per_currency" && to.settlementMode === "merged";
   const old = plan.oldRecords;
   const keepFollowers = old.filter((o) => o.followers === "keep").map((o) => o.base);
-  // On a switch back 「不變」 keeps the paused own rates out (they convert as now); otherwise
+  // On a switch back 固定在 / 繼續用 keeps the paused own rates out (they convert as now); otherwise
   // 「改用」 clears them.
   const keepPinned = backToMerged ? old.filter((o) => o.pinned === "keep").map((o) => o.base) : [];
   const clearedByChoice = backToMerged

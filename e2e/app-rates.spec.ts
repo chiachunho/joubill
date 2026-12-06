@@ -9,9 +9,9 @@ import { addExpense } from "./helpers";
 
 // Issues #195 / #196: 貨幣與匯率 is saved by one 儲存, and a custom rate is edited in its own line.
 // Issue #208: a change that touches old records asks 舊紀錄要用哪個匯率 for each currency, one
-// question per group of records: 跟著群組匯率的 (records without their own rate: 不變 pins them at
-// the old rate, 改用 lets them follow) and 自己填過匯率的 (不變 leaves their rate, 改用 clears it).
-// Both default to 不變.
+// question per group of records: 跟著群組匯率的 (records without their own rate: 固定在 pins them at
+// the old rate, 改用 lets them follow) and 自己填過匯率的 (保留紀錄上的匯率 leaves their rate, 改用 clears it).
+// Both default to keeping what the records use now.
 //
 // Every case starts from a saved group rate, so a lock freezes records at that rate and never
 // needs a market rate from the network.
@@ -99,7 +99,7 @@ test.describe("Custom rates, edited in the list", () => {
 
   for (const all of [false, true]) {
     test(`a changed rate ${all ? "re-converts" : "leaves"} old records with ${
-      all ? "改用" : "the default 不變"
+      all ? "改用" : "the default 固定在"
     }`, async ({ authedPage, seeded, dbPool }) => {
       await putRate(authedPage.request, seeded.groupId, "JPY", 0.2);
       const expenseId = await addForeign(authedPage.request, seeded, "JPY");
@@ -109,7 +109,7 @@ test.describe("Custom rates, edited in the list", () => {
       await expect(authedPage.getByText("舊紀錄要用哪個匯率")).toBeVisible();
       const jpy = oldRecords(authedPage, "JPY 0.2 → 0.22");
       const followers = question(jpy, FOLLOWERS);
-      await expect(followers.getByRole("radio", { name: /^不變，固定在 0\.2/ })).toBeChecked();
+      await expect(followers.getByRole("radio", { name: /^固定在 0\.2/ })).toBeChecked();
       // No record has its own rate: that question isn't asked.
       await expect(question(jpy, PINNED)).toHaveCount(0);
       if (all) await followers.getByRole("radio", { name: /^改用 0\.22/ }).check();
@@ -200,7 +200,7 @@ test.describe("Custom rates, edited in the list", () => {
       .check();
     await expect(
       question(oldRecords(authedPage, "JPY 0.2 → 0.22"), FOLLOWERS).getByRole("radio", {
-        name: /^不變/,
+        name: /^固定在/,
       }),
     ).toBeChecked();
     await save(authedPage);
@@ -239,7 +239,7 @@ test.describe("Custom rates, edited in the list", () => {
 
       await authedPage.getByRole("button", { name: "刪除 JPY 自訂匯率" }).click();
       const options = question(oldRecords(authedPage, "JPY 刪除自訂匯率 0.2"), FOLLOWERS);
-      await expect(options.getByRole("radio", { name: /^不變，固定在 0\.2/ })).toBeChecked();
+      await expect(options.getByRole("radio", { name: /^固定在 0\.2/ })).toBeChecked();
       if (all) await options.getByRole("radio", { name: /^改用當天市場匯率/ }).check();
       await save(authedPage);
 

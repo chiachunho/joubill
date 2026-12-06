@@ -307,7 +307,7 @@ export function groupTitle(q: OldRateQuestion, group: "followers" | "pinned"): s
 
 /**
  * One option of a group (issue #208): its label and the grey line saying what it does. Every
- * group defaults to 「不變」, which keeps each record converting at what it uses now.
+ * group defaults to keeping (「固定在」 / 「保留」), which keeps each record converting at what it uses now.
  */
 export function oldRecordOptionText(
   q: OldRateQuestion,
@@ -320,7 +320,7 @@ export function oldRecordOptionText(
   if (group === "followers") {
     if (choice === "keep") {
       return {
-        label: `不變，固定在${q.from === null ? "" : " "}${now}`,
+        label: `固定在${q.from === null ? "" : " "}${now}`,
         hint:
           q.from === null
             ? `每筆記下它那天的市場匯率，之後再改 ${q.base} 匯率也不會跟著變。`
@@ -335,7 +335,7 @@ export function oldRecordOptionText(
   }
   if (!q.switchBack) {
     return choice === "keep"
-      ? { label: "不變，照紀錄上的匯率" }
+      ? { label: "保留紀錄上的匯率" }
       : {
           label: `改用${q.to === null ? "" : " "}${target}`,
           hint: "紀錄上的匯率會清掉，動態紀錄查得到原本的數字。",
@@ -346,12 +346,12 @@ export function oldRecordOptionText(
   }
   if (sameRate(q) && q.from !== null) {
     return {
-      label: `不變，繼續用 ${now}`,
+      label: `繼續用 ${now}`,
       hint: "紀錄上原本填的匯率會清掉，動態紀錄查得到原本的數字。",
     };
   }
   return {
-    label: `不變，固定在${q.from === null ? "" : " "}${now}`,
+    label: `固定在${q.from === null ? "" : " "}${now}`,
     hint: `紀錄上原本填的匯率會換成${q.from === null ? "那天的市場匯率" : ` ${now}`}，動態紀錄查得到原本的數字。`,
   };
 }
