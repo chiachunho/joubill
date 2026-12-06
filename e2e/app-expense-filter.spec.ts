@@ -137,7 +137,8 @@ test.describe("Record list filter", () => {
     // Open the record and come back: still filtered.
     await authedPage.getByText(description).click();
     await expect(authedPage).toHaveURL(/\/expenses\/\d+\/edit/);
-    await authedPage.getByRole("link", { name: "返回" }).click();
+    await authedPage.getByRole("button", { name: "返回" }).click();
+    await expect(authedPage).toHaveURL(new RegExp(`${groupPath}$`));
     await expect(authedPage.getByRole("button", { name: "移除篩選：JPY" })).toBeVisible();
 
     // A reload keeps it too.
