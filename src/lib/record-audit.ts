@@ -1,6 +1,6 @@
 import { isDay, snapshotDay } from "@/lib/day";
 import { labelUser } from "@/lib/label";
-import { fmtGrouped, formatMoney } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import {
   type NoticeLeg,
   type NoticeRecord,
@@ -303,9 +303,21 @@ function distributionUnchanged(
   });
 }
 
-/** "Alice 600、Bob 400" — names alone cannot show a redistribution. */
-function legAmounts(legs: NoticeLeg[]): string {
-  return legs.map((l) => `${labelUser(l.user)} ${fmtGrouped(l.amount)}`).join("、");
+/** "Alice NT$600、Bob NT$400" — names alone cannot show a redistribution. */
+function legAmounts(legs: NoticeLeg[], currency: string): string {
+  return legs.map((l) => `${labelUser(l.user)} ${formatMoney(l.amount, currency)}`).join("、");
+}
+
+/**
+ * Whether each person's amount is the same number on both sides. A change of currency
+ * alone is the 金額 row; without this check the legs, written with symbols, would read as
+ * changed too ("Alice NT$1,200 → Alice ¥1,200"). The rows were compared as bare numbers
+ * before the symbols, so this keeps what gets a row exactly as it was.
+ */
+function sameLegAmounts(before: NoticeLeg[], after: NoticeLeg[]): boolean {
+  const cents = (legs: NoticeLeg[]) =>
+    legs.map((l) => `${labelUser(l.user)}:${Math.round(l.amount * 100)}`).join("、");
+  return cents(before) === cents(after);
 }
 
 function dateLabel(spentAt: string): string {
@@ -372,27 +384,35 @@ export function diffRecords(before: RecordSnapshot, after: RecordSnapshot): Chan
     });
   }
 
-  if (!distributionUnchanged(before.payers, after.payers, before.amount, after.amount)) {
+  if (
+    !distributionUnchanged(before.payers, after.payers, before.amount, after.amount) &&
+    !sameLegAmounts(before.payers, after.payers)
+  ) {
     // Who paid, when the people changed; how much each paid, when they didn't.
     const detail = membershipDetail(before.payers, after.payers);
     out.push({
       key: "payers",
       // A refund's payers are the people it is shared back to.
       label: after.type === "refund" ? "分回" : "付款人",
-      before: detail ? legNames(before.payers).join("、") : legAmounts(before.payers),
-      after: detail ? legNames(after.payers).join("、") : legAmounts(after.payers),
+      before: detail
+        ? legNames(before.payers).join("、")
+        : legAmounts(before.payers, before.currency),
+      after: detail ? legNames(after.payers).join("、") : legAmounts(after.payers, after.currency),
       ...(detail ? { detail } : {}),
     });
   }
 
-  if (!distributionUnchanged(before.splits, after.splits, before.amount, after.amount)) {
+  if (
+    !distributionUnchanged(before.splits, after.splits, before.amount, after.amount) &&
+    !sameLegAmounts(before.splits, after.splits)
+  ) {
     const detail = membershipDetail(before.splits, after.splits);
     out.push({
       key: "splits",
       // A refund's sole split is the person it was paid out to.
       label: after.type === "refund" ? "收款人" : "分帳",
-      before: detail ? `${before.splits.length} 人` : legAmounts(before.splits),
-      after: detail ? `${after.splits.length} 人` : legAmounts(after.splits),
+      before: detail ? `${before.splits.length} 人` : legAmounts(before.splits, before.currency),
+      after: detail ? `${after.splits.length} 人` : legAmounts(after.splits, after.currency),
       ...(detail ? { detail } : {}),
     });
   }

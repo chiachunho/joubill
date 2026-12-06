@@ -135,8 +135,8 @@ describe("diffRecords", () => {
     // Amounts, not "2 人 → 2 人", which would say nothing.
     expect(change).toMatchObject({
       key: "splits",
-      before: "Alice 600、Bob 600",
-      after: "Alice 900、Bob 300",
+      before: "Alice NT$600、Bob NT$600",
+      after: "Alice NT$900、Bob NT$300",
     });
   });
 
@@ -256,8 +256,8 @@ describe("diffRecords — the field shapes that had no coverage", () => {
     const [change] = diffRecords(before, after);
     expect(change).toMatchObject({
       key: "payers",
-      before: "Alice 1,200、Bob 0",
-      after: "Alice 200、Bob 1,000",
+      before: "Alice NT$1,200、Bob NT$0",
+      after: "Alice NT$200、Bob NT$1,000",
     });
     expect(change.detail).toBeUndefined();
   });

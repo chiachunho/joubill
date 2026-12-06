@@ -1,6 +1,6 @@
 import { viaText } from "@/lib/app-ui";
 import { labelUser, type Profile } from "@/lib/label";
-import { fmtGrouped, formatMoney } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import { escapeHtml, mention } from "@/lib/telegram-html";
 
 /**
@@ -104,8 +104,8 @@ export function formatSettlementNotice(
  * The group notice for a refund:
  *
  *   <b>藥妝 退稅</b>　小明 收到 <b>¥1,000</b>
- *   ・小明 333.33
- *   ・小華 333.34
+ *   ・小明 ¥333.33
+ *   ・小華 ¥333.34
  *
  * The lines are what each person gets back. Never an emoji, by decision (issue #178).
  */
@@ -117,7 +117,8 @@ export function formatRefundNotice(
   const desc = record.description ? `<b>${escapeHtml(record.description)}</b>　` : "";
   const who = to ? `${nameOf(to)} 收到 ` : "";
   const lines = [`${desc}${who}<b>${money(record)}</b>`];
-  for (const p of record.payers) lines.push(`・${nameOf(p.user)} ${fmtGrouped(p.amount)}`);
+  for (const p of record.payers)
+    lines.push(`・${nameOf(p.user)} ${formatMoney(p.amount, record.currency)}`);
   const note = formatNoteLine(record.note);
   if (note) lines.push(note);
   if (mcp) lines.push(formatMcpLine(mcp.creator, mcp.via));

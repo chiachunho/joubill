@@ -160,7 +160,7 @@ describe("refund wording", () => {
     const text = formatRefundNotice(record);
     expect(text).toContain("<b>藥妝 退稅</b>");
     expect(text).toContain("小明 收到 <b>¥1,000</b>");
-    expect(text).toContain("・小華 333.34");
+    expect(text).toContain("・小華 ¥333.34");
     expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 

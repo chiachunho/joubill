@@ -107,7 +107,7 @@ export function LifeDemo() {
                   {PEOPLE.map((p) => (
                     <span key={p} className="block">
                       ・<span className="text-primary">{p}</span>{" "}
-                      <span className="num">{stage.share}</span>
+                      <span className="num">NT${stage.share}</span>
                     </span>
                   ))}
                 </Bubble>
