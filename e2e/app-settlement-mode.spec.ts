@@ -613,7 +613,7 @@ test.describe("結算方式 in the App", () => {
     await expect(page.getByRole("textbox", { name: "1 EUR 換多少 TWD" })).toBeEnabled();
     const chf = page.getByRole("group", { name: "EUR 40 留著", exact: true });
     const paused = chf.getByRole("group", { name: /^自己填過匯率的（保留各幣別時暫停）/ });
-    await expect(paused.getByRole("radio", { name: /^不變，繼續用 40/ })).toBeChecked();
+    await expect(paused.getByRole("radio", { name: /^繼續用 40/ })).toBeChecked();
     await paused.getByRole("radio", { name: /^恢復紀錄上的匯率/ }).check();
 
     const save = page.getByRole("button", { name: "儲存" });

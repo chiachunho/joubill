@@ -90,7 +90,7 @@ export type GroupRateContext = {
    */
   clearedPins?: ReadonlySet<string>;
   /**
-   * Preview only (issue #208): records a save leaves converting as they do now (「不變」 in
+   * Preview only (issue #208): records a save leaves converting as they do now (固定在 / 保留 in
    * 舊紀錄要用哪個匯率), by currency: `followers` for records without a rate of their own for the
    * quote, `pinned` for those with one. They resolve with `before`, the group's context today.
    */
