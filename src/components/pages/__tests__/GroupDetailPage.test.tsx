@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GroupDetailPage } from "@/components/pages/GroupDetailPage";
@@ -124,6 +124,15 @@ describe("GroupDetailPage: 保留各幣別", () => {
         ],
       },
     ],
+  });
+
+  it("says who receives and who pays, in the settlement currency, without a sign", async () => {
+    await renderPage(fakePlatform("/app"), pageRequest());
+    const section = screen.getByRole("region", { name: "餘額" });
+    expect(within(section).getByText("應收")).toBeInTheDocument();
+    expect(within(section).getByText("應付")).toBeInTheDocument();
+    expect(within(section).getAllByText("TWD")).toHaveLength(2);
+    expect(within(section).queryByText(/[+-]\s*50/)).not.toBeInTheDocument();
   });
 
   it("lists what each balance is made of, per currency", async () => {
