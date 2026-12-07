@@ -284,7 +284,7 @@ export function marketRate(
 
 /**
  * The full rate-resolution priority chain for one record (expense or
- * settlement leg): per-record pinned rate > group custom rate (overrides) >
+ * settlement leg): archived rate > per-record pinned rate > group custom rate (overrides) >
  * cached market rate as of the record's own date. All balance/stats
  * conversions must go through this so the priority order lives in one place.
  *
@@ -295,11 +295,20 @@ export function marketRate(
  * market rate, like any rate-less pair.
  */
 export async function resolveRate(
-  record: { currency: string; fxRate: string | number | null; fxQuote: string | null },
+  record: {
+    currency: string;
+    fxRate: string | number | null;
+    fxQuote: string | null;
+    archivedRate?: string | number | null;
+  },
   quote: string,
   day: string,
   ctx: GroupRateContext,
 ): Promise<number> {
+  // An archived record (封存, issue #210) converts at the rate frozen when it was archived,
+  // into the archive's settlement currency; nothing about the group today moves it. `quote`
+  // is that currency whenever an archive is read.
+  if (record.archivedRate != null) return n(record.archivedRate);
   const frozen = ctx.frozen;
   if (frozen) {
     const group = pinnedRate(record, quote) != null ? frozen.pinned : frozen.followers;

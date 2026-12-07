@@ -8,6 +8,7 @@ import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { dayInZone, isDay, todayIn } from "@/lib/day";
 import { loadGroupRateContext, resolveRate } from "@/lib/fx";
+import { currentLedger } from "@/lib/ledger";
 import { n } from "@/lib/money";
 import { requireId } from "@/lib/route-params";
 import {
@@ -94,11 +95,11 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
       db
         .select({ earliest: min(expenses.spentAt) })
         .from(expenses)
-        .where(eq(expenses.groupId, groupId)),
+        .where(currentLedger(groupId)),
       db
         .select({ earliest: min(expenses.spentAt) })
         .from(expenses)
-        .where(and(eq(expenses.groupId, groupId), eq(expenses.type, "expense"))),
+        .where(and(currentLedger(groupId), eq(expenses.type, "expense"))),
     ]);
     effectiveFrom = earliestAny?.earliest ?? dayInZone(group.createdAt, rateCtx.timeZone);
     // A record can be future-dated (no validation prevents it) — if the
@@ -169,7 +170,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
         .from(expenses)
         .where(
           and(
-            eq(expenses.groupId, groupId),
+            currentLedger(groupId),
             eq(expenses.type, "expense"),
             gte(expenses.spentAt, monthlyQueryStart),
             lte(expenses.spentAt, resolvedTo),
@@ -187,7 +188,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
         .innerJoin(expenses, eq(expenses.id, expenseSplits.expenseId))
         .where(
           and(
-            eq(expenses.groupId, groupId),
+            currentLedger(groupId),
             eq(expenses.type, "expense"),
             eq(expenseSplits.debtorId, selectedUserId),
             gte(expenses.spentAt, monthlyQueryStart),
@@ -212,7 +213,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
         .innerJoin(users, eq(users.id, expensePayers.payerId))
         .where(
           and(
-            eq(expenses.groupId, groupId),
+            currentLedger(groupId),
             eq(expenses.type, "expense"),
             gte(expenses.spentAt, monthlyQueryStart),
             lte(expenses.spentAt, resolvedTo),
@@ -233,7 +234,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
         .innerJoin(expenses, eq(expenses.id, expensePayers.expenseId))
         .where(
           and(
-            eq(expenses.groupId, groupId),
+            currentLedger(groupId),
             eq(expensePayers.payerId, selectedUserId),
             lte(expenses.spentAt, resolvedTo),
           ),
@@ -250,7 +251,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
         .innerJoin(expenses, eq(expenses.id, expenseSplits.expenseId))
         .where(
           and(
-            eq(expenses.groupId, groupId),
+            currentLedger(groupId),
             eq(expenseSplits.debtorId, selectedUserId),
             lte(expenses.spentAt, resolvedTo),
           ),
@@ -262,7 +263,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   // payer leg). Same window as the expense rows. The ranking stays who fronted money.
   const neg = <T extends { amount: string }>(r: T): T => ({ ...r, amount: String(-n(r.amount)) });
   const refundWindow = and(
-    eq(expenses.groupId, groupId),
+    currentLedger(groupId),
     eq(expenses.type, "refund"),
     gte(expenses.spentAt, monthlyQueryStart),
     lte(expenses.spentAt, resolvedTo),

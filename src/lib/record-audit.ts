@@ -41,6 +41,9 @@ export const AUDIT_ACTIONS = [
   "settlement_currency_changed",
   "group_rate_created",
   "rate_pins_cleared",
+  "ledger_archived",
+  "archives_merged",
+  "archive_renamed",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 /**
@@ -192,7 +195,18 @@ export type GroupEventPayload =
       keptId: number;
       keptName: string;
       recordIds: number[];
-    };
+    }
+  /** 封存 (issue #210): records moved out of the current ledger into a new archive. */
+  | { kind: "ledgerArchived"; archiveId: number; name: string; recordIds: number[] }
+  /** Archive `fromName` folded into `archiveId` (`name`); `recordIds` are the ones that moved. */
+  | {
+      kind: "archivesMerged";
+      archiveId: number;
+      name: string;
+      fromName: string;
+      recordIds: number[];
+    }
+  | { kind: "archiveRenamed"; archiveId: number; from: string; to: string };
 
 export function isGroupEventPayload(value: unknown): value is GroupEventPayload {
   const kind =
@@ -210,7 +224,10 @@ export function isGroupEventPayload(value: unknown): value is GroupEventPayload 
     kind === "settlementCurrencyChanged" ||
     kind === "groupRateCreated" ||
     kind === "memberClaimed" ||
-    kind === "accountMerged"
+    kind === "accountMerged" ||
+    kind === "ledgerArchived" ||
+    kind === "archivesMerged" ||
+    kind === "archiveRenamed"
   );
 }
 
@@ -474,6 +491,12 @@ export type HeadingInput = {
     rateBase?: string;
     rateQuote?: string;
     rate?: number;
+    /** 'ledger_archived' / 'archives_merged' / 'archive_renamed' (封存): the archive, its
+     *  name now, the name folded in or replaced, and how many records it took. */
+    archiveId?: number;
+    archiveName?: string;
+    archiveFrom?: string;
+    archivedCount?: number;
   } | null;
 };
 
@@ -551,6 +574,24 @@ export function changeHeading(entry: HeadingInput, withRecordName: boolean): str
       return entry.groupEvent?.claimedName
         ? `把帳號 ${entry.groupEvent.claimedName} 併入自己的帳號`
         : "合併了兩個帳號";
+    case "ledger_archived": {
+      const e = entry.groupEvent;
+      return e?.archiveName
+        ? `把 ${e.archivedCount ?? 0} 筆紀錄封存成「${e.archiveName}」`
+        : "封存了紀錄";
+    }
+    case "archives_merged": {
+      const e = entry.groupEvent;
+      return e?.archiveName && e.archiveFrom
+        ? `把「${e.archiveFrom}」合併進「${e.archiveName}」`
+        : "合併了兩本封存的帳";
+    }
+    case "archive_renamed": {
+      const e = entry.groupEvent;
+      return e?.archiveName && e.archiveFrom
+        ? `把封存的帳「${e.archiveFrom}」改名為「${e.archiveName}」`
+        : "改了封存的帳的名稱";
+    }
     case "rate_pins_cleared": {
       if (entry.pinsCleared?.cause === "settlement_currency_changed") {
         return "改結算貨幣，清掉了單筆匯率";

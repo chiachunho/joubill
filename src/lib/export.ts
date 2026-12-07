@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 
 import { db } from "@/db";
 import { expensePayers, expenses, expenseSplits, groups, users } from "@/db/schema";
+import { currentLedger } from "@/lib/ledger";
 import { RECORD_KIND_LABEL, type RecordKind, recordKind } from "@/lib/record-notice";
 
 import { buildCsv, type CsvCell, exportFilename, formatLegs, formatUtcMinute } from "./csv";
@@ -116,7 +117,7 @@ export async function loadGroupRecords(
   const rows = await db
     .select()
     .from(expenses)
-    .where(where ? and(eq(expenses.groupId, groupId), where) : eq(expenses.groupId, groupId))
+    .where(where ? and(currentLedger(groupId), where) : currentLedger(groupId))
     .orderBy(asc(expenses.spentAt), asc(expenses.id));
   const ids = rows.map((r) => r.id);
 

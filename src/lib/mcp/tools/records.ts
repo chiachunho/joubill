@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { expensePayers, expenses, expenseSplits } from "@/db/schema";
 import type { McpAuth } from "@/lib/auth/mcp";
 import { encodeExpenseCursor, EXPENSES_PAGE_SIZE, parseExpenseCursor } from "@/lib/expense-cursor";
+import { anyLedger, currentLedger } from "@/lib/ledger";
 import { n } from "@/lib/money";
 import { daySchema, idSchema } from "@/lib/zod";
 
@@ -37,7 +38,7 @@ export async function loadMcpRecords(groupId: number, ids: number[], labels: Lab
         updatedAt: expenses.updatedAt,
       })
       .from(expenses)
-      .where(and(eq(expenses.groupId, groupId), inArray(expenses.id, ids))),
+      .where(and(anyLedger(groupId), inArray(expenses.id, ids))),
     // Entry order, not whatever order the heap returns: `update_record` rebuilds an equal split
     // from these rows, and which person gets the odd cent follows their order.
     db
@@ -131,7 +132,7 @@ export function registerRecordTools(server: McpServer, auth: McpAuth) {
           .from(expenses)
           .where(
             and(
-              eq(expenses.groupId, args.groupId),
+              currentLedger(args.groupId),
               cursor
                 ? sql`(${expenses.spentAt}, ${expenses.id}) < (${cursor.spentAt}::date, ${cursor.id})`
                 : undefined,

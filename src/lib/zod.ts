@@ -353,6 +353,25 @@ export const groupTitleSchema = z
   .min(1, "請輸入群組名稱")
   .max(GROUP_TITLE_MAX, `群組名稱最多 ${GROUP_TITLE_MAX} 字`);
 
+/** The longest name an archive (封存, issue #210) may have. */
+export const ARCHIVE_NAME_MAX = 50;
+
+/** An archive's name. */
+export const archiveNameSchema = z
+  .string()
+  .trim()
+  .min(1, "請輸入名稱")
+  .max(ARCHIVE_NAME_MAX, `名稱最多 ${ARCHIVE_NAME_MAX} 字`);
+
+/** POST /api/groups/[id]/archives: the records to archive, and a name (default: the period). */
+export const createArchiveSchema = z.object({
+  recordIds: z.array(z.number().int().positive()).min(1).max(5000),
+  name: archiveNameSchema.optional(),
+});
+
+/** POST /api/groups/[id]/archives/[archiveId]/merge: the archive folded into this one. */
+export const mergeArchiveSchema = z.object({ fromArchiveId: z.number().int().positive() });
+
 /** POST /api/groups body: a group created on the web (no chat). */
 export const groupCreateSchema = z
   .object({

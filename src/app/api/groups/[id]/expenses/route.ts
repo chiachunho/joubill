@@ -3,11 +3,13 @@ import { NextResponse } from "next/server";
 
 import { db } from "@/db";
 import { expensePayers, expenseReceipts, expenses, expenseSplits, users } from "@/db/schema";
+import { archiveCurrency } from "@/lib/archives";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { encodeExpenseCursor, EXPENSES_PAGE_SIZE, parseExpenseCursor } from "@/lib/expense-cursor";
 import { isFilterActive, parseFilterParams } from "@/lib/expense-filter";
 import { filterConditions, loadExpenseSummary, loadFilterGroup } from "@/lib/expense-filter-db";
+import { ledgerOf } from "@/lib/ledger";
 import { n } from "@/lib/money";
 import { resolveReceiptFileIds } from "@/lib/receipts";
 import { createExpense } from "@/lib/records";
@@ -35,19 +37,28 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
     return NextResponse.json({ error: parsedFilter.error }, { status: 400 });
   }
   const query = parsedFilter.query;
+  // `archive=<id>` reads one archive (封存, issue #210) instead of the current ledger; its
+  // totals are in the archive's own settlement currency, at the rates frozen in it.
+  const rawArchive = searchParams.get("archive");
+  const archiveId = rawArchive != null ? requireId(rawArchive, "archive id") : null;
+  const archiveQuote = archiveId != null ? await archiveCurrency(groupId, archiveId) : null;
   const filtered = query.involvesMe || isFilterActive(query.filter);
   // The group's today (for 本月 / 上個月) and currency (for the totals) only matter filtered.
-  const group = filtered ? await loadFilterGroup(groupId) : null;
+  const loaded = filtered ? await loadFilterGroup(groupId) : null;
+  const group = loaded && {
+    ...loaded,
+    settlementCurrency: archiveQuote ?? loaded.settlementCurrency,
+  };
   const conditions = group
-    ? filterConditions(query, { groupId, userId: auth.user.id, today: group.today })
-    : [eq(expenses.groupId, groupId)];
+    ? filterConditions(query, { groupId, userId: auth.user.id, today: group.today, archiveId })
+    : [ledgerOf(groupId, archiveId)];
 
   // The total covers every record in the group (expenses and settlements, as the
   // list does), filtered or not, and is only needed once, so later pages skip the count;
   // so does the filtered summary.
   const totalQuery = cursor
     ? null
-    : db.select({ value: count() }).from(expenses).where(eq(expenses.groupId, groupId));
+    : db.select({ value: count() }).from(expenses).where(ledgerOf(groupId, archiveId));
   // The line under the list is for the panel's filter; 只看我的 alone gets none.
   const summaryQuery =
     cursor || !group || !isFilterActive(query.filter)
@@ -55,7 +66,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
       : // A failed summary costs the line, not the list (a missing rate only costs its totals).
         loadExpenseSummary(
           query,
-          { groupId, userId: auth.user.id, today: group.today },
+          { groupId, userId: auth.user.id, today: group.today, archiveId },
           group.settlementCurrency,
         ).catch((err: unknown) => {
           console.error("[expenses] summary", err);

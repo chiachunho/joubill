@@ -2,9 +2,15 @@ import { and, asc, eq } from "drizzle-orm";
 
 import { db } from "@/db";
 import { expensePayers, expenseReceipts, expenses, expenseSplits, type User } from "@/db/schema";
-import { BadRequestError, ConflictError, NotFoundError } from "@/lib/auth/errors";
+import {
+  ArchivedRecordError,
+  BadRequestError,
+  ConflictError,
+  NotFoundError,
+} from "@/lib/auth/errors";
 import { groupTimeZone, resolveRecordFx, spentAtForNow } from "@/lib/fx";
 import { ensureGroupRate, type NewGroupRate } from "@/lib/group-rate-auto";
+import { anyLedger } from "@/lib/ledger";
 import { n } from "@/lib/money";
 import { logCreated, logDeleted, logUpdated, type Tx } from "@/lib/record-mutation";
 import {
@@ -59,9 +65,7 @@ async function loadParent(exec: Tx | typeof db, groupId: number, expenseId: numb
       fxQuote: expenses.fxQuote,
     })
     .from(expenses)
-    .where(
-      and(eq(expenses.id, expenseId), eq(expenses.groupId, groupId), eq(expenses.type, "expense")),
-    );
+    .where(and(eq(expenses.id, expenseId), anyLedger(groupId), eq(expenses.type, "expense")));
   if (!row) return null;
   const [splits, payers] = await Promise.all([
     exec
@@ -122,13 +126,13 @@ function legs(id: number, amount: number, receivedBy: number, shares: RefundShar
 /** Locks an expense's row for the rest of the transaction; 404 when it is gone. */
 async function lockParent(tx: Tx, groupId: number, expenseId: number): Promise<void> {
   const [row] = await tx
-    .select({ id: expenses.id })
+    .select({ id: expenses.id, archiveId: expenses.archiveId })
     .from(expenses)
-    .where(
-      and(eq(expenses.id, expenseId), eq(expenses.groupId, groupId), eq(expenses.type, "expense")),
-    )
+    .where(and(eq(expenses.id, expenseId), anyLedger(groupId), eq(expenses.type, "expense")))
     .for("update");
   if (!row) throw new NotFoundError("expense not found");
+  // A refund on an archived expense would land in the current ledger and unbalance it.
+  if (row.archiveId != null) throw new ArchivedRecordError();
 }
 
 /**
@@ -226,9 +230,7 @@ export async function refundParentId(groupId: number, refundId: number): Promise
   const [row] = await db
     .select({ parentId: expenses.refundOfExpenseId })
     .from(expenses)
-    .where(
-      and(eq(expenses.id, refundId), eq(expenses.groupId, groupId), eq(expenses.type, "refund")),
-    );
+    .where(and(eq(expenses.id, refundId), anyLedger(groupId), eq(expenses.type, "refund")));
   if (!row || row.parentId == null) throw new NotFoundError("refund not found");
   return row.parentId;
 }
@@ -408,9 +410,7 @@ export async function loadRefundDetail(groupId: number, refundId: number) {
   const [row] = await db
     .select()
     .from(expenses)
-    .where(
-      and(eq(expenses.id, refundId), eq(expenses.groupId, groupId), eq(expenses.type, "refund")),
-    );
+    .where(and(eq(expenses.id, refundId), anyLedger(groupId), eq(expenses.type, "refund")));
   if (!row || row.refundOfExpenseId == null) return null;
   const [parent, payers, splits, receipts] = await Promise.all([
     loadParent(db, groupId, row.refundOfExpenseId),

@@ -67,6 +67,10 @@ async function guard(ctx: BotContext, expenseId: number) {
     await ctx.answerCallbackQuery({ text: TOAST.recordGone, show_alert: true });
     return null;
   }
+  if (card.expense.archiveId != null) {
+    await ctx.answerCallbackQuery({ text: TOAST.archived, show_alert: true });
+    return null;
+  }
   return card;
 }
 

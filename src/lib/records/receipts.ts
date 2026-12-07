@@ -3,6 +3,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { expenseReceipts, expenses } from "@/db/schema";
 import { BadRequestError, NotFoundError } from "@/lib/auth/errors";
+import { anyLedger } from "@/lib/ledger";
 import { MAX_RECEIPTS } from "@/lib/receipt-upload";
 import { resolveReceiptFileIds } from "@/lib/receipts";
 import { logUpdated } from "@/lib/record-mutation";
@@ -23,7 +24,7 @@ export async function countReceipts(
     .where(
       and(
         eq(expenses.id, recordId),
-        eq(expenses.groupId, groupId),
+        anyLedger(groupId),
         inArray(expenses.type, ["expense", "refund"]),
       ),
     );
@@ -59,7 +60,7 @@ export async function addReceipts(
       .where(
         and(
           eq(expenses.id, recordId),
-          eq(expenses.groupId, groupId),
+          anyLedger(groupId),
           inArray(expenses.type, ["expense", "refund"]),
         ),
       );

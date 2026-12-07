@@ -1,5 +1,7 @@
 import { Bot } from "grammy";
 
+import { ArchivedRecordError } from "@/lib/auth/errors";
+import { TOAST } from "@/lib/buttons";
 import { serverEnv } from "@/lib/env";
 
 import { silenceSends } from "./api";
@@ -65,7 +67,19 @@ export function getBot(): Bot<BotContext> {
   bot.use(exportCommand);
   bot.use(privatePick);
 
-  bot.catch((err) => {
+  bot.catch(async (err) => {
+    // 封存 (issue #210): a write that reached an archived record (a ForceReply answered after
+    // the archive, a receipt photo) is refused after its row lock. Say so instead of failing
+    // silently; the panel and ⊗ 刪除 check first and never get here.
+    if (err.error instanceof ArchivedRecordError) {
+      const ctx = err.ctx;
+      await (
+        ctx.callbackQuery
+          ? ctx.answerCallbackQuery({ text: TOAST.archived, show_alert: true })
+          : ctx.reply(TOAST.archived)
+      ).catch(() => undefined);
+      return;
+    }
     console.error("[bot] unhandled error:", err);
   });
 

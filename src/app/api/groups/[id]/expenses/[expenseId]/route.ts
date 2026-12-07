@@ -3,8 +3,10 @@ import { NextResponse } from "next/server";
 
 import { db } from "@/db";
 import { expensePayers, expenseReceipts, expenses, expenseSplits } from "@/db/schema";
+import { loadArchiveRef } from "@/lib/archives";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
+import { anyLedger } from "@/lib/ledger";
 import { n } from "@/lib/money";
 import { resolveReceiptFileIds } from "@/lib/receipts";
 import { loadLastActivity } from "@/lib/record-history";
@@ -32,13 +34,7 @@ export const GET = withAuth(async (req: Request, ctx: Params) => {
   const [expense] = await db
     .select()
     .from(expenses)
-    .where(
-      and(
-        eq(expenses.id, ids.eid),
-        eq(expenses.groupId, ids.groupId),
-        eq(expenses.type, "expense"),
-      ),
-    );
+    .where(and(eq(expenses.id, ids.eid), anyLedger(ids.groupId), eq(expenses.type, "expense")));
   if (!expense) return NextResponse.json({ error: "expense not found" }, { status: 404 });
 
   const [payers, splits, receiptRows] = await Promise.all([
@@ -70,10 +66,11 @@ export const GET = withAuth(async (req: Request, ctx: Params) => {
     expense.receiptFileId,
   );
 
-  const [lastActivity, createdVia, refunds] = await Promise.all([
+  const [lastActivity, createdVia, refunds, archive] = await Promise.all([
     loadLastActivity(ids.eid),
     loadCreatedVia([ids.eid]),
     loadRefundSummaries(ids.eid),
+    loadArchiveRef(ids.eid),
   ]);
 
   return NextResponse.json({
@@ -84,6 +81,8 @@ export const GET = withAuth(async (req: Request, ctx: Params) => {
     createdBy: expense.createdBy,
     // The AI assistant it was entered through, shown as 「由 X 透過 Claude 記錄」.
     createdVia: createdVia.get(ids.eid) ?? null,
+    // 封存 (issue #210): the archive it is in; the form is read-only while this is set.
+    archive,
     // When they entered it. Distinct from spentAt, which is the date of the
     // expense itself and is already an editable field on the form.
     createdAt: expense.createdAt,

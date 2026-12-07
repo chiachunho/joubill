@@ -7,6 +7,7 @@ import { expenses, groupExchangeRates, groups } from "@/db/schema";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { loadGroupRateContext } from "@/lib/fx";
+import { currentLedger } from "@/lib/ledger";
 import { withLegacyCurrency } from "@/lib/legacy-currency";
 import { n } from "@/lib/money";
 import {
@@ -80,7 +81,7 @@ async function recordCountsByCurrency(groupId: number): Promise<Record<string, n
   const rows = await db
     .select({ currency: expenses.currency, n: count() })
     .from(expenses)
-    .where(eq(expenses.groupId, groupId))
+    .where(currentLedger(groupId))
     .groupBy(expenses.currency);
   return Object.fromEntries(rows.map((r) => [r.currency, r.n]));
 }
@@ -406,7 +407,7 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
       const [used] = await tx
         .select({ n: count() })
         .from(expenses)
-        .where(and(eq(expenses.groupId, groupId), eq(expenses.currency, guardedCurrency)));
+        .where(and(currentLedger(groupId), eq(expenses.currency, guardedCurrency)));
       if ((used?.n ?? 0) > 0) return true;
     }
     if (choices.pinned === "change") {

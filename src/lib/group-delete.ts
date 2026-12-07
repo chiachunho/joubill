@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 
 import { db } from "@/db";
 import { expenses, groups } from "@/db/schema";
+import { anyLedger } from "@/lib/ledger";
 
 /**
  * Deletes a group and everything in it. Returns false when it was already gone (two approvers
@@ -16,7 +17,7 @@ import { expenses, groups } from "@/db/schema";
  */
 export async function deleteGroup(groupId: number): Promise<boolean> {
   return db.transaction(async (tx) => {
-    await tx.delete(expenses).where(eq(expenses.groupId, groupId));
+    await tx.delete(expenses).where(anyLedger(groupId));
     const deleted = await tx
       .delete(groups)
       .where(eq(groups.id, groupId))

@@ -4,9 +4,10 @@ import { z } from "zod";
 
 import { db } from "@/db";
 import { expenses } from "@/db/schema";
-import { HttpError } from "@/lib/auth/errors";
+import { ArchivedRecordError, HttpError } from "@/lib/auth/errors";
 import type { McpAuth } from "@/lib/auth/mcp";
 import { type NewGroupRate, plannedGroupRate } from "@/lib/group-rate-auto";
+import { anyLedger } from "@/lib/ledger";
 import { parseMcpAmount } from "@/lib/mcp-amount";
 import { carryOverPayers, carryOverSplit, sameInstantIso } from "@/lib/mcp-edit";
 import { buildExpenseInput, type McpPayer } from "@/lib/mcp-split";
@@ -58,7 +59,7 @@ async function asConflict(
   recordId: number,
   labels: Map<number, string>,
 ): Promise<never> {
-  if (err instanceof HttpError && err.status === 409) {
+  if (err instanceof HttpError && err.status === 409 && !(err instanceof ArchivedRecordError)) {
     throw new ToolError("conflict", err.message, {
       current: await loadOne(groupId, recordId, labels).catch(() => null),
     });
@@ -154,7 +155,7 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
         const [fxRow] = await db
           .select({ fxRate: expenses.fxRate, fxQuote: expenses.fxQuote })
           .from(expenses)
-          .where(and(eq(expenses.id, args.recordId), eq(expenses.groupId, args.groupId)));
+          .where(and(eq(expenses.id, args.recordId), anyLedger(args.groupId)));
         const fxRate =
           fxRow?.fxRate != null &&
           fxRow.fxQuote === group.settlementCurrency &&

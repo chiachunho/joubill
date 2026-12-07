@@ -8,6 +8,7 @@ import { expenseLink } from "@/lib/deep-link";
 import { cardBody } from "@/lib/expense-card-text";
 import { loadGroupRateContext, resolveRate } from "@/lib/fx";
 import { labelUser } from "@/lib/label";
+import { currentLedger } from "@/lib/ledger";
 import { n, splitEqual } from "@/lib/money";
 import { formatMcpLine } from "@/lib/record-notice";
 import { loadCreatedVia } from "@/lib/record-via";
@@ -132,6 +133,8 @@ type CardData = {
     /** The record's own pinned rate, used for the ≈ line only under 合併換算 (`resolveRate`). */
     fxRate: string | null;
     fxQuote: string | null;
+    /** 封存 (issue #210): set when the record is archived; every button then refuses. */
+    archiveId?: number | null;
   };
   settlementCurrency: string;
   /**
@@ -166,6 +169,7 @@ export async function loadCard(expenseId: number): Promise<CardData | null> {
       spentAt: expenses.spentAt,
       fxRate: expenses.fxRate,
       fxQuote: expenses.fxQuote,
+      archiveId: expenses.archiveId,
       settlementCurrency: groups.settlementCurrency,
     })
     .from(expenses)
@@ -242,7 +246,7 @@ async function currencyChoices(
   const used = await db
     .select({ currency: expenses.currency, uses: sql<number>`count(*)::int` })
     .from(expenses)
-    .where(eq(expenses.groupId, groupId))
+    .where(currentLedger(groupId))
     .groupBy(expenses.currency)
     .orderBy(desc(sql`count(*)`))
     .limit(CURRENCY_CHOICES);

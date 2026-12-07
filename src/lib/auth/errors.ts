@@ -62,3 +62,15 @@ export class NotFoundError extends HttpError {
     this.name = "NotFoundError";
   }
 }
+
+/**
+ * The record is archived (封存, issue #210) and read-only. Thrown after the record's row is
+ * locked (`logUpdated`, `logDeleted`, `createRefund`, `addReceipts`), so an archive that lands
+ * mid-edit refuses the edit instead of letting it change a frozen ledger.
+ */
+export class ArchivedRecordError extends ConflictError {
+  constructor(message = "record is archived") {
+    super(message);
+    this.name = "ArchivedRecordError";
+  }
+}

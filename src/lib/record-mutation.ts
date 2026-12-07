@@ -3,6 +3,7 @@ import { type Api } from "grammy";
 
 import { db } from "@/db";
 import { expenses, recordAuditLog } from "@/db/schema";
+import { ArchivedRecordError } from "@/lib/auth/errors";
 import {
   deleterOf,
   type LoadedNotice,
@@ -145,6 +146,22 @@ export async function logCreated(
 }
 
 /**
+ * Locks the record's row and refuses an archived one (封存, issue #210). Every edit and delete
+ * goes through `logUpdated` / `logDeleted`, so this one check makes an archived record
+ * read-only on every surface; it runs after the lock, so an archive that commits while an edit
+ * waits refuses the edit rather than letting it into a frozen ledger. A missing row passes:
+ * the caller's own lookup answers 404.
+ */
+export async function lockUnarchived(tx: Tx, recordId: number): Promise<void> {
+  const [row] = await tx
+    .select({ archiveId: expenses.archiveId })
+    .from(expenses)
+    .where(eq(expenses.id, recordId))
+    .for("update");
+  if (row?.archiveId != null) throw new ArchivedRecordError();
+}
+
+/**
  * Runs `mutate`, logs what it actually changed, and refreshes the group message.
  *
  * The before/after pair is loaded around the mutation, so nothing has to
@@ -173,11 +190,7 @@ export async function logUpdated<T>(
     // the second DELETE cannot see the first one's inserts, so each leaves its own
     // payer at the full amount and the payers sum to twice the total. Now the
     // second transaction waits here and then reads the first one's committed rows.
-    await tx
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(eq(expenses.id, recordId))
-      .for("update");
+    await lockUnarchived(tx, recordId);
     const before = await loadNoticeRecord(recordId, tx);
     const result = await mutate(tx);
     const after = await loadNoticeRecord(recordId, tx);
@@ -230,6 +243,7 @@ export async function logDeleted(
   // a concurrent edit landing between the two would be recorded as what was
   // deleted, which is the one thing this row exists to get right.
   const before = await db.transaction(async (tx) => {
+    await lockUnarchived(tx, recordId);
     const snapshot = await loadNoticeRecord(recordId, tx);
     await del(tx);
     return snapshot;
@@ -575,5 +589,34 @@ export async function logAccountMerged(
     actor,
     before: null,
     after: { kind: "accountMerged", ...merge },
+  });
+}
+
+/**
+ * Logs an archive event (封存, issue #210): one group row, like a rate lock, with the records
+ * it moved in the payload so each record's history can say where it went.
+ */
+export async function logArchiveEvent(
+  groupId: number,
+  actor: Actor,
+  payload: Extract<
+    GroupEventPayload,
+    { kind: "ledgerArchived" } | { kind: "archivesMerged" } | { kind: "archiveRenamed" }
+  >,
+): Promise<void> {
+  const action =
+    payload.kind === "ledgerArchived"
+      ? "ledger_archived"
+      : payload.kind === "archivesMerged"
+        ? "archives_merged"
+        : "archive_renamed";
+  await writeLog({
+    groupId,
+    recordId: null,
+    recordType: "group",
+    action,
+    actor,
+    before: null,
+    after: payload,
   });
 }

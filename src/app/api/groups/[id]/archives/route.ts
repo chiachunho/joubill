@@ -1,0 +1,40 @@
+import { NextResponse } from "next/server";
+
+import { createArchive, listArchives } from "@/lib/archives";
+import { assertGroupMember, getAuth } from "@/lib/auth";
+import { withAuth } from "@/lib/auth/route";
+import { requireId } from "@/lib/route-params";
+import { createArchiveSchema } from "@/lib/zod";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Params = { params: Promise<{ id: string }> };
+
+/** 封存的帳 (issue #210): the group's archives, the most recent period first. */
+export const GET = withAuth(async (req: Request, { params }: Params) => {
+  const auth = await getAuth(req);
+  const groupId = requireId((await params).id, "group id");
+  await assertGroupMember(auth.user.id, groupId);
+  return NextResponse.json({ archives: await listArchives(groupId) });
+});
+
+/**
+ * Archives the picked records. 409 when they don't net to zero for everyone, split a refund
+ * from its expense, or changed since the page loaded them.
+ */
+export const POST = withAuth(async (req: Request, { params }: Params) => {
+  const auth = await getAuth(req);
+  const groupId = requireId((await params).id, "group id");
+  await assertGroupMember(auth.user.id, groupId);
+
+  const parsed = createArchiveSchema.safeParse(await req.json());
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.message }, { status: 400 });
+  }
+  const result = await createArchive(groupId, parsed.data, {
+    userId: auth.user.id,
+    source: "app",
+  });
+  return NextResponse.json(result, { status: 201 });
+});

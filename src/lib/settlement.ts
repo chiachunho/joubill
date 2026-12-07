@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 
 import { db } from "@/db";
 import { expensePayers, expenses, expenseSplits } from "@/db/schema";
+import { currentLedger } from "@/lib/ledger";
 
 import { type GroupRateContext, loadGroupRateContext, resolveRate } from "./fx";
 import { n } from "./money";
@@ -51,7 +52,7 @@ export async function computeGroupBalances(
     })
     .from(expensePayers)
     .innerJoin(expenses, eq(expenses.id, expensePayers.expenseId))
-    .where(eq(expenses.groupId, groupId));
+    .where(currentLedger(groupId));
   for (const r of paidRows) {
     const rate = await resolveRate(r, quoteCurrency, r.spentAt, rateCtx);
     legs.push({ userId: r.payerId, currency: r.currency, amount: n(r.amount), rate });
@@ -68,7 +69,7 @@ export async function computeGroupBalances(
     })
     .from(expenseSplits)
     .innerJoin(expenses, eq(expenses.id, expenseSplits.expenseId))
-    .where(eq(expenses.groupId, groupId));
+    .where(currentLedger(groupId));
   for (const r of owedRows) {
     const rate = await resolveRate(r, quoteCurrency, r.spentAt, rateCtx);
     legs.push({ userId: r.debtorId, currency: r.currency, amount: -n(r.amount), rate });

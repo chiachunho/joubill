@@ -7,6 +7,7 @@ import { expensePayers, expenses } from "@/db/schema";
 import type { McpAuth } from "@/lib/auth/mcp";
 import { todayIn } from "@/lib/day";
 import { plannedGroupRate } from "@/lib/group-rate-auto";
+import { currentLedger } from "@/lib/ledger";
 import { parseMcpAmount } from "@/lib/mcp-amount";
 import { bindKey, claimKey, duplicateSince, releaseKey } from "@/lib/mcp-idempotency";
 import { describeUnresolved, resolveMember } from "@/lib/mcp-names";
@@ -283,7 +284,7 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
               .innerJoin(expensePayers, eq(expensePayers.expenseId, expenses.id))
               .where(
                 and(
-                  eq(expenses.groupId, args.groupId),
+                  currentLedger(args.groupId),
                   eq(expenses.type, "expense"),
                   eq(expenses.amount, built.input.amount.toFixed(2)),
                   eq(expenses.currency, currency),

@@ -8,10 +8,12 @@ import {
   groupExchangeRates,
   groupInvites,
   groupMembers,
+  ledgerArchives,
   recordAuditLog,
   users,
 } from "@/db/schema";
 import { labelUser } from "@/lib/label";
+import { anyLedger } from "@/lib/ledger";
 import {
   findSelfSettlements,
   type MergeCheck,
@@ -44,7 +46,7 @@ export async function loadMergeData(
     .leftJoin(expenseSplits, eq(expenseSplits.expenseId, expenses.id))
     .where(
       and(
-        eq(expenses.groupId, groupId),
+        anyLedger(groupId),
         or(eq(expensePayers.payerId, fromId), eq(expenseSplits.debtorId, fromId)),
       ),
     );
@@ -202,6 +204,10 @@ export async function repointUserReferences(
     .update(groupInvites)
     .set({ createdBy: toUserId })
     .where(eq(groupInvites.createdBy, fromUserId));
+  await tx
+    .update(ledgerArchives)
+    .set({ createdBy: toUserId })
+    .where(eq(ledgerArchives.createdBy, fromUserId));
 }
 
 async function loadPair(ex: Executor, fromId: number, toId: number) {

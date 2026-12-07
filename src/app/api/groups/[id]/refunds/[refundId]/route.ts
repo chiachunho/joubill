@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { loadArchiveRef } from "@/lib/archives";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { n } from "@/lib/money";
@@ -29,9 +30,10 @@ export const GET = withAuth(async (req: Request, ctx: Params) => {
   if (!detail) return NextResponse.json({ error: "refund not found" }, { status: 404 });
   const { row, parent } = detail;
 
-  const [lastActivity, createdVia] = await Promise.all([
+  const [lastActivity, createdVia, archive] = await Promise.all([
     loadLastActivity(refundId),
     loadCreatedVia([refundId]),
+    loadArchiveRef(refundId),
   ]);
 
   return NextResponse.json({
@@ -48,6 +50,8 @@ export const GET = withAuth(async (req: Request, ctx: Params) => {
     // Attribution, as on the expense and settlement endpoints: the form shows it.
     createdBy: row.createdBy,
     createdVia: createdVia.get(refundId) ?? null,
+    // 封存 (issue #210): the archive it is in; the form is read-only while this is set.
+    archive,
     createdAt: row.createdAt,
     lastActivity: lastActivity && {
       actorId: lastActivity.actor?.userId ?? null,
