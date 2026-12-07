@@ -1,6 +1,6 @@
 import { viaText } from "@/lib/app-ui";
 import { labelUser, type Profile } from "@/lib/label";
-import { fmtGrouped } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import { escapeHtml, mention } from "@/lib/telegram-html";
 
 /**
@@ -68,7 +68,7 @@ function nameOf(u: NoticePerson): string {
 }
 
 function money(record: NoticeRecord): string {
-  return `${fmtGrouped(record.amount)} ${record.currency}`;
+  return formatMoney(record.amount, record.currency);
 }
 
 /**
@@ -85,7 +85,7 @@ export function formatNoteLine(note: string | null | undefined): string | null {
   return note ? `✎ ${escapeHtml(note)}` : null;
 }
 
-/** The group notice for a settlement: "💸 <b>還款　1,200 TWD</b>" over "A → B", plus who it was entered through when an assistant did. */
+/** The group notice for a settlement: "💸 <b>還款　NT$1,200</b>" over "A → B", plus who it was entered through when an assistant did. */
 export function formatSettlementNotice(
   record: NoticeRecord,
   mcp?: { creator: Profile | null; via: string } | null,
@@ -103,9 +103,9 @@ export function formatSettlementNotice(
 /**
  * The group notice for a refund:
  *
- *   <b>藥妝 退稅</b>　小明 收到 <b>1,000 JPY</b>
- *   ・小明 333.33
- *   ・小華 333.34
+ *   <b>藥妝 退稅</b>　小明 收到 <b>¥1,000</b>
+ *   ・小明 ¥333.33
+ *   ・小華 ¥333.34
  *
  * The lines are what each person gets back. Never an emoji, by decision (issue #178).
  */
@@ -117,14 +117,15 @@ export function formatRefundNotice(
   const desc = record.description ? `<b>${escapeHtml(record.description)}</b>　` : "";
   const who = to ? `${nameOf(to)} 收到 ` : "";
   const lines = [`${desc}${who}<b>${money(record)}</b>`];
-  for (const p of record.payers) lines.push(`・${nameOf(p.user)} ${fmtGrouped(p.amount)}`);
+  for (const p of record.payers)
+    lines.push(`・${nameOf(p.user)} ${formatMoney(p.amount, record.currency)}`);
   const note = formatNoteLine(record.note);
   if (note) lines.push(note);
   if (mcp) lines.push(formatMcpLine(mcp.creator, mcp.via));
   return lines.join("\n");
 }
 
-/** What was deleted, struck through: `晚餐　600 TWD` or `還款 A → B　300 TWD`. */
+/** What was deleted, struck through: `晚餐　NT$600` or `還款 A → B　NT$300`. */
 function whatWasDeleted(record: NoticeRecord): string {
   if (record.type === "settlement") {
     const from = record.payers[0]?.user;
@@ -145,7 +146,7 @@ function whatWasDeleted(record: NoticeRecord): string {
  * removed it. That attribution is what stands in for a per-record owner lock
  * (see CLAUDE.md), so don't quietly drop the names.
  *
- *   🗑 <s>晚餐　600 TWD</s>
+ *   🗑 <s>晚餐　NT$600</s>
  *   小明 記錄 · 阿華 刪除
  */
 export function formatDeletedNotice(params: {

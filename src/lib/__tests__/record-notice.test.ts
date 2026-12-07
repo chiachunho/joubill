@@ -64,16 +64,16 @@ function expense(over: Partial<NoticeRecord> = {}): NoticeRecord {
 describe("formatSettlementNotice", () => {
   it("says it is a repayment and how much, then who paid whom", () => {
     expect(formatSettlementNotice(settlement())).toBe(
-      '💸 <b>還款　1,200 TWD</b>\n<a href="tg://user?id=111">Alice</a> → <a href="tg://user?id=222">Bob</a>',
+      '💸 <b>還款　NT$1,200</b>\n<a href="tg://user?id=111">Alice</a> → <a href="tg://user?id=222">Bob</a>',
     );
   });
 
   it("groups thousands and drops a trailing .00", () => {
     expect(formatSettlementNotice(settlement({ amount: 12000 }))).toContain(
-      "<b>還款　12,000 TWD</b>",
+      "<b>還款　NT$12,000</b>",
     );
     expect(formatSettlementNotice(settlement({ amount: 1800.5 }))).toContain(
-      "<b>還款　1,800.50 TWD</b>",
+      "<b>還款　NT$1,800.50</b>",
     );
   });
 
@@ -94,7 +94,7 @@ describe("formatSettlementNotice", () => {
 
   it("survives a settlement missing a side", () => {
     expect(formatSettlementNotice(settlement({ payers: [], splits: [] }))).toBe(
-      "💸 <b>還款　1,200 TWD</b>",
+      "💸 <b>還款　NT$1,200</b>",
     );
   });
 });
@@ -109,13 +109,13 @@ describe("formatSettlementNotice 備註", () => {
 describe("formatDeletedNotice", () => {
   it("strikes out what went, then says who recorded it and who removed it", () => {
     expect(formatDeletedNotice({ record: expense(), creator: alice, deleter: bob })).toBe(
-      '🗑 <s>晚餐　500 TWD</s>\nAlice 記錄 · <a href="tg://user?id=222">Bob</a> 刪除',
+      '🗑 <s>晚餐　NT$500</s>\nAlice 記錄 · <a href="tg://user?id=222">Bob</a> 刪除',
     );
   });
 
   it("names only the deleter when you delete your own record", () => {
     const text = formatDeletedNotice({ record: expense(), creator: alice, deleter: alice });
-    expect(text).toBe('🗑 <s>晚餐　500 TWD</s>\n<a href="tg://user?id=111">Alice</a> 刪除');
+    expect(text).toBe('🗑 <s>晚餐　NT$500</s>\n<a href="tg://user?id=111">Alice</a> 刪除');
     expect(text).not.toContain("記錄");
   });
 
@@ -133,19 +133,19 @@ describe("formatDeletedNotice", () => {
       creator: alice,
       deleter: alice,
     });
-    expect(text.split("\n")[0]).toBe("🗑 <s>500 TWD</s>");
+    expect(text.split("\n")[0]).toBe("🗑 <s>NT$500</s>");
   });
 
   it("describes a deleted settlement as a transfer", () => {
     expect(formatDeletedNotice({ record: settlement(), creator: alice, deleter: bob })).toBe(
-      '🗑 <s>還款 Alice → Bob　1,200 TWD</s>\nAlice 記錄 · <a href="tg://user?id=222">Bob</a> 刪除',
+      '🗑 <s>還款 Alice → Bob　NT$1,200</s>\nAlice 記錄 · <a href="tg://user?id=222">Bob</a> 刪除',
     );
   });
 
   it("copes with an unknown creator", () => {
     const text = formatDeletedNotice({ record: expense(), creator: null, deleter: bob });
     expect(text).not.toContain("記錄");
-    expect(text).toContain("🗑 <s>晚餐　500 TWD</s>");
+    expect(text).toContain("🗑 <s>晚餐　NT$500</s>");
   });
 
   it("escapes HTML in the description and the creator's name", () => {
@@ -154,7 +154,7 @@ describe("formatDeletedNotice", () => {
       creator: { ...dave, displayName: null, firstName: "<script>" },
       deleter: bob,
     });
-    expect(text).toContain("<s>&lt;b&gt;x&lt;/b&gt; &amp; y　500 TWD</s>");
+    expect(text).toContain("<s>&lt;b&gt;x&lt;/b&gt; &amp; y　NT$500</s>");
     expect(text).toContain("&lt;script&gt; 記錄");
   });
 
@@ -193,7 +193,7 @@ describe("linked application attribution", () => {
         deleterVia: "我的 n8n",
       }),
     ).toBe(
-      '🗑 <s>晚餐　500 TWD</s>\nAlice 透過 Claude 記錄 · <a href="tg://user?id=222">Bob</a> 透過 我的 n8n 刪除',
+      '🗑 <s>晚餐　NT$500</s>\nAlice 透過 Claude 記錄 · <a href="tg://user?id=222">Bob</a> 透過 我的 n8n 刪除',
     );
   });
 

@@ -47,7 +47,7 @@ import { viaText } from "@/lib/app-ui";
 import { dayToLocalDate, localDateToDay } from "@/lib/day";
 import { stampLabel } from "@/lib/format";
 import { FORMER_MEMBER, labelUser, memberLabels } from "@/lib/label";
-import { fmtGrouped, n, splitEqual } from "@/lib/money";
+import { formatMoney, n, splitEqual } from "@/lib/money";
 import { rateSourceLabel } from "@/lib/rate-source-label";
 import type { SettlementMode } from "@/lib/settlement-mode";
 import { computeSplits } from "@/lib/splits";
@@ -455,8 +455,8 @@ export function ExpenseForm(props: Props) {
   /** One person's amount in the record's currency, and ≈ in the group's when it differs. */
   const amountLine = (value: number) =>
     rateInUse != null
-      ? `${value.toFixed(2)} ${currency} ≈ ${(value * rateInUse).toFixed(2)} ${props.settlementCurrency}`
-      : `${value.toFixed(2)} ${currency}`;
+      ? `${formatMoney(value, currency)} ≈ ${formatMoney(value * rateInUse, props.settlementCurrency)}`
+      : formatMoney(value, currency);
   const [createExpense] = useCreateExpenseMutation();
   const [updateExpense] = useUpdateExpenseMutation();
   const [deleteExpense] = useDeleteExpenseMutation();
@@ -747,7 +747,7 @@ export function ExpenseForm(props: Props) {
                       <Skeleton className="h-4 w-48" />
                     ) : rateInUse != null && totalAmount > 0 ? (
                       <p className="text-xs num text-muted-foreground">
-                        ≈ {(totalAmount * rateInUse).toFixed(2)} {props.settlementCurrency}
+                        ≈ {formatMoney(totalAmount * rateInUse, props.settlementCurrency)}
                       </p>
                     ) : null}
                     <FormMessage />
@@ -901,12 +901,13 @@ export function ExpenseForm(props: Props) {
                             payersBalanced ? "text-muted-foreground" : "text-rose-500",
                           )}
                         >
-                          已付 {payerSum.toFixed(2)} / {totalAmount.toFixed(2)} {currency}
+                          已付 {formatMoney(payerSum, currency)} /{" "}
+                          {formatMoney(totalAmount, currency)}
                           {!payersBalanced && (
                             <>
                               {" "}
                               · {payerSum < totalAmount ? "還差" : "超出"}{" "}
-                              {Math.abs(totalAmount - payerSum).toFixed(2)}
+                              {formatMoney(Math.abs(totalAmount - payerSum), currency)}
                             </>
                           )}
                           {payersBalanced ? (
@@ -1042,8 +1043,7 @@ export function ExpenseForm(props: Props) {
                             )}
                           {shareType === "exact" && isIncluded && computed && rateInUse != null && (
                             <div className="mt-0.5 text-xs num text-muted-foreground">
-                              ≈ {(computed.amount * rateInUse).toFixed(2)}{" "}
-                              {props.settlementCurrency}
+                              ≈ {formatMoney(computed.amount * rateInUse, props.settlementCurrency)}
                             </div>
                           )}
                           {shareType === "adjustment" && isIncluded && adjBases.has(f.userId) && (
@@ -1213,8 +1213,8 @@ export function ExpenseForm(props: Props) {
                         splitsBalanced ? "text-muted-foreground" : "text-rose-500",
                       )}
                     >
-                      額外 {inputSum.toFixed(2)} {currency} · 每人{" "}
-                      {(adjBases.values().next().value ?? 0).toFixed(2)} {currency}
+                      額外 {formatMoney(inputSum, currency)} · 每人{" "}
+                      {formatMoney(adjBases.values().next().value ?? 0, currency)}
                       {splitsBalanced ? (
                         <Check className="size-3.5 shrink-0" />
                       ) : (
@@ -1228,12 +1228,12 @@ export function ExpenseForm(props: Props) {
                         splitsBalanced ? "text-muted-foreground" : "text-rose-500",
                       )}
                     >
-                      {inputSum.toFixed(2)} / {totalAmount.toFixed(2)} {currency}
+                      {formatMoney(inputSum, currency)} / {formatMoney(totalAmount, currency)}
                       {!splitsBalanced && totalAmount > 0 && (
                         <>
                           {" "}
                           · {inputSum < totalAmount ? "還差" : "超出"}{" "}
-                          {Math.abs(totalAmount - inputSum).toFixed(2)}
+                          {formatMoney(Math.abs(totalAmount - inputSum), currency)}
                         </>
                       )}
                       {splitsBalanced ? (
@@ -1266,7 +1266,7 @@ export function ExpenseForm(props: Props) {
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium num">
-                        已退稅 {fmtGrouped(r.amount)} {r.currency}
+                        已退稅 {formatMoney(r.amount, r.currency)}
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
                         {to ? labels.get(to.id) : FORMER_MEMBER} 收到 ·{" "}

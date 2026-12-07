@@ -117,6 +117,7 @@ select item). Bare `rounded` and `rounded-xl` / `3xl` are not in the theme and r
 
 - Font: **Chiron GoRound TC**, loaded in [`layout.tsx`](../src/app/layout.tsx) and set as `--font-sans` in `globals.css`; `font-sans` applies it automatically. Don't import other fonts.
 - **Financial numbers always get `.num`** (`globals.css`): enables `tabular-nums` + tighter tracking so amounts line up. Add it anywhere you show an amount, percentage, or balance.
+- **Amounts are written with `formatMoney(amount, currency)`** (`src/lib/money.ts`), never by hand: the currency's symbol first (`NT$1,200`, `¥3,000`, `-US$33.50`; `CURRENCY_SYMBOLS`, never a bare `$`), thousands separators, no decimals on a whole number and 2 dp otherwise, for every currency alike. `{ signed: true }` adds the `+` for a net or a change. A balance reads 應收 / 應付 instead of a sign: use `BalanceStanding`. Every amount carries its symbol, the per-person lines under a card's headline included; `fmtGrouped` (a bare number) is only for what is not money in a known currency, such as a share weight `×1.5`. Where the text names a currency rather than an amount (the currency picker, 「1 JPY =」, 換算成 TWD), keep the code.
 - **Section micro-labels always use `.sect`**: uppercase, widened-tracking micro-label above a grouped panel (e.g. `餘額 · TWD`, `紀錄 (12)`).
 - Page titles: `text-lg font-semibold` (not `text-xl font-bold` — that's the old style). A sub-page's back link, title and description are [`PageHeader`](../src/components/mini/PageHeader.tsx).
 - A field's value (`Input`, `SelectTrigger`, a date-picker button) keeps the input size: `text-base` on a phone, `md:text-sm` from md up (16px stops iOS zooming into a focused field). Don't pass a `text-*` class to `SelectTrigger`; two selects side by side then read at different sizes. The compact select at the end of a panel row (貨幣與匯率's 結算貨幣, 時區, 幣別) is `size="sm"`: h-8 and `text-sm` on every screen (it is a button, so iOS doesn't zoom into it). `design/tokens` reports a `text-*` class on `SelectTrigger` / `TimeZoneSelect`.
@@ -260,7 +261,7 @@ A spinner is only for an action in progress, inside the button (or row) that sta
 - [ ] `pnpm lint` passes? (`design/tokens` catches the radius, colour and font-size items below.)
 - [ ] Radius is only `rounded-2xl` (container) / `rounded-lg` (control) / `rounded-full`? No `rounded-xl`, `rounded-[…]`?
 - [ ] All colors go through CSS variables? No hardcoded brand hex? Positive/negative amounts use emerald/rose?
-- [ ] Amounts have `.num`? Sections have a `.sect` micro-label?
+- [ ] Amounts have `.num` and go through `formatMoney`? Sections have a `.sect` micro-label?
 - [ ] Font sizes are Tailwind's or `text-2xs`? No `text-[…]`? Pills are `Pill`? Toggles are `SegmentedControl`?
 - [ ] Loading is a skeleton, not a spinner? Empty / Error states both present?
 - [ ] Reused existing shadcn / `components/mini` components instead of re-rolling one? (`Section`/`Panel`, `PageHeader`, `SegmentedControl`, `RadioCard`, `Pill`, `ErrorNote`, `LoadError`, `EmptyState`, `Avatar`, `Button loading`, `useCopy`)

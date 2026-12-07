@@ -34,28 +34,28 @@ function expense(over: Partial<ExpenseCardInput> = {}): ExpenseCardInput {
 describe("cardBody", () => {
   it("says what, who paid and how much on one line, then one person per line", () => {
     expect(cardBody(expense())).toEqual([
-      "<b>晚餐</b>　小明 付 <b>600 TWD</b>",
-      "・小明 200",
-      "・阿華 200",
-      "・Amy 200",
+      "<b>晚餐</b>　小明 付 <b>NT$600</b>",
+      "・小明 NT$200",
+      "・阿華 NT$200",
+      "・Amy NT$200",
     ]);
   });
 
   it("ends with the 備註 when there is one, escaped", () => {
     const lines = cardBody(expense({ note: "小明 <兩杯>" }));
     expect(lines.at(-1)).toBe("✎ 小明 &lt;兩杯&gt;");
-    expect(cardBody(expense({ note: null })).at(-1)).toBe("・Amy 200");
+    expect(cardBody(expense({ note: null })).at(-1)).toBe("・Amy NT$200");
   });
 
   it("leaves the description out when there is none", () => {
-    expect(cardBody(expense({ description: null }))[0]).toBe("小明 付 <b>600 TWD</b>");
+    expect(cardBody(expense({ description: null }))[0]).toBe("小明 付 <b>NT$600</b>");
   });
 
   it("puts the conversion on the headline", () => {
     const [headline] = cardBody(
       expense({ amount: 3000, currency: "JPY", converted: { amount: 612, currency: "TWD" } }),
     );
-    expect(headline).toBe("<b>晚餐</b>　小明 付 <b>3,000 JPY</b>（≈ 612 TWD）");
+    expect(headline).toBe("<b>晚餐</b>　小明 付 <b>¥3,000</b>（≈ NT$612）");
   });
 
   it("shows a share weight next to the person who has it", () => {
@@ -68,7 +68,7 @@ describe("cardBody", () => {
         ],
       }),
     );
-    expect(lines.slice(1)).toEqual(["・小明 ×2 300", "・阿華 150", "・Amy 150"]);
+    expect(lines.slice(1)).toEqual(["・小明 ×2 NT$300", "・阿華 NT$150", "・Amy NT$150"]);
   });
 
   it("with several payers, says on each line what that person paid and owes", () => {
@@ -84,11 +84,11 @@ describe("cardBody", () => {
       }),
     );
     expect(lines).toEqual([
-      "<b>住宿</b>　小明、阿華 付 <b>5,000 TWD</b>",
-      "・小明 付 3,000，分 1,250",
-      "・阿華 付 2,000，分 1,250",
-      "・Amy 分 1,250",
-      "・Bob 分 1,250",
+      "<b>住宿</b>　小明、阿華 付 <b>NT$5,000</b>",
+      "・小明 付 NT$3,000，分 NT$1,250",
+      "・阿華 付 NT$2,000，分 NT$1,250",
+      "・Amy 分 NT$1,250",
+      "・Bob 分 NT$1,250",
     ]);
   });
 
@@ -102,7 +102,7 @@ describe("cardBody", () => {
         splits: [{ user: amy, amount: 600, weight: 1 }],
       }),
     );
-    expect(lines.slice(1)).toEqual(["・小明 付 300", "・阿華 付 300", "・Amy 分 600"]);
+    expect(lines.slice(1)).toEqual(["・小明 付 NT$300", "・阿華 付 NT$300", "・Amy 分 NT$600"]);
   });
 
   it("makes a Telegram user tappable and escapes names and descriptions", () => {
@@ -114,7 +114,7 @@ describe("cardBody", () => {
       }),
     );
     expect(lines[0]).toBe(
-      '<b>&lt;b&gt;x&lt;/b&gt;</b>　<a href="tg://user?id=99">&lt;i&gt;</a> 付 <b>600 TWD</b>',
+      '<b>&lt;b&gt;x&lt;/b&gt;</b>　<a href="tg://user?id=99">&lt;i&gt;</a> 付 <b>NT$600</b>',
     );
   });
 

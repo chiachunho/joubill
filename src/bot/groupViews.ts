@@ -8,7 +8,7 @@ import { telegramChatId } from "@/lib/chat";
 import { groupLink } from "@/lib/deep-link";
 import { clientEnv } from "@/lib/env";
 import { MY_BALANCES_LIMIT, STANDING_LABEL, standingOf } from "@/lib/group-list";
-import { fmtGrouped } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import { displayName, type NameParts } from "@/lib/profile";
 import { computeGroupBalances, type GroupBalance, minimizeTransfers } from "@/lib/settlement";
 import { byCurrencyLine } from "@/lib/settlement-mode";
@@ -56,7 +56,7 @@ export function parseSettleCallback(data: string): number | null {
 
 /**
  * Under 保留各幣別, the line under a person's balance that says what it is made of:
- * 「　1,220 TWD + 5,500 JPY」. 應收 / 應付 already say the direction and the amount is shown
+ * 「　NT$1,220 + ¥5,500」. 應收 / 應付 already say the direction and the amount is shown
  * without a sign, so the parts are read the same way: an 應付 balance's parts are flipped, and
  * only a part pulling the other way carries a minus. Null when the balance is all in the
  * settlement currency, where the line would only repeat the amount.
@@ -65,7 +65,7 @@ export function byCurrencyText(balance: GroupBalance, settlementCurrency: string
   if (!balance.byCurrency.some((c) => c.currency !== settlementCurrency)) return null;
   const sign = balance.amount < 0 ? -1 : 1;
   const parts = balance.byCurrency.map((c) => ({ currency: c.currency, amount: sign * c.amount }));
-  return `　${byCurrencyLine(parts, fmtGrouped)}`;
+  return `　${byCurrencyLine(parts)}`;
 }
 
 /** `/balance`: who should receive and who should pay, in the group's settlement currency. */
@@ -81,7 +81,7 @@ export async function balanceView(group: Group, target: ViewTarget): Promise<Gro
   const lines = [...balances]
     .sort((a, b) => b.amount - a.amount)
     .flatMap((b) => {
-      const head = `・${mentionOf(b.userId)} ${b.amount >= 0 ? "應收" : "應付"} <b>${fmtGrouped(Math.abs(b.amount))}</b>`;
+      const head = `・${mentionOf(b.userId)} ${b.amount >= 0 ? "應收" : "應付"} <b>${formatMoney(Math.abs(b.amount), currency)}</b>`;
       const parts = perCurrency ? byCurrencyText(b, currency) : null;
       return parts ? [head, parts] : [head];
     });
@@ -89,7 +89,7 @@ export async function balanceView(group: Group, target: ViewTarget): Promise<Gro
   // 怎麼還 first: after the balances, how to settle them is usually the next question.
   const keyboard = new InlineKeyboard().text(button("howToSettle"), settleCallback(group.id));
   return {
-    text: `💰 <b>${escapeHtml(group.title)}　餘額</b>（${currency}）\n` + lines.join("\n"),
+    text: `💰 <b>${escapeHtml(group.title)}　餘額</b>\n` + lines.join("\n"),
     reply_markup: openAppKeyboard(group, target, keyboard),
   };
 }
@@ -104,11 +104,12 @@ export async function settleView(group: Group, target: ViewTarget): Promise<Grou
     Array.from(new Set(transfers.flatMap((t) => [t.fromUserId, t.toUserId]))),
   );
   const lines = transfers.map(
-    (t) => `${mentionOf(t.fromUserId)} → ${mentionOf(t.toUserId)} <b>${fmtGrouped(t.amount)}</b>`,
+    (t) =>
+      `${mentionOf(t.fromUserId)} → ${mentionOf(t.toUserId)} <b>${formatMoney(t.amount, currency)}</b>`,
   );
   return {
     text:
-      `🤝 <b>${escapeHtml(group.title)}　怎麼還</b>（${currency}）\n` +
+      `🤝 <b>${escapeHtml(group.title)}　怎麼還</b>\n` +
       lines.join("\n") +
       "\n<i>還完在 App 記一筆還款</i>",
     // Recording a repayment only happens in the app, so this is the way there.
@@ -121,10 +122,10 @@ const LIST_SIZE = 10;
 /**
  * `/list`: the latest records, expenses and repayments alike, one line each.
  *
- *   11/09　<b>晚餐</b> 600 · 小明
- *   11/08　💸 阿華 → 小明 300
+ *   11/09　<b>晚餐</b> NT$600 · 小明
+ *   11/08　💸 阿華 → 小明 NT$300
  *
- * The group's own currency is left off; only a foreign amount names its currency.
+ * Every amount carries its currency symbol (NT$600, ¥3,000).
  */
 export async function listView(group: Group, target: ViewTarget): Promise<GroupView> {
   const rows = await db
@@ -185,8 +186,7 @@ export async function listView(group: Group, target: ViewTarget): Promise<GroupV
 
   const lines = rows.map((r) => {
     const date = r.spentAt.slice(5, 10).replace("-", "/");
-    const cur = r.currency === group.settlementCurrency ? "" : ` ${r.currency}`;
-    const amount = `${fmtGrouped(Number(r.amount))}${cur}`;
+    const amount = formatMoney(Number(r.amount), r.currency);
     const who = (payers.get(r.id) ?? ["?"]).join("、");
     if (r.type === "settlement") {
       const to = (receivers.get(r.id) ?? ["?"]).join("、");
@@ -230,7 +230,7 @@ export async function myBalancesView(
     const title = escapeHtml(g.title);
     const standing = standingOf(amount);
     if (standing === "settled") return `・${title} ${STANDING_LABEL.settled}`;
-    const money = `<b>${fmtGrouped(Math.abs(amount))} ${g.settlementCurrency}</b>`;
+    const money = `<b>${formatMoney(Math.abs(amount), g.settlementCurrency)}</b>`;
     return `・${title} ${STANDING_LABEL[standing]} ${money}`;
   });
 

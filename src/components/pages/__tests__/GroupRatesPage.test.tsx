@@ -306,8 +306,8 @@ describe("GroupRatesPage: 結算方式", () => {
 
     expect(await screen.findByText("儲存後，餘額會這樣變（TWD）")).toBeInTheDocument();
     expect(await screen.findByText("小明")).toBeInTheDocument();
-    expect(screen.getByText("+2,400 TWD")).toBeInTheDocument();
-    expect(screen.getByText("+2,300 TWD")).toBeInTheDocument();
+    expect(screen.getByText("+NT$2,400")).toBeInTheDocument();
+    expect(screen.getByText("+NT$2,300")).toBeInTheDocument();
 
     // JPY is in use with no rate: a row is added, empty, with today's market rate shown.
     const field = await screen.findByRole("textbox", { name: "1 JPY 換多少 TWD" });

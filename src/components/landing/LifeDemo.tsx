@@ -95,7 +95,7 @@ export function LifeDemo() {
           <div className="flex w-[86%] flex-col gap-1" key={index} data-testid="life-demo-card">
             {stage.amount === null ? (
               <Bubble time={stage.time}>
-                🗑 <s className="text-muted-foreground">燒肉　3,000 TWD</s>
+                🗑 <s className="text-muted-foreground">燒肉　NT$3,000</s>
                 <span className="block text-xs text-muted-foreground">小明 記錄 · 阿華 刪除</span>
               </Bubble>
             ) : (
@@ -103,11 +103,11 @@ export function LifeDemo() {
                 <Bubble time={stage.edited ? `已編輯 ${stage.time}` : stage.time} wide>
                   <span className="block text-xs font-bold text-primary">揪帳</span>
                   <b>燒肉</b>　<span className="text-primary">小明</span> 付{" "}
-                  <b className="num">{stage.amount} TWD</b>
+                  <b className="num">NT${stage.amount}</b>
                   {PEOPLE.map((p) => (
                     <span key={p} className="block">
                       ・<span className="text-primary">{p}</span>{" "}
-                      <span className="num">{stage.share}</span>
+                      <span className="num">NT${stage.share}</span>
                     </span>
                   ))}
                 </Bubble>

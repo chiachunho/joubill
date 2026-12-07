@@ -148,14 +148,9 @@ export function Landing({ addToGroupHref, stars }: LandingProps) {
               proof={
                 <table className="w-full max-w-lg overflow-hidden rounded-2xl bg-card text-sm num">
                   <tbody className="divide-y">
-                    <RateRow day="11/02" item="拉麵 4,800 JPY" rate="當天匯率" result="1,027 TWD" />
-                    <RateRow day="11/03" item="車票 2,300 JPY" rate="當天匯率" result="491 TWD" />
-                    <RateRow
-                      day="11/04"
-                      item="伴手禮 60 USD"
-                      rate="群組匯率 32"
-                      result="1,920 TWD"
-                    />
+                    <RateRow day="11/02" item="拉麵 ¥4,800" rate="當天匯率" result="NT$1,027" />
+                    <RateRow day="11/03" item="車票 ¥2,300" rate="當天匯率" result="NT$491" />
+                    <RateRow day="11/04" item="伴手禮 US$60" rate="群組匯率 32" result="NT$1,920" />
                   </tbody>
                 </table>
               }
@@ -167,8 +162,8 @@ export function Landing({ addToGroupHref, stars }: LandingProps) {
               title="誰都能改，改了大家都知道"
               proof={
                 <ul className="max-w-lg text-sm num">
-                  <HistoryRow text="小明 記錄「燒肉」300 TWD" time="11/02 20:41" />
-                  <HistoryRow text="小美 把金額改成 3,000 TWD" time="11/02 20:44" />
+                  <HistoryRow text="小明 記錄「燒肉」NT$300" time="11/02 20:41" />
+                  <HistoryRow text="小美 把金額改成 NT$3,000" time="11/02 20:44" />
                 </ul>
               }
             >

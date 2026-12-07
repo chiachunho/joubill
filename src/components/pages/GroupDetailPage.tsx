@@ -23,6 +23,7 @@ import {
 } from "react";
 
 import { Avatar, AvatarOverflow } from "@/components/mini/Avatar";
+import { BalanceStanding } from "@/components/mini/BalanceStanding";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { DeleteRequestBanner } from "@/components/mini/DeleteRequestBanner";
 import { ErrorNote } from "@/components/mini/ErrorNote";
@@ -61,10 +62,9 @@ import {
   isSettlement,
   settlementParties,
 } from "@/lib/expense-view";
-import { fmt, monthLabel } from "@/lib/format";
-import { STANDING_LABEL, standingOf } from "@/lib/group-list";
+import { monthLabel } from "@/lib/format";
 import { labelUser } from "@/lib/label";
-import { fmtGrouped } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import { minimizeTransfers } from "@/lib/settlement-core";
 import { byCurrencyLine } from "@/lib/settlement-mode";
 import { useAutoLoadMore } from "@/lib/use-auto-load-more";
@@ -349,11 +349,11 @@ export function GroupDetailPage({
                   <span className="block text-sm">{labelUser(b, selfUserId)}</span>
                   {showByCurrency && b.byCurrency.some((c) => c.currency !== balance.currency) && (
                     <span className="block text-xs num text-muted-foreground">
-                      {byCurrencyLine(b.byCurrency, fmtGrouped)}
+                      {byCurrencyLine(b.byCurrency)}
                     </span>
                   )}
                 </span>
-                <BalanceAmount amount={b.amount} currency={balance.currency} />
+                <BalanceStanding amount={b.amount} currency={balance.currency} />
               </div>
             ))}
           </Panel>
@@ -391,10 +391,7 @@ export function GroupDetailPage({
                 </div>
                 <div className="mt-2.5 flex items-center justify-between">
                   <p className="text-base font-semibold num">
-                    {fmt(t.amount)}{" "}
-                    <span className="text-xs font-normal text-muted-foreground">
-                      {balance.currency}
-                    </span>
+                    {formatMoney(t.amount, balance.currency)}
                   </p>
                   <button
                     disabled={pendingIdx === i}
@@ -559,7 +556,7 @@ export function GroupDetailPage({
                               </p>
                               <p className="truncate text-xs text-muted-foreground">
                                 {viewMode === "balance" && rbal.paid > 0
-                                  ? `你分回 ${fmt(rbal.paid)}`
+                                  ? `你分回 ${formatMoney(rbal.paid, e.currency)}`
                                   : `${toLabel} 收到`}
                               </p>
                             </div>
@@ -574,18 +571,11 @@ export function GroupDetailPage({
                                         : "text-muted-foreground"
                                   }`}
                                 >
-                                  {rbal.net > 0 ? "+" : ""}
-                                  {fmt(rbal.net)}{" "}
-                                  <span className="text-xs font-normal text-muted-foreground">
-                                    {e.currency}
-                                  </span>
+                                  {formatMoney(rbal.net, e.currency, { signed: true })}
                                 </p>
                               ) : (
                                 <p className="text-sm font-semibold num">
-                                  {fmt(e.amount)}{" "}
-                                  <span className="text-xs font-normal text-muted-foreground">
-                                    {e.currency}
-                                  </span>
+                                  {formatMoney(e.amount, e.currency)}
                                 </p>
                               )}
                             </div>
@@ -646,18 +636,11 @@ export function GroupDetailPage({
                                         : "text-muted-foreground"
                                   }`}
                                 >
-                                  {sbal.net > 0 ? "+" : ""}
-                                  {fmt(sbal.net)}{" "}
-                                  <span className="text-xs font-normal text-muted-foreground">
-                                    {e.currency}
-                                  </span>
+                                  {formatMoney(sbal.net, e.currency, { signed: true })}
                                 </p>
                               ) : (
                                 <p className="text-sm font-semibold num">
-                                  {fmt(e.amount)}{" "}
-                                  <span className="text-xs font-normal text-muted-foreground">
-                                    {e.currency}
-                                  </span>
+                                  {formatMoney(e.amount, e.currency)}
                                 </p>
                               )}
                             </div>
@@ -680,11 +663,11 @@ export function GroupDetailPage({
                         viewMode !== "balance"
                           ? `${payerLabel} 付`
                           : bal.paid > 0 && bal.owed > 0
-                            ? `你付 ${fmt(bal.paid)} · 你分 ${fmt(bal.owed)}`
+                            ? `你付 ${formatMoney(bal.paid, e.currency)} · 你分 ${formatMoney(bal.owed, e.currency)}`
                             : bal.paid > 0
-                              ? `你付 ${fmt(bal.paid)}`
+                              ? `你付 ${formatMoney(bal.paid, e.currency)}`
                               : bal.owed > 0
-                                ? `你分 ${fmt(bal.owed)}`
+                                ? `你分 ${formatMoney(bal.owed, e.currency)}`
                                 : `${payerLabel} 付`;
                       return (
                         <Link
@@ -746,18 +729,11 @@ export function GroupDetailPage({
                                       : "text-muted-foreground"
                                 }`}
                               >
-                                {bal.net > 0 ? "+" : ""}
-                                {fmt(bal.net)}{" "}
-                                <span className="text-xs font-normal text-muted-foreground">
-                                  {e.currency}
-                                </span>
+                                {formatMoney(bal.net, e.currency, { signed: true })}
                               </p>
                             ) : (
                               <p className="text-sm font-semibold num">
-                                {fmt(e.amount)}{" "}
-                                <span className="text-xs font-normal text-muted-foreground">
-                                  {e.currency}
-                                </span>
+                                {formatMoney(e.amount, e.currency)}
                               </p>
                             )}
                           </div>
@@ -817,7 +793,7 @@ export function GroupDetailPage({
               {labelUser(settleConfirm.transfer.to, selfUserId)}
               <br />
               <span className="font-semibold num text-foreground">
-                {fmt(settleConfirm.transfer.amount)} {balance.currency}
+                {formatMoney(settleConfirm.transfer.amount, balance.currency)}
               </span>
             </span>
           ) : undefined
@@ -854,25 +830,5 @@ function DayGutter({ day, show }: { day: string; show: boolean }) {
 function NoteMark() {
   return (
     <NotebookPen className="size-3 shrink-0 text-muted-foreground" aria-label="有備註" role="img" />
-  );
-}
-
-/**
- * A member's balance, worded like the group list's: 應收 / 應付 above the amount, with the
- * settlement currency beside it, so no sign is needed to read the direction.
- */
-function BalanceAmount({ amount, currency }: { amount: number; currency: string }) {
-  const standing = standingOf(amount);
-  if (standing === "settled") {
-    return <span className="shrink-0 text-xs text-muted-foreground">{STANDING_LABEL.settled}</span>;
-  }
-  const tone = standing === "receive" ? "text-emerald-500" : "text-rose-500";
-  return (
-    <span className={`flex shrink-0 flex-col items-end ${tone}`}>
-      <span className="text-xs">{STANDING_LABEL[standing]}</span>
-      <span className="text-sm font-semibold num">
-        {fmt(Math.abs(amount))} <span className="text-xs font-normal">{currency}</span>
-      </span>
-    </span>
   );
 }
