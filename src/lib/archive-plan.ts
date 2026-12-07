@@ -6,7 +6,6 @@
  * the same numbers live as boxes are ticked, so the two can't disagree about what balances.
  */
 
-import { archivePeriodText } from "./archive-text";
 import { DUST_CENTS } from "./settlement-core";
 
 export type ArchiveCandidate = {
@@ -134,9 +133,4 @@ export function selectionProblem(
   if (splitsAUnit(candidates, ids)) return "splits_refund";
   if (!isBalanced(selectionNets(candidates, ids))) return "not_balanced";
   return null;
-}
-
-/** An archive's name when none is given: its period, 「2026/03/01 – 2026/05/31」. */
-export function defaultArchiveName(period: { from: string; to: string }): string {
-  return archivePeriodText(period.from, period.to);
 }

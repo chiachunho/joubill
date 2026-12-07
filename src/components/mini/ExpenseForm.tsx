@@ -9,7 +9,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 
 import { useAuthMode } from "@/components/AuthProvider";
-import { ArchivedRecordNote, archiveHref } from "@/components/mini/ArchivedRecordNote";
+import {
+  ArchivedRateField,
+  ArchivedRecordNote,
+  archiveHref,
+  READ_ONLY_FIELDS,
+} from "@/components/mini/ArchivedRecordNote";
 import { Avatar } from "@/components/mini/Avatar";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { ErrorNote } from "@/components/mini/ErrorNote";
@@ -664,14 +669,12 @@ export function ExpenseForm(props: Props) {
           {archive && initial && (
             <ArchivedRecordNote
               archive={archive}
-              amount={initial.amount}
-              currency={initial.currency}
               archiveHref={archiveHref(appBase, groupId, archive.id)}
             />
           )}
 
           {/* An archived record is read-only: every control below is disabled at once. */}
-          <fieldset disabled={!!archive} className="contents">
+          <fieldset disabled={!!archive} className={cn("contents", archive && READ_ONLY_FIELDS)}>
             {/* Amount + currency row */}
             <div className="flex gap-2">
               <FormField
@@ -700,7 +703,7 @@ export function ExpenseForm(props: Props) {
                 render={({ field }) => (
                   <FormItem className="w-28">
                     <FormLabel>幣別</FormLabel>
-                    <Select value={field.value} onValueChange={field.onChange}>
+                    <Select value={field.value} onValueChange={field.onChange} disabled={!!archive}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue />
@@ -718,6 +721,15 @@ export function ExpenseForm(props: Props) {
                 )}
               />
             </div>
+
+            {/* An archived foreign-currency record: the rate frozen when it was archived. */}
+            {archive && initial && initial.currency !== archive.currency && (
+              <ArchivedRateField
+                archive={archive}
+                amount={initial.amount}
+                currency={initial.currency}
+              />
+            )}
 
             {/* Under 保留各幣別: the group's rate, changed on 貨幣與匯率 (issue #201) */}
             {isForeignCurrency && perCurrency && !archive && (
@@ -786,6 +798,7 @@ export function ExpenseForm(props: Props) {
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button
+                        disabled={!!archive}
                         type="button"
                         variant="outline"
                         className="w-full justify-start text-base font-normal md:text-sm"
@@ -815,11 +828,13 @@ export function ExpenseForm(props: Props) {
                 <FormItem>
                   <div className="flex items-center justify-between">
                     <FormLabel>說明</FormLabel>
-                    <NoteToggle
-                      open={noteToggle.open}
-                      hasText={note.trim() !== ""}
-                      onToggle={noteToggle.toggle}
-                    />
+                    {!archive && (
+                      <NoteToggle
+                        open={noteToggle.open}
+                        hasText={note.trim() !== ""}
+                        onToggle={noteToggle.toggle}
+                      />
+                    )}
                   </div>
                   <FormControl>
                     <Input placeholder="例如：晚餐、機票" maxLength={500} {...field} />
@@ -848,7 +863,7 @@ export function ExpenseForm(props: Props) {
             readOnly={!!archive}
             recordLabel="這筆支出"
           />
-          <fieldset disabled={!!archive} className="contents">
+          <fieldset disabled={!!archive} className={cn("contents", archive && READ_ONLY_FIELDS)}>
             {/* Payers */}
             <FormField
               control={form.control}
@@ -857,7 +872,7 @@ export function ExpenseForm(props: Props) {
                 <FormItem>
                   <div className="flex items-center justify-between">
                     <FormLabel>付款人</FormLabel>
-                    {multiPayerMode ? (
+                    {archive ? null : multiPayerMode ? (
                       <button
                         type="button"
                         onClick={leaveMultiPayerMode}
@@ -952,6 +967,7 @@ export function ExpenseForm(props: Props) {
                           <FormItem>
                             <FormControl>
                               <MemberSelect
+                                disabled={!!archive}
                                 value={field.value}
                                 onValueChange={field.onChange}
                                 members={members}
@@ -1032,254 +1048,288 @@ export function ExpenseForm(props: Props) {
               render={() => (
                 <FormItem>
                   <FormLabel>參與者</FormLabel>
-                  <Panel>
-                    {fields.map((f, i) => {
-                      const m = members.find((x) => x.id === f.userId);
-                      const isIncluded = participants[i]?.included ?? false;
-                      const computed = computedSplits.find((x) => x.debtorId === f.userId);
-                      return (
-                        <div key={f.id} className="flex min-h-[60px] items-center gap-3 px-4 py-3">
-                          <FormField
-                            control={form.control}
-                            name={`participants.${i}.included`}
-                            render={({ field }) => (
-                              <Checkbox
-                                checked={field.value}
-                                onCheckedChange={(c) => field.onChange(c === true)}
-                              />
-                            )}
-                          />
-                          <Avatar
-                            src={photos?.[f.userId] ?? null}
-                            name={m ? labels.get(m.id)! : String(f.userId)}
-                            userId={f.userId}
-                            size="sm"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-sm leading-tight">
-                              {m ? labels.get(m.id)! : `#${f.userId}`}
-                            </div>
-                            {/* What 份數 and 比例 come to, so a share or a percentage reads as money. */}
-                            {(shareType === "shares" || shareType === "percent") &&
-                              isIncluded &&
-                              computed && (
-                                <div className="mt-0.5 text-xs num text-muted-foreground">
-                                  {amountLine(computed.amount)}
-                                </div>
-                              )}
-                            {shareType === "exact" &&
-                              isIncluded &&
-                              computed &&
-                              rateInUse != null && (
-                                <div className="mt-0.5 text-xs num text-muted-foreground">
-                                  ≈{" "}
-                                  {formatMoney(
-                                    computed.amount * rateInUse,
-                                    props.settlementCurrency,
-                                  )}
-                                </div>
-                              )}
-                            {shareType === "adjustment" && isIncluded && adjBases.has(f.userId) && (
+                  {archive ? (
+                    // Read-only: who was in it and what each came to, with nothing to tick.
+                    <Panel>
+                      {(initial?.splits ?? []).map((c) => {
+                        const m = members.find((x) => x.id === c.debtorId);
+                        const label = m ? labels.get(m.id)! : `#${c.debtorId}`;
+                        return (
+                          <div key={c.debtorId} className="flex items-center gap-3 px-4 py-3">
+                            <Avatar
+                              src={photos?.[c.debtorId] ?? null}
+                              name={label}
+                              userId={c.debtorId}
+                              size="sm"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-sm leading-tight">{label}</div>
                               <div className="mt-0.5 text-xs num text-muted-foreground">
-                                {amountLine(
-                                  adjBases.get(f.userId)! +
-                                    (parseFloat(participants[i]?.value) || 0),
-                                )}
+                                {/* No ≈ here: today's rate isn't the one it was archived at. */}
+                                {formatMoney(c.amount, currency)}
                               </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </Panel>
+                  ) : (
+                    <>
+                      <Panel>
+                        {fields.map((f, i) => {
+                          const m = members.find((x) => x.id === f.userId);
+                          const isIncluded = participants[i]?.included ?? false;
+                          const computed = computedSplits.find((x) => x.debtorId === f.userId);
+                          return (
+                            <div
+                              key={f.id}
+                              className="flex min-h-[60px] items-center gap-3 px-4 py-3"
+                            >
+                              <FormField
+                                control={form.control}
+                                name={`participants.${i}.included`}
+                                render={({ field }) => (
+                                  <Checkbox
+                                    checked={field.value}
+                                    onCheckedChange={(c) => field.onChange(c === true)}
+                                  />
+                                )}
+                              />
+                              <Avatar
+                                src={photos?.[f.userId] ?? null}
+                                name={m ? labels.get(m.id)! : String(f.userId)}
+                                userId={f.userId}
+                                size="sm"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="text-sm leading-tight">
+                                  {m ? labels.get(m.id)! : `#${f.userId}`}
+                                </div>
+                                {/* What 份數 and 比例 come to, so a share or a percentage reads as money. */}
+                                {(shareType === "shares" || shareType === "percent") &&
+                                  isIncluded &&
+                                  computed && (
+                                    <div className="mt-0.5 text-xs num text-muted-foreground">
+                                      {amountLine(computed.amount)}
+                                    </div>
+                                  )}
+                                {shareType === "exact" &&
+                                  isIncluded &&
+                                  computed &&
+                                  rateInUse != null && (
+                                    <div className="mt-0.5 text-xs num text-muted-foreground">
+                                      ≈{" "}
+                                      {formatMoney(
+                                        computed.amount * rateInUse,
+                                        props.settlementCurrency,
+                                      )}
+                                    </div>
+                                  )}
+                                {shareType === "adjustment" &&
+                                  isIncluded &&
+                                  adjBases.has(f.userId) && (
+                                    <div className="mt-0.5 text-xs num text-muted-foreground">
+                                      {amountLine(
+                                        adjBases.get(f.userId)! +
+                                          (parseFloat(participants[i]?.value) || 0),
+                                      )}
+                                    </div>
+                                  )}
+                              </div>
+                              {shareType === "equal" ? null : (
+                                <FormField
+                                  control={form.control}
+                                  name={`participants.${i}.value`}
+                                  render={({ field }) =>
+                                    shareType === "percent" ? (
+                                      <div className="relative shrink-0">
+                                        <Input
+                                          type="number"
+                                          step="0.01"
+                                          min="0"
+                                          inputMode="decimal"
+                                          className="w-24 pr-6 text-right num"
+                                          disabled={!isIncluded}
+                                          {...field}
+                                          {...makeDistributeHandlers("percent", f.userId, field)}
+                                        />
+                                        <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">
+                                          %
+                                        </span>
+                                      </div>
+                                    ) : shareType === "shares" ? (
+                                      <div className="relative shrink-0">
+                                        <Input
+                                          type="number"
+                                          step="1"
+                                          min="0"
+                                          inputMode="numeric"
+                                          className="w-24 pr-7 text-right num"
+                                          disabled={!isIncluded}
+                                          {...field}
+                                          onFocus={(e) => {
+                                            const def = defaultValueByUserId.get(f.userId);
+                                            if (def !== undefined && field.value === def) {
+                                              field.onChange("");
+                                              e.target.value = "";
+                                            }
+                                          }}
+                                          onBlur={(e) => {
+                                            field.onBlur();
+                                            if (!e.target.value) {
+                                              const def = defaultValueByUserId.get(f.userId) ?? "";
+                                              field.onChange(def);
+                                            }
+                                          }}
+                                        />
+                                        <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">
+                                          份
+                                        </span>
+                                      </div>
+                                    ) : shareType === "adjustment" ? (
+                                      <div className="flex shrink-0 items-center gap-1">
+                                        <span className="text-sm text-muted-foreground select-none">
+                                          +
+                                        </span>
+                                        <Input
+                                          type="number"
+                                          step="0.01"
+                                          min="0"
+                                          inputMode="decimal"
+                                          className="w-20 text-right num"
+                                          disabled={!isIncluded}
+                                          {...field}
+                                          onFocus={(e) => {
+                                            if (field.value === "0") {
+                                              field.onChange("");
+                                              e.target.value = "";
+                                            }
+                                          }}
+                                          onBlur={(e) => {
+                                            field.onBlur();
+                                            if (!e.target.value) field.onChange("0");
+                                          }}
+                                        />
+                                      </div>
+                                    ) : (
+                                      <Input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        inputMode="decimal"
+                                        className="w-24 shrink-0 text-right num"
+                                        disabled={!isIncluded}
+                                        {...field}
+                                        {...makeDistributeHandlers("exact", f.userId, field)}
+                                      />
+                                    )
+                                  }
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </Panel>
+                      {/* Stats bar */}
+                      <div className="rounded-2xl bg-secondary/50 px-4 py-3">
+                        {shareType === "equal" ? (
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm num text-muted-foreground">
+                              每人 {amountLine(computedSplits[0]?.amount ?? 0)} · 共{" "}
+                              {included.length} 人
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!allIncluded)
+                                  replace(fields.map((f) => ({ ...f, included: true })));
+                              }}
+                              className={cn(
+                                "flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-all",
+                                allIncluded
+                                  ? "bg-primary/10 text-primary"
+                                  : "text-muted-foreground hover:text-foreground",
+                              )}
+                            >
+                              {allIncluded && <Check className="size-3" />}
+                              全選
+                            </button>
+                          </div>
+                        ) : shareType === "percent" ? (
+                          <div
+                            className={cn(
+                              "flex items-center gap-1.5 text-sm num",
+                              splitsBalanced ? "text-muted-foreground" : "text-rose-500",
+                            )}
+                          >
+                            {inputSum.toFixed(2)}% / 100%
+                            {!splitsBalanced && (
+                              <>
+                                {" "}
+                                · {inputSum < 100 ? "還差" : "超出"}{" "}
+                                {Math.abs(100 - inputSum).toFixed(2)}%
+                              </>
+                            )}
+                            {splitsBalanced ? (
+                              <Check className="size-3.5 shrink-0" />
+                            ) : (
+                              <X className="size-3.5 shrink-0" />
                             )}
                           </div>
-                          {shareType === "equal" ? null : (
-                            <FormField
-                              control={form.control}
-                              name={`participants.${i}.value`}
-                              render={({ field }) =>
-                                shareType === "percent" ? (
-                                  <div className="relative shrink-0">
-                                    <Input
-                                      type="number"
-                                      step="0.01"
-                                      min="0"
-                                      inputMode="decimal"
-                                      className="w-24 pr-6 text-right num"
-                                      disabled={!isIncluded}
-                                      {...field}
-                                      {...makeDistributeHandlers("percent", f.userId, field)}
-                                    />
-                                    <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">
-                                      %
-                                    </span>
-                                  </div>
-                                ) : shareType === "shares" ? (
-                                  <div className="relative shrink-0">
-                                    <Input
-                                      type="number"
-                                      step="1"
-                                      min="0"
-                                      inputMode="numeric"
-                                      className="w-24 pr-7 text-right num"
-                                      disabled={!isIncluded}
-                                      {...field}
-                                      onFocus={(e) => {
-                                        const def = defaultValueByUserId.get(f.userId);
-                                        if (def !== undefined && field.value === def) {
-                                          field.onChange("");
-                                          e.target.value = "";
-                                        }
-                                      }}
-                                      onBlur={(e) => {
-                                        field.onBlur();
-                                        if (!e.target.value) {
-                                          const def = defaultValueByUserId.get(f.userId) ?? "";
-                                          field.onChange(def);
-                                        }
-                                      }}
-                                    />
-                                    <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">
-                                      份
-                                    </span>
-                                  </div>
-                                ) : shareType === "adjustment" ? (
-                                  <div className="flex shrink-0 items-center gap-1">
-                                    <span className="text-sm text-muted-foreground select-none">
-                                      +
-                                    </span>
-                                    <Input
-                                      type="number"
-                                      step="0.01"
-                                      min="0"
-                                      inputMode="decimal"
-                                      className="w-20 text-right num"
-                                      disabled={!isIncluded}
-                                      {...field}
-                                      onFocus={(e) => {
-                                        if (field.value === "0") {
-                                          field.onChange("");
-                                          e.target.value = "";
-                                        }
-                                      }}
-                                      onBlur={(e) => {
-                                        field.onBlur();
-                                        if (!e.target.value) field.onChange("0");
-                                      }}
-                                    />
-                                  </div>
-                                ) : (
-                                  <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    inputMode="decimal"
-                                    className="w-24 shrink-0 text-right num"
-                                    disabled={!isIncluded}
-                                    {...field}
-                                    {...makeDistributeHandlers("exact", f.userId, field)}
-                                  />
-                                )
-                              }
-                            />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </Panel>
-                  {/* Stats bar */}
-                  <div className="rounded-2xl bg-secondary/50 px-4 py-3">
-                    {shareType === "equal" ? (
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm num text-muted-foreground">
-                          每人 {amountLine(computedSplits[0]?.amount ?? 0)} · 共 {included.length}{" "}
-                          人
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!allIncluded)
-                              replace(fields.map((f) => ({ ...f, included: true })));
-                          }}
-                          className={cn(
-                            "flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-all",
-                            allIncluded
-                              ? "bg-primary/10 text-primary"
-                              : "text-muted-foreground hover:text-foreground",
-                          )}
-                        >
-                          {allIncluded && <Check className="size-3" />}
-                          全選
-                        </button>
-                      </div>
-                    ) : shareType === "percent" ? (
-                      <div
-                        className={cn(
-                          "flex items-center gap-1.5 text-sm num",
-                          splitsBalanced ? "text-muted-foreground" : "text-rose-500",
-                        )}
-                      >
-                        {inputSum.toFixed(2)}% / 100%
-                        {!splitsBalanced && (
-                          <>
-                            {" "}
-                            · {inputSum < 100 ? "還差" : "超出"}{" "}
-                            {Math.abs(100 - inputSum).toFixed(2)}%
-                          </>
-                        )}
-                        {splitsBalanced ? (
-                          <Check className="size-3.5 shrink-0" />
+                        ) : shareType === "shares" ? (
+                          <div
+                            className={cn(
+                              "flex items-center gap-1.5 text-sm num",
+                              splitsBalanced ? "text-muted-foreground" : "text-rose-500",
+                            )}
+                          >
+                            共 {inputSum.toFixed(0)} 份
+                            {splitsBalanced ? (
+                              <Check className="size-3.5 shrink-0" />
+                            ) : (
+                              <X className="size-3.5 shrink-0" />
+                            )}
+                          </div>
+                        ) : shareType === "adjustment" ? (
+                          <div
+                            className={cn(
+                              "flex items-center gap-1.5 text-sm num",
+                              splitsBalanced ? "text-muted-foreground" : "text-rose-500",
+                            )}
+                          >
+                            額外 {formatMoney(inputSum, currency)} · 每人{" "}
+                            {formatMoney(adjBases.values().next().value ?? 0, currency)}
+                            {splitsBalanced ? (
+                              <Check className="size-3.5 shrink-0" />
+                            ) : (
+                              <X className="size-3.5 shrink-0" />
+                            )}
+                          </div>
                         ) : (
-                          <X className="size-3.5 shrink-0" />
+                          <div
+                            className={cn(
+                              "flex items-center gap-1.5 text-sm num",
+                              splitsBalanced ? "text-muted-foreground" : "text-rose-500",
+                            )}
+                          >
+                            {formatMoney(inputSum, currency)} / {formatMoney(totalAmount, currency)}
+                            {!splitsBalanced && totalAmount > 0 && (
+                              <>
+                                {" "}
+                                · {inputSum < totalAmount ? "還差" : "超出"}{" "}
+                                {formatMoney(Math.abs(totalAmount - inputSum), currency)}
+                              </>
+                            )}
+                            {splitsBalanced ? (
+                              <Check className="size-3.5 shrink-0" />
+                            ) : (
+                              <X className="size-3.5 shrink-0" />
+                            )}
+                          </div>
                         )}
                       </div>
-                    ) : shareType === "shares" ? (
-                      <div
-                        className={cn(
-                          "flex items-center gap-1.5 text-sm num",
-                          splitsBalanced ? "text-muted-foreground" : "text-rose-500",
-                        )}
-                      >
-                        共 {inputSum.toFixed(0)} 份
-                        {splitsBalanced ? (
-                          <Check className="size-3.5 shrink-0" />
-                        ) : (
-                          <X className="size-3.5 shrink-0" />
-                        )}
-                      </div>
-                    ) : shareType === "adjustment" ? (
-                      <div
-                        className={cn(
-                          "flex items-center gap-1.5 text-sm num",
-                          splitsBalanced ? "text-muted-foreground" : "text-rose-500",
-                        )}
-                      >
-                        額外 {formatMoney(inputSum, currency)} · 每人{" "}
-                        {formatMoney(adjBases.values().next().value ?? 0, currency)}
-                        {splitsBalanced ? (
-                          <Check className="size-3.5 shrink-0" />
-                        ) : (
-                          <X className="size-3.5 shrink-0" />
-                        )}
-                      </div>
-                    ) : (
-                      <div
-                        className={cn(
-                          "flex items-center gap-1.5 text-sm num",
-                          splitsBalanced ? "text-muted-foreground" : "text-rose-500",
-                        )}
-                      >
-                        {formatMoney(inputSum, currency)} / {formatMoney(totalAmount, currency)}
-                        {!splitsBalanced && totalAmount > 0 && (
-                          <>
-                            {" "}
-                            · {inputSum < totalAmount ? "還差" : "超出"}{" "}
-                            {formatMoney(Math.abs(totalAmount - inputSum), currency)}
-                          </>
-                        )}
-                        {splitsBalanced ? (
-                          <Check className="size-3.5 shrink-0" />
-                        ) : (
-                          <X className="size-3.5 shrink-0" />
-                        )}
-                      </div>
-                    )}
-                  </div>
+                    </>
+                  )}
                   <FormMessage />
                 </FormItem>
               )}

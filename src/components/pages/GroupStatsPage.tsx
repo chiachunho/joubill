@@ -330,7 +330,8 @@ export function GroupStatsPage({
               value={archiveId}
               onChange={pickLedger}
               archives={archives}
-              groupCurrency={settings?.settlementCurrency}
+              currentCount={archivesData?.currentRecordCount ?? 0}
+              groupCurrency={settings?.settlementCurrency ?? archives[0].settlementCurrency}
             />
           </div>
         )}

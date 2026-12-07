@@ -82,3 +82,58 @@ describe("RefundForm", () => {
     expect(screen.getAllByText((_, el) => el?.textContent === "¥50")).toHaveLength(2);
   });
 });
+
+describe("RefundForm: an archived refund (issue #210)", () => {
+  it("opens no picker and offers no note toggle", () => {
+    // Radix opens a Select on pointerdown whatever an enclosing disabled fieldset says.
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => {};
+    Element.prototype.scrollIntoView ??= () => {};
+    render(
+      <AuthProvider mode="tma">
+        <StoreWrapper request={fakeRequest({})}>
+          <RefundForm
+            groupId={7}
+            settlementCurrency="JPY"
+            currentUserId={1}
+            members={MEMBERS}
+            parent={PARENT}
+            initial={{
+              id: 21,
+              expenseId: 11,
+              expense: PARENT,
+              createdBy: 1,
+              createdAt: null,
+              createdVia: null,
+              lastActivity: null,
+              amount: 300,
+              currency: "JPY",
+              fxRate: null,
+              fxQuote: null,
+              refundedAt: "2026-07-12",
+              description: "晚餐 退稅",
+              note: null,
+              receivedBy: 1,
+              split: "ratio",
+              shares: [
+                { userId: 1, amount: 150 },
+                { userId: 2, amount: 150 },
+              ],
+              receiptFileIds: [],
+              receiptUrls: {},
+              archive: { id: 5, name: "東京 2026/07", currency: "JPY", rate: 1 },
+            }}
+            returnPath="/mini/groups/7/expenses/11/edit"
+          />
+        </StoreWrapper>
+      </AuthProvider>,
+    );
+    const pickers = screen.getAllByRole("combobox");
+    expect(pickers.length).toBeGreaterThan(0);
+    for (const picker of pickers) {
+      fireEvent.pointerDown(picker, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    }
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /備註/ })).not.toBeInTheDocument();
+  });
+});

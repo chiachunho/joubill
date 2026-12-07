@@ -1,37 +1,43 @@
 import { archivePeriodText } from "@/lib/archive-text";
-import { escapeHtml } from "@/lib/telegram-html";
+import { escapeHtml, mention } from "@/lib/telegram-html";
 
 /**
  * The group-chat messages for 封存的帳 (issue #210). Pure, so they are unit-tested directly; the
- * sending is `archive-notice.ts`. The actor is named, as the tombstone names who deleted
- * something, since an archive can't be undone and the chat is where the group sees it happen.
+ * sending is `archive-notice.ts`. The actor is named (and mentioned), as the tombstone names who
+ * deleted something, since an archive can't be undone and the chat is where the group sees it.
  */
 
-/** 「小明 封存了 48 筆紀錄：東京之旅（2026/03/01 – 2026/05/31）」 and what that means. */
+type Actor = { name: string; telegramId: number | null };
+
+/**
+ * 「<b>已封存 48 筆紀錄</b>：東京 2026（03/01–03/12）」, then the period and who archived it,
+ * then what that means for the records.
+ */
 export function formatArchivedNotice(input: {
-  actorName: string;
+  actor: Actor;
   name: string;
   count: number;
   fromDay: string;
   toDay: string;
 }): string {
-  const period = archivePeriodText(input.fromDay, input.toDay);
-  const title =
-    input.name === period
-      ? `「${escapeHtml(input.name)}」`
-      : `「${escapeHtml(input.name)}」（${period}）`;
   return [
-    `<b>${escapeHtml(input.actorName)}</b> 封存了 ${input.count} 筆紀錄：${title}`,
-    "<i>這些紀錄不再算進餘額和統計，在 App 的「已封存的帳」可以查看，但不能再修改。</i>",
+    `<b>已封存 ${input.count} 筆紀錄</b>：${escapeHtml(input.name)}`,
+    `${archivePeriodText(input.fromDay, input.toDay)} · ${mention(input.actor.name, input.actor.telegramId)} 封存`,
+    "這些紀錄每人都已結清。封存的紀錄不能再修改，換算金額固定在封存當時的匯率。",
   ].join("\n");
 }
 
-/** 「小明 把「沖繩」合併進「東京之旅」，共 51 筆紀錄」. */
+/** 「小美 把「東京 2026（03/13）」併進「東京 2026（03/01–03/12）」」 over the merged archive's size and period. */
 export function formatArchivesMergedNotice(input: {
-  actorName: string;
+  actor: Actor;
   fromName: string;
   intoName: string;
   count: number;
+  fromDay: string;
+  toDay: string;
 }): string {
-  return `<b>${escapeHtml(input.actorName)}</b> 把「${escapeHtml(input.fromName)}」合併進「${escapeHtml(input.intoName)}」，共 ${input.count} 筆紀錄`;
+  return [
+    `${mention(input.actor.name, input.actor.telegramId)} 把「${escapeHtml(input.fromName)}」併進「${escapeHtml(input.intoName)}」`,
+    `現在共 ${input.count} 筆 · ${archivePeriodText(input.fromDay, input.toDay)}`,
+  ].join("\n");
 }

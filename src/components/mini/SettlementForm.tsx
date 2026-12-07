@@ -9,7 +9,12 @@ import { useCallback, useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
 import { useAuthMode } from "@/components/AuthProvider";
-import { ArchivedRecordNote, archiveHref } from "@/components/mini/ArchivedRecordNote";
+import {
+  ArchivedRateField,
+  ArchivedRecordNote,
+  archiveHref,
+  READ_ONLY_FIELDS,
+} from "@/components/mini/ArchivedRecordNote";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { ErrorNote } from "@/components/mini/ErrorNote";
 import { GroupRateLine } from "@/components/mini/GroupRateLine";
@@ -296,14 +301,12 @@ export function SettlementForm({
         {archive && initial && (
           <ArchivedRecordNote
             archive={archive}
-            amount={initial.amount}
-            currency={initial.currency}
             archiveHref={archiveHref(appBase, groupId, archive.id)}
           />
         )}
 
         {/* An archived record is read-only: every control below is disabled at once. */}
-        <fieldset disabled={!!archive} className="contents">
+        <fieldset disabled={!!archive} className={cn("contents", archive && READ_ONLY_FIELDS)}>
           {/* From */}
           <FormField
             control={form.control}
@@ -312,6 +315,7 @@ export function SettlementForm({
               <FormItem>
                 <FormLabel>付款人（誰轉帳）</FormLabel>
                 <MemberSelect
+                  disabled={!!archive}
                   value={field.value}
                   onValueChange={field.onChange}
                   members={members}
@@ -331,6 +335,7 @@ export function SettlementForm({
               <FormItem>
                 <FormLabel>收款人（誰收到錢）</FormLabel>
                 <MemberSelect
+                  disabled={!!archive}
                   value={field.value}
                   onValueChange={field.onChange}
                   members={members}
@@ -370,7 +375,7 @@ export function SettlementForm({
               render={({ field }) => (
                 <FormItem className="w-28">
                   <FormLabel>幣別</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
+                  <Select value={field.value} onValueChange={field.onChange} disabled={!!archive}>
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue />
@@ -388,6 +393,15 @@ export function SettlementForm({
               )}
             />
           </div>
+
+          {/* An archived foreign-currency record: the rate frozen when it was archived. */}
+          {archive && initial && initial.currency !== archive.currency && (
+            <ArchivedRateField
+              archive={archive}
+              amount={initial.amount}
+              currency={initial.currency}
+            />
+          )}
 
           {/* Under 保留各幣別: the group's rate, changed on 貨幣與匯率 (issue #201) */}
           {isForeignCurrency && perCurrency && !archive && (
@@ -462,15 +476,18 @@ export function SettlementForm({
               <FormItem>
                 <div className="flex items-center justify-between">
                   <FormLabel>日期</FormLabel>
-                  <NoteToggle
-                    open={noteToggle.open}
-                    hasText={note.trim() !== ""}
-                    onToggle={noteToggle.toggle}
-                  />
+                  {!archive && (
+                    <NoteToggle
+                      open={noteToggle.open}
+                      hasText={note.trim() !== ""}
+                      onToggle={noteToggle.toggle}
+                    />
+                  )}
                 </div>
                 <Popover>
                   <PopoverTrigger asChild>
                     <Button
+                      disabled={!!archive}
                       type="button"
                       variant="outline"
                       className={cn("w-full justify-start text-base font-normal md:text-sm")}

@@ -24,16 +24,26 @@ type Props = {
   members: Member[];
   photos?: Record<number, string | null>;
   placeholder?: string;
+  /** Radix opens a Select on pointerdown whatever an enclosing `fieldset disabled` says, so
+   * a read-only form has to say so here too. */
+  disabled?: boolean;
 };
 
-export function MemberSelect({ value, onValueChange, members, photos, placeholder }: Props) {
+export function MemberSelect({
+  value,
+  onValueChange,
+  members,
+  photos,
+  placeholder,
+  disabled,
+}: Props) {
   const selected = members.find((m) => String(m.id) === value);
   // Display names are free text, so two members can read the same; the picker must not offer
   // two identical rows.
   const labels = memberLabels(members);
   const label = (m: Member) => labels.get(m.id) ?? "?";
   return (
-    <Select value={value} onValueChange={onValueChange}>
+    <Select value={value} onValueChange={onValueChange} disabled={disabled}>
       <SelectTrigger>
         {selected ? (
           <span className="flex! min-w-0 items-center gap-2 overflow-hidden">

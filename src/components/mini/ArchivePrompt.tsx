@@ -1,5 +1,6 @@
 "use client";
 
+import { Archive } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -59,6 +60,7 @@ export function ArchivePrompt({
         <div className="flex gap-2">
           {canArchiveAll ? (
             <Button size="sm" onClick={() => setOpen(true)}>
+              <Archive aria-hidden />
               封存 {count} 筆
             </Button>
           ) : (

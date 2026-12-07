@@ -7,7 +7,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
 import { useAuthMode } from "@/components/AuthProvider";
-import { ArchivedRecordNote, archiveHref } from "@/components/mini/ArchivedRecordNote";
+import {
+  ArchivedRateField,
+  ArchivedRecordNote,
+  archiveHref,
+  READ_ONLY_FIELDS,
+} from "@/components/mini/ArchivedRecordNote";
 import { Avatar } from "@/components/mini/Avatar";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { ErrorNote } from "@/components/mini/ErrorNote";
@@ -307,14 +312,12 @@ export function RefundForm({
         {archive && initial && (
           <ArchivedRecordNote
             archive={archive}
-            amount={initial.amount}
-            currency={initial.currency}
             archiveHref={archiveHref(appBase, groupId, archive.id)}
           />
         )}
 
         {/* An archived record is read-only: every control below is disabled at once. */}
-        <fieldset disabled={!!archive} className="contents">
+        <fieldset disabled={!!archive} className={cn("contents", archive && READ_ONLY_FIELDS)}>
           {/* Amount + currency */}
           <div className="flex gap-2">
             <div className="flex flex-1 flex-col gap-2">
@@ -333,6 +336,7 @@ export function RefundForm({
             <div className="flex w-28 flex-col gap-2">
               <Label as="span">幣別</Label>
               <Select
+                disabled={!!archive}
                 value={currency}
                 onValueChange={(c) => {
                   setCurrency(c);
@@ -352,6 +356,15 @@ export function RefundForm({
               </Select>
             </div>
           </div>
+
+          {/* An archived foreign-currency record: the rate frozen when it was archived. */}
+          {archive && initial && initial.currency !== archive.currency && (
+            <ArchivedRateField
+              archive={archive}
+              amount={initial.amount}
+              currency={initial.currency}
+            />
+          )}
 
           {/* Under 保留各幣別: the group's rate, changed on 貨幣與匯率 (issue #201) */}
           {isForeign && perCurrency && !archive && (
@@ -411,6 +424,7 @@ export function RefundForm({
             <Popover>
               <PopoverTrigger asChild>
                 <Button
+                  disabled={!!archive}
                   type="button"
                   variant="outline"
                   className="w-full justify-start text-base font-normal md:text-sm"
@@ -434,11 +448,13 @@ export function RefundForm({
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="refund-desc">說明</Label>
-              <NoteToggle
-                open={noteToggle.open}
-                hasText={note.trim() !== ""}
-                onToggle={noteToggle.toggle}
-              />
+              {!archive && (
+                <NoteToggle
+                  open={noteToggle.open}
+                  hasText={note.trim() !== ""}
+                  onToggle={noteToggle.toggle}
+                />
+              )}
             </div>
             <Input
               id="refund-desc"
@@ -464,11 +480,12 @@ export function RefundForm({
           readOnly={!!archive}
           recordLabel="這筆退稅"
         />
-        <fieldset disabled={!!archive} className="contents">
+        <fieldset disabled={!!archive} className={cn("contents", archive && READ_ONLY_FIELDS)}>
           {/* Who received it */}
           <div className="flex flex-col gap-2">
             <Label as="span">收款人</Label>
             <MemberSelect
+              disabled={!!archive}
               value={receivedBy}
               onValueChange={setReceivedBy}
               members={members}

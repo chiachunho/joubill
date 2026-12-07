@@ -24,18 +24,18 @@ export async function announceArchive(
   archiveId: number,
   text: string,
   recordIds: number[],
+  /** The button under the message: 開啟揪帳 into the archive, or none (a merge). */
+  link: "openApp" | null,
 ): Promise<void> {
   try {
     const [group] = await db.select().from(groups).where(eq(groups.id, groupId));
     const target = group ? chatTargetOf(group) : null;
     if (target) {
       const username = await botUsername(api);
-      const reply_markup = username
-        ? new InlineKeyboard().url(
-            button("appView"),
-            archiveLink(username, target.chatId, archiveId),
-          )
-        : undefined;
+      const reply_markup =
+        username && link
+          ? new InlineKeyboard().url(button(link), archiveLink(username, target.chatId, archiveId))
+          : undefined;
       await sendToGroupChat(api, target, (thread) =>
         api.sendMessage(target.chatId, text, { ...thread, parse_mode: "HTML", reply_markup }),
       );

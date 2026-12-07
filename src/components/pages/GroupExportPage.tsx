@@ -96,7 +96,9 @@ export function GroupExportPage({
                 setExportMessage(null);
               }}
               archives={archives}
-              groupCurrency={settings?.settlementCurrency}
+              currentCount={archivesData?.currentRecordCount ?? 0}
+              groupCurrency={settings?.settlementCurrency ?? archives[0].settlementCurrency}
+              countInTrigger
               ariaLabel="要匯出的帳"
             />
           </div>

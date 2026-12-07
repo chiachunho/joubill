@@ -16,6 +16,7 @@ const nets = (a: number) => [
 
 /** Two records that net to zero: 1 paid 300 for both, then 2 paid 1 back 150. */
 const SETTLED = {
+  groupTitle: "東京",
   settlementCurrency: "TWD",
   settlementMode: "merged",
   records: [
@@ -72,8 +73,12 @@ describe("ArchivePrompt", () => {
   it("archives them all and opens the new archive", async () => {
     const request = renderPrompt({
       "/api/groups/7/archives": (init?: RequestInit) => {
-        expect(JSON.parse(String(init?.body))).toEqual({ recordIds: [10, 11] });
-        return { id: 3, name: "2026/07/01 – 2026/07/02", recordIds: [10, 11] };
+        // The suggested name is filled in, and sent as it stands.
+        expect(JSON.parse(String(init?.body))).toEqual({
+          recordIds: [10, 11],
+          name: "東京（07/01–07/02）",
+        });
+        return { id: 3, name: "東京（07/01–07/02）", recordIds: [10, 11] };
       },
     });
     fireEvent.click(await screen.findByRole("button", { name: "封存 2 筆" }));

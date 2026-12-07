@@ -9,6 +9,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { expensePayers, expenses, expenseSplits, groups, ledgerArchives, users } from "@/db/schema";
+import { defaultArchiveName } from "@/lib/archive-text";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/auth/errors";
 import { type GroupRateContext, loadGroupRateContext, resolveRate } from "@/lib/fx";
 import { archiveLedger, currentLedger } from "@/lib/ledger";
@@ -17,12 +18,7 @@ import { displayName } from "@/lib/profile";
 import { type Actor, logArchiveEvent, type Tx } from "@/lib/record-mutation";
 import type { SettlementMode } from "@/lib/settlement-mode";
 
-import {
-  type ArchiveCandidate,
-  defaultArchiveName,
-  selectionPeriod,
-  selectionProblem,
-} from "./archive-plan";
+import { type ArchiveCandidate, selectionPeriod, selectionProblem } from "./archive-plan";
 
 type Exec = Tx | typeof db;
 
@@ -38,6 +34,8 @@ export type CandidateRecord = ArchiveCandidate & {
 };
 
 export type CandidatesResponse = {
+  /** For the default archive name (`defaultArchiveName`). */
+  groupTitle: string;
   settlementCurrency: string;
   settlementMode: SettlementMode;
   records: CandidateRecord[];
@@ -163,7 +161,11 @@ function toCandidates(
 
 async function loadGroup(exec: Exec, groupId: number, lock = false) {
   const q = exec
-    .select({ settlementCurrency: groups.settlementCurrency, mode: groups.settlementMode })
+    .select({
+      title: groups.title,
+      settlementCurrency: groups.settlementCurrency,
+      mode: groups.settlementMode,
+    })
     .from(groups)
     .where(eq(groups.id, groupId));
   const [g] = lock ? await q.for("update") : await q;
@@ -180,6 +182,7 @@ export async function loadArchiveCandidates(groupId: number): Promise<Candidates
   ]);
   const rates = await resolveRates(raw.records, group.settlementCurrency, ctx);
   return {
+    groupTitle: group.title,
     settlementCurrency: group.settlementCurrency,
     settlementMode: group.mode,
     records: toCandidates(raw, rates)!,
@@ -249,7 +252,7 @@ export async function createArchive(
     }
 
     const period = selectionPeriod(candidates, picked)!;
-    const name = input.name?.trim() || defaultArchiveName(period);
+    const name = input.name?.trim() || defaultArchiveName(group.title, period);
     const [archive] = await tx
       .insert(ledgerArchives)
       .values({
@@ -386,6 +389,15 @@ export async function listArchives(groupId: number): Promise<ArchiveSummary[]> {
     .where(eq(ledgerArchives.groupId, groupId))
     .orderBy(desc(ledgerArchives.toDay), desc(ledgerArchives.id));
   return summarise(rows);
+}
+
+/** How many records the group's current ledger holds, for 「目前的帳 · N 筆」 in the pickers. */
+export async function countCurrentRecords(groupId: number): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(expenses)
+    .where(currentLedger(groupId));
+  return row?.count ?? 0;
 }
 
 /** One archive of the group; 404 when it isn't one (or is another group's). */

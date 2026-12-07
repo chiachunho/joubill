@@ -1,13 +1,13 @@
 "use client";
 
-import { MoreHorizontal } from "lucide-react";
+import { GitMerge, History, MoreHorizontal, Pencil } from "lucide-react";
 import Link from "next/link";
 import { use, useState } from "react";
 
 import { ArchiveMergeDialog } from "@/components/mini/ArchiveMergeDialog";
 import { LoadError } from "@/components/mini/LoadError";
 import { MemberNameDialog } from "@/components/mini/MemberNameDialog";
-import { PageHeader } from "@/components/mini/PageHeader";
+import { Panel, Section } from "@/components/mini/Panel";
 import { Pill } from "@/components/mini/Pill";
 import { RecordListSection, useRecordList } from "@/components/mini/RecordList";
 import { ArchiveDetailSkeleton } from "@/components/mini/skeletons";
@@ -16,7 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { activityFeedHref } from "@/lib/activity-link";
 import { apiErrorStatus, describeError } from "@/lib/api-error";
 import { archiveCountsText, archivePeriodText } from "@/lib/archive-text";
-import { dayInZone } from "@/lib/day";
+import { dayInZone, todayIn } from "@/lib/day";
 import { formatMoney } from "@/lib/money";
 import { SETTLEMENT_MODE_LABEL } from "@/lib/settlement-mode";
 import { ARCHIVE_NAME_MAX } from "@/lib/zod";
@@ -70,42 +70,45 @@ export function ArchiveDetailPage({
   }
   if (!archive || !list.expensePages) return <ArchiveDetailSkeleton />;
 
-  const createdDay = dayInZone(new Date(archive.createdAt), deviceZone()).replaceAll("-", "/");
+  const zone = deviceZone();
+  const createdDay = dayInZone(new Date(archive.createdAt), zone);
+  // 「3/14」 this year, 「2025/3/14」 before.
+  const [y, m, d] = createdDay.split("-");
+  const createdText = `${y === todayIn(zone).slice(0, 4) ? "" : `${y}/`}${Number(m)}/${Number(d)}`;
 
   return (
     <div className="space-y-6 py-4">
-      <div className="relative">
-        <PageHeader
-          back={<platform.BackLink href={backHref} />}
-          title={
-            <span className="inline-flex max-w-full items-center gap-2">
+      <div className="px-4">
+        <platform.BackLink href={backHref} />
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h1 className="flex items-center gap-2 text-lg font-semibold">
               <span className="truncate">{archive.name}</span>
               <Pill>已封存</Pill>
-            </span>
-          }
-          description={`${archive.createdByName} 於 ${createdDay} 封存`}
-        />
-        <ArchiveMenu
-          activityHref={activityFeedHref({ appBase: platform.basePath, groupId: id })}
-          onRename={() => setRenameOpen(true)}
-          onMerge={() => setMergeOpen(true)}
-        />
+            </h1>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {archive.createdByName} 於 {createdText} 封存 · 這本每人都已結清
+            </p>
+          </div>
+          <ArchiveMenu
+            activityHref={activityFeedHref({ appBase: platform.basePath, groupId: id })}
+            onRename={() => setRenameOpen(true)}
+            onMerge={() => setMergeOpen(true)}
+          />
+        </div>
       </div>
 
-      <section className="px-4">
-        <dl className="space-y-2 rounded-2xl bg-secondary/50 px-4 py-3 text-sm">
+      <Section title={`摘要 · ${archive.settlementCurrency}`}>
+        <Panel as="dl">
           <SummaryRow label="期間" value={archivePeriodText(archive.fromDay, archive.toDay)} />
           <SummaryRow
             label="支出合計"
             value={formatMoney(archive.expenseTotal, archive.settlementCurrency)}
           />
           <SummaryRow label="紀錄" value={archiveCountsText(archive.counts)} />
-          <SummaryRow
-            label="結算方式"
-            value={`${archive.settlementCurrency} · ${SETTLEMENT_MODE_LABEL[archive.settlementMode]}`}
-          />
-        </dl>
-      </section>
+          <SummaryRow label="結算方式" value={SETTLEMENT_MODE_LABEL[archive.settlementMode]} />
+        </Panel>
+      </Section>
 
       <RecordListSection
         list={list}
@@ -149,9 +152,9 @@ function deviceZone(): string {
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between gap-3">
+    <div className="flex justify-between gap-3 px-4 py-3 text-sm">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="text-right num">{value}</dd>
+      <dd className="text-right font-semibold num">{value}</dd>
     </div>
   );
 }
@@ -166,18 +169,20 @@ function ArchiveMenu({
   onMerge: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const item = "block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-secondary";
+  const item =
+    "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-secondary";
+  const icon = "size-4 shrink-0 text-muted-foreground";
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           aria-label="這本封存的帳的選項"
-          className="absolute top-0 right-4 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          className="shrink-0 rounded-lg bg-secondary p-2 text-muted-foreground transition-colors hover:text-foreground"
         >
-          <MoreHorizontal className="size-4" />
+          <MoreHorizontal className="size-4" aria-hidden />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-44 p-1">
+      <PopoverContent align="end" className="w-52 p-1">
         <button
           className={item}
           onClick={() => {
@@ -185,6 +190,7 @@ function ArchiveMenu({
             onRename();
           }}
         >
+          <Pencil className={icon} aria-hidden />
           改名
         </button>
         <button
@@ -194,9 +200,11 @@ function ArchiveMenu({
             onMerge();
           }}
         >
+          <GitMerge className={icon} aria-hidden />
           合併另一本進來
         </button>
         <Link href={activityHref} className={item}>
+          <History className={icon} aria-hidden />
           動態紀錄
         </Link>
       </PopoverContent>
