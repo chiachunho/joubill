@@ -30,6 +30,8 @@ export type MeResponse = {
   activeExpenseId: number | null;
   activeSettlementId: number | null;
   activeRefundId: number | null;
+  /** 封存的帳 (issue #210): set by a `…_arc_<id>` deep link. */
+  activeArchiveId?: number | null;
   /** Set by a `join_<code>` deep link; always null on the web. */
   activeInviteCode: string | null;
 };

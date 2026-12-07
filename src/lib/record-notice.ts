@@ -85,6 +85,14 @@ export function formatNoteLine(note: string | null | undefined): string | null {
   return note ? `✎ ${escapeHtml(note)}` : null;
 }
 
+/**
+ * The line an archived record's card or notice ends with (封存, issue #210): where it went and
+ * that it is read-only, since its only button left is 在 App 中查看.
+ */
+export function formatArchivedLine(archiveName: string): string {
+  return `<i>已封存在「${escapeHtml(archiveName)}」，不能再修改</i>`;
+}
+
 /** The group notice for a settlement: "💸 <b>還款　NT$1,200</b>" over "A → B", plus who it was entered through when an assistant did. */
 export function formatSettlementNotice(
   record: NoticeRecord,

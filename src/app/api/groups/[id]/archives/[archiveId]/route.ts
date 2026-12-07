@@ -1,9 +1,11 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 
-import { getArchive, renameArchive } from "@/lib/archives";
+import { getBotApi } from "@/bot/api";
+import { getArchive, newestArchivedIds, renameArchive } from "@/lib/archives";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
+import { CLAIM_NOTICE_LIMIT, refreshClaimedNotices } from "@/lib/claim-notices";
 import { requireId } from "@/lib/route-params";
 import { archiveNameSchema } from "@/lib/zod";
 
@@ -42,6 +44,13 @@ export const PATCH = withAuth(async (req: Request, { params }: Params) => {
   await renameArchive(groupId, archiveId, parsed.data.name, {
     userId: auth.user.id,
     source: "app",
+  });
+  // An archived card names its archive; the newest ones follow the new name.
+  after(async () => {
+    const recordIds = await newestArchivedIds(groupId, archiveId, CLAIM_NOTICE_LIMIT).catch(
+      () => [],
+    );
+    await refreshClaimedNotices(getBotApi(), recordIds);
   });
   return NextResponse.json(await getArchive(groupId, archiveId));
 });

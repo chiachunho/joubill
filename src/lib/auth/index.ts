@@ -23,6 +23,8 @@ export type Auth = {
   settlementFromParam?: number;
   /** Internal refund ID from start_param "group_<chatId>_rfd_<refundId>". */
   refundFromParam?: number;
+  /** 封存的帳 (issue #210): an archive the deep link pointed at. */
+  archiveFromParam?: number;
   /** Normalised invite code from a `join_<code>` start param. */
   inviteFromParam?: string;
 };
@@ -91,6 +93,7 @@ export async function getAuth(req: Request): Promise<Auth> {
     let expenseFromParam: number | undefined;
     let settlementFromParam: number | undefined;
     let refundFromParam: number | undefined;
+    let archiveFromParam: number | undefined;
     // The payload shape lives in src/lib/deep-link.ts, next to the builders the
     // bot uses — a parser that drifts from them fails silently.
     const startParam = parseStartParam(verified.startParam);
@@ -108,6 +111,7 @@ export async function getAuth(req: Request): Promise<Auth> {
         if (startParam.record?.kind === "expense") expenseFromParam = startParam.record.id;
         else if (startParam.record?.kind === "refund") refundFromParam = startParam.record.id;
         else if (startParam.record) settlementFromParam = startParam.record.id;
+        if (startParam.archiveId) archiveFromParam = startParam.archiveId;
         // Auto-join when the user opens the Mini App via a group link.
         // We only call getChatMember (slow) when the row is genuinely absent —
         // subsequent requests hit onConflictDoNothing instantly.
@@ -139,6 +143,7 @@ export async function getAuth(req: Request): Promise<Auth> {
       expenseFromParam,
       settlementFromParam,
       refundFromParam,
+      archiveFromParam,
       inviteFromParam,
     };
   }

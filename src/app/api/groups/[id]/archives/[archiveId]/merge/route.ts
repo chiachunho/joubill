@@ -1,8 +1,12 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 
+import { getBotApi } from "@/bot/api";
+import { announceArchive } from "@/lib/archive-notice";
+import { formatArchivesMergedNotice } from "@/lib/archive-notice-text";
 import { getArchive, mergeArchives } from "@/lib/archives";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
+import { labelUser } from "@/lib/label";
 import { requireId } from "@/lib/route-params";
 import { mergeArchiveSchema } from "@/lib/zod";
 
@@ -26,9 +30,30 @@ export const POST = withAuth(async (req: Request, { params }: Params) => {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.message }, { status: 400 });
   }
-  await mergeArchives(groupId, archiveId, parsed.data.fromArchiveId, {
+  const merged = await mergeArchives(groupId, archiveId, parsed.data.fromArchiveId, {
     userId: auth.user.id,
     source: "app",
   });
-  return NextResponse.json(await getArchive(groupId, archiveId));
+  const archive = await getArchive(groupId, archiveId);
+  const actorName = labelUser({
+    displayName: auth.user.displayName,
+    firstName: auth.user.firstName,
+    lastName: auth.user.lastName,
+    username: auth.user.username,
+  });
+  after(() =>
+    announceArchive(
+      getBotApi(),
+      groupId,
+      archiveId,
+      formatArchivesMergedNotice({
+        actorName,
+        fromName: merged.fromName,
+        intoName: merged.name,
+        count: archive.recordCount,
+      }),
+      merged.recordIds,
+    ),
+  );
+  return NextResponse.json(archive);
 });

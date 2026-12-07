@@ -9,6 +9,7 @@ import {
   expenses,
   expenseSplits,
   groups,
+  ledgerArchives,
   users,
 } from "@/db/schema";
 import { botUsername } from "@/lib/bot-username";
@@ -20,6 +21,7 @@ import { type ChatTarget, sendToGroupChat } from "@/lib/notice-thread";
 import { resolveReceiptFileIds } from "@/lib/receipts";
 import { type RecordSnapshot } from "@/lib/record-audit";
 import {
+  formatArchivedLine,
   formatDeletedNotice,
   formatRefundNotice,
   formatSettlementNotice,
@@ -72,6 +74,8 @@ export type LoadedNotice = {
   creator: NoticePerson | null;
   /** The AI assistant it was entered through (issue #150), or null for a person's own entry. */
   createdVia: string | null;
+  /** 封存 (issue #210): the archive it is in. Optional, so a snapshot built elsewhere reads as not archived. */
+  archive?: { id: number; name: string } | null;
   /**
    * Full snapshot rather than just what the message renders. The audit log
    * (`src/lib/record-mutation.ts`) stores this same object as its before/after,
@@ -108,6 +112,8 @@ export async function loadNoticeRecord(
       fxQuote: expenses.fxQuote,
       receiptFileId: expenses.receiptFileId,
       noticeMessageId: expenses.noticeMessageId,
+      archiveId: ledgerArchives.id,
+      archiveName: ledgerArchives.name,
       chatType: groups.chatType,
       chatId: groups.chatId,
       noticeThreadId: groups.noticeThreadId,
@@ -121,6 +127,7 @@ export async function loadNoticeRecord(
     .from(expenses)
     .innerJoin(groups, eq(groups.id, expenses.groupId))
     .leftJoin(creatorUser, eq(creatorUser.id, expenses.createdBy))
+    .leftJoin(ledgerArchives, eq(ledgerArchives.id, expenses.archiveId))
     .where(eq(expenses.id, recordId));
 
   if (!row) return null;
@@ -194,6 +201,10 @@ export async function loadNoticeRecord(
           }
         : null,
     createdVia: viaByRecord.get(recordId) ?? null,
+    archive:
+      row.archiveId != null && row.archiveName != null
+        ? { id: row.archiveId, name: row.archiveName }
+        : null,
     record: {
       type: recordKind(row.type),
       amount: n(row.amount),
@@ -251,6 +262,8 @@ function settlementKeyboard(
     loaded.record.type === "refund"
       ? refundLink(username, loaded.chatId, loaded.recordId)
       : settlementLink(username, loaded.chatId, loaded.recordId);
+  // 封存 (issue #210): an archived record can't be edited or deleted, so only the link stays.
+  if (loaded.archive) return new InlineKeyboard().url(button("appView"), url);
   return new InlineKeyboard()
     .url(button("appEdit"), url)
     .text(button("delete"), `del_exp:${loaded.recordId}`);
@@ -270,22 +283,14 @@ async function render(
   const username = await botUsername(api);
   if (!username) return null;
 
-  if (loaded.record.type === "refund") {
+  if (loaded.record.type === "refund" || loaded.record.type === "settlement") {
+    const via = loaded.createdVia ? { creator: loaded.creator, via: loaded.createdVia } : null;
+    const text =
+      loaded.record.type === "refund"
+        ? formatRefundNotice(loaded.record, via)
+        : formatSettlementNotice(loaded.record, via);
     return {
-      text: formatRefundNotice(
-        loaded.record,
-        loaded.createdVia ? { creator: loaded.creator, via: loaded.createdVia } : null,
-      ),
-      reply_markup: settlementKeyboard(username, loaded),
-    };
-  }
-
-  if (loaded.record.type === "settlement") {
-    return {
-      text: formatSettlementNotice(
-        loaded.record,
-        loaded.createdVia ? { creator: loaded.creator, via: loaded.createdVia } : null,
-      ),
+      text: loaded.archive ? `${text}\n\n${formatArchivedLine(loaded.archive.name)}` : text,
       reply_markup: settlementKeyboard(username, loaded),
     };
   }

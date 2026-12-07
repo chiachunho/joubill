@@ -453,7 +453,7 @@ export async function mergeArchives(
   intoId: number,
   fromId: number,
   actor: Actor,
-): Promise<{ recordIds: number[] }> {
+): Promise<{ name: string; fromName: string; recordIds: number[] }> {
   if (intoId === fromId) throw new BadRequestError("cannot merge an archive into itself");
   const result = await db.transaction(async (tx) => {
     await loadGroup(tx, groupId, true);
@@ -498,7 +498,22 @@ export async function mergeArchives(
     fromName: result.fromName,
     recordIds: result.recordIds,
   });
-  return { recordIds: result.recordIds };
+  return result;
+}
+
+/** The archive's newest record ids, for refreshing their chat cards after a rename. */
+export async function newestArchivedIds(
+  groupId: number,
+  archiveId: number,
+  limit: number,
+): Promise<number[]> {
+  const rows = await db
+    .select({ id: expenses.id })
+    .from(expenses)
+    .where(archiveLedger(groupId, archiveId))
+    .orderBy(desc(expenses.id))
+    .limit(limit);
+  return rows.map((r) => r.id);
 }
 
 /** Whether the record is archived, for paths that read a record before any write. */

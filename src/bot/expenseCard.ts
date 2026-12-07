@@ -2,7 +2,15 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { InlineKeyboard } from "grammy";
 
 import { db } from "@/db";
-import { expensePayers, expenses, expenseSplits, groupMembers, groups, users } from "@/db/schema";
+import {
+  expensePayers,
+  expenses,
+  expenseSplits,
+  groupMembers,
+  groups,
+  ledgerArchives,
+  users,
+} from "@/db/schema";
 import { BTN, button, choice, sharesLessLabel, sharesMoreLabel } from "@/lib/buttons";
 import { expenseLink } from "@/lib/deep-link";
 import { cardBody } from "@/lib/expense-card-text";
@@ -10,7 +18,7 @@ import { loadGroupRateContext, resolveRate } from "@/lib/fx";
 import { labelUser } from "@/lib/label";
 import { currentLedger } from "@/lib/ledger";
 import { n, splitEqual } from "@/lib/money";
-import { formatMcpLine } from "@/lib/record-notice";
+import { formatArchivedLine, formatMcpLine } from "@/lib/record-notice";
 import { loadCreatedVia } from "@/lib/record-via";
 import { computeSplits } from "@/lib/splits";
 
@@ -135,7 +143,11 @@ type CardData = {
     fxQuote: string | null;
     /** 封存 (issue #210): set when the record is archived; every button then refuses. */
     archiveId?: number | null;
+    /** The rate frozen when it was archived, into the archive's settlement currency. */
+    archivedRate?: string | null;
   };
+  /** 封存 (issue #210): the archive's name, for the card's last line; null when not archived. */
+  archiveName: string | null;
   settlementCurrency: string;
   /**
    * The AI assistant that entered it and the person whose connection it was (issue #150),
@@ -156,7 +168,7 @@ type CardData = {
 };
 
 export async function loadCard(expenseId: number): Promise<CardData | null> {
-  const [expense] = await db
+  const [row] = await db
     .select({
       id: expenses.id,
       groupId: expenses.groupId,
@@ -170,12 +182,18 @@ export async function loadCard(expenseId: number): Promise<CardData | null> {
       fxRate: expenses.fxRate,
       fxQuote: expenses.fxQuote,
       archiveId: expenses.archiveId,
-      settlementCurrency: groups.settlementCurrency,
+      archivedRate: expenses.archivedRate,
+      groupCurrency: groups.settlementCurrency,
+      archiveName: ledgerArchives.name,
+      archiveCurrency: ledgerArchives.settlementCurrency,
     })
     .from(expenses)
     .innerJoin(groups, eq(groups.id, expenses.groupId))
+    .leftJoin(ledgerArchives, eq(ledgerArchives.id, expenses.archiveId))
     .where(eq(expenses.id, expenseId));
-  if (!expense) return null;
+  if (!row) return null;
+  // An archived record reads in its archive's currency, at the rate frozen in it.
+  const { groupCurrency, archiveName, archiveCurrency, ...expense } = row;
 
   const [payerRows, splitRows, viaByRecord] = await Promise.all([
     db
@@ -208,7 +226,8 @@ export async function loadCard(expenseId: number): Promise<CardData | null> {
       ...expense,
       amount: n(expense.amount),
     },
-    settlementCurrency: expense.settlementCurrency,
+    settlementCurrency: archiveCurrency ?? groupCurrency,
+    archiveName: row.archiveId != null ? (archiveName ?? "") : null,
     mcp: via ? { via, creator: creator ?? null } : null,
     payers: payerRows.map(({ paid: _paid, ...user }) => user),
     payerAmounts: payerRows.map((r) => n(r.paid)),
@@ -273,7 +292,7 @@ const MODE_HINT: Partial<Record<CardMode, string>> = {
 export async function cardConverted(
   expense: Pick<
     CardData["expense"],
-    "groupId" | "amount" | "currency" | "spentAt" | "fxRate" | "fxQuote"
+    "groupId" | "amount" | "currency" | "spentAt" | "fxRate" | "fxQuote" | "archivedRate"
   >,
   settlementCurrency: string,
 ): Promise<{ amount: number; currency: string } | null> {
@@ -308,6 +327,12 @@ async function cardText(card: CardData, mode: CardMode): Promise<string> {
     const { creator, via } = card.mcp;
     const named = creator && !(card.payers.length === 1 && card.payers[0].id === creator.id);
     lines.push(formatMcpLine(named ? creator : null, via));
+  }
+
+  // An archived card has no panel: only its line saying so.
+  if (card.archiveName !== null) {
+    lines.push("", formatArchivedLine(card.archiveName));
+    return lines.join("\n");
   }
 
   const hint =
@@ -355,6 +380,11 @@ async function cardKeyboard(
 ): Promise<InlineKeyboard> {
   const id = card.expense.id;
   const kb = new InlineKeyboard();
+
+  // 封存 (issue #210): every panel button would refuse, so an archived card keeps only the link.
+  if (card.archiveName !== null) {
+    return kb.url(button("appView"), expenseLink(origin.botUsername, origin.chatId, id));
+  }
 
   if (mode === "default") {
     kb.text(button("adjust"), `exp:adj:${id}`);

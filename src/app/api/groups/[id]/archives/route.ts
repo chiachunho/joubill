@@ -1,8 +1,12 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 
-import { createArchive, listArchives } from "@/lib/archives";
+import { getBotApi } from "@/bot/api";
+import { announceArchive } from "@/lib/archive-notice";
+import { formatArchivedNotice } from "@/lib/archive-notice-text";
+import { createArchive, getArchive, listArchives } from "@/lib/archives";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
+import { labelUser } from "@/lib/label";
 import { requireId } from "@/lib/route-params";
 import { createArchiveSchema } from "@/lib/zod";
 
@@ -35,6 +39,30 @@ export const POST = withAuth(async (req: Request, { params }: Params) => {
   const result = await createArchive(groupId, parsed.data, {
     userId: auth.user.id,
     source: "app",
+  });
+  const actorName = labelUser({
+    displayName: auth.user.displayName,
+    firstName: auth.user.firstName,
+    lastName: auth.user.lastName,
+    username: auth.user.username,
+  });
+  // The chat hears about it after the response, and a failure there never fails the archive.
+  after(async () => {
+    const archive = await getArchive(groupId, result.id).catch(() => null);
+    if (!archive) return;
+    await announceArchive(
+      getBotApi(),
+      groupId,
+      result.id,
+      formatArchivedNotice({
+        actorName,
+        name: archive.name,
+        count: result.recordIds.length,
+        fromDay: archive.fromDay,
+        toDay: archive.toDay,
+      }),
+      result.recordIds,
+    );
   });
   return NextResponse.json(result, { status: 201 });
 });

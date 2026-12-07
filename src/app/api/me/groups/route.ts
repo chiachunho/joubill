@@ -35,6 +35,7 @@ export const GET = withAuth(async (req: Request) => {
     activeExpenseId: auth.expenseFromParam ?? null,
     activeSettlementId: auth.settlementFromParam ?? null,
     activeRefundId: auth.refundFromParam ?? null,
+    activeArchiveId: auth.archiveFromParam ?? null,
     activeInviteCode: auth.inviteFromParam ?? null,
   });
 });

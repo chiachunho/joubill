@@ -39,6 +39,11 @@ export function refundLink(botUsername: string, chatId: number, refundId: number
   return miniAppUrl(botUsername, `group_${chatId}_rfd_${refundId}`);
 }
 
+/** `group_<chatId>_arc_<id>` — opens one of the group's archives (封存的帳, issue #210). */
+export function archiveLink(botUsername: string, chatId: number, archiveId: number): string {
+  return miniAppUrl(botUsername, `group_${chatId}_arc_${archiveId}`);
+}
+
 /** `join_<code>` — opens the invite preview, where the person confirms joining. */
 export function joinLink(botUsername: string, code: string): string {
   return miniAppUrl(botUsername, `join_${code}`);
@@ -61,11 +66,14 @@ export type StartParam =
       telegramChatId: number;
       /** Set when the link pointed at one record. */
       record?: { kind: "expense" | "settlement" | "refund"; id: number };
+      /** Set when the link pointed at one archive. */
+      archiveId?: number;
     }
   | { kind: "join"; code: string };
 
 const WITH_RECORD = /^group_(-?\d+)_(exp|stl|rfd)_(\d+)$/;
 const RECORD_KINDS = { exp: "expense", stl: "settlement", rfd: "refund" } as const;
+const WITH_ARCHIVE = /^group_(-?\d+)_arc_(\d+)$/;
 const GROUP_ONLY = /^group_(-?\d+)$/;
 const JOIN = /^join_([A-Za-z0-9]+)$/;
 
@@ -91,6 +99,13 @@ export function parseStartParam(raw: string | null | undefined): StartParam | nu
         id: Number(withRecord[3]),
       },
     };
+  }
+
+  const withArchive = raw.match(WITH_ARCHIVE);
+  if (withArchive) {
+    const telegramChatId = Number(withArchive[1]);
+    if (!Number.isFinite(telegramChatId)) return null;
+    return { kind: "group", telegramChatId, archiveId: Number(withArchive[2]) };
   }
 
   const groupOnly = raw.match(GROUP_ONLY);

@@ -29,6 +29,8 @@ export const BTN = {
   appEdit: "App 編輯",
   /** Records money that came back on this expense (issue #178). */
   refund: "⊕ 退稅",
+  /** The only button left on an archived record's card or notice (封存, issue #210). */
+  appView: "在 App 中查看",
   /** Closes the panel. Not "完成": every tap is already saved, nothing waits for this. */
   collapse: "← 收起",
   back: "← 返回",
