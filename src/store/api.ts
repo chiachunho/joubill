@@ -144,6 +144,8 @@ function ledgerTags(groupId: GroupId): Tag[] {
     tag("BeancountExport", g(groupId)),
     tag("Rates", g(groupId)),
     tag("EffectiveRate", g(groupId)),
+    // 目前的帳 · N 筆 in the 統計 / 匯出 pickers (`currentRecordCount`).
+    tag("Archives", g(groupId)),
   ];
 }
 

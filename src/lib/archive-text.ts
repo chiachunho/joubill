@@ -1,3 +1,5 @@
+import { ARCHIVE_NAME_MAX } from "@/lib/zod";
+
 /**
  * Wording for 封存的帳 (issue #210), shared by the archive dialog, the list, the detail page
  * and the stats / export pickers, so an archive reads the same everywhere.
@@ -37,7 +39,17 @@ export function defaultArchiveName(groupTitle: string, period: { from: string; t
   const fmt = (d: string) => (sameYear ? d.slice(5) : d).replaceAll("-", "/");
   const range =
     period.from === period.to ? fmt(period.from) : `${fmt(period.from)}–${fmt(period.to)}`;
-  return `${groupTitle.trim()}（${range}）`;
+  const suffix = `（${range}）`;
+  // A chat's title can be longer than an archive name may be, so the title gives way: the
+  // name must still pass `archiveNameSchema` when it is prefilled and sent back.
+  // Counted in UTF-16 units, as zod's max and the input's maxLength count, dropping whole
+  // characters so an emoji is never cut in half.
+  const title = groupTitle.trim();
+  if (title.length + suffix.length <= ARCHIVE_NAME_MAX) return `${title}${suffix}`;
+  const chars = Array.from(title);
+  while (chars.length > 0 && chars.join("").length + 1 + suffix.length > ARCHIVE_NAME_MAX)
+    chars.pop();
+  return `${chars.join("").trimEnd()}…${suffix}`;
 }
 
 type ArchiveLine = {

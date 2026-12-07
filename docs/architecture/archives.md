@@ -62,7 +62,7 @@ The pure rules are `src/lib/archive-plan.ts`, shared by the server and the selec
 - The page starts with `defaultSelection`: the longest run, oldest first, after which everyone
   was square (a unit sits at its latest record). Records added before anyone archived are left
   out, and a person can tick any other set that balances.
-- The period is the first to last record day; with no name given the archive is named after the group and the period, 「東京 2026（03/01–03/12）」 (`defaultArchiveName`, `src/lib/archive-text.ts`), which the confirmation also fills in. A period is written 「2026/03/01 – 03/12」, the end without its year within one year (`archivePeriodText`).
+- The period is the first to last record day; with no name given the archive is named after the group and the period, 「東京 2026（03/01–03/12）」 (`defaultArchiveName`, `src/lib/archive-text.ts`), which the confirmation also fills in; a group name too long for `ARCHIVE_NAME_MAX` is cut short with 「…」, so the prefilled name always passes `archiveNameSchema`. A period is written 「2026/03/01 – 03/12」, the end without its year within one year (`archivePeriodText`).
 
 `createArchive` (`src/lib/archives.ts`) resolves the rates outside the transaction (a market
 rate may need fetching), then locks the group row (serialising archives and merges), locks the

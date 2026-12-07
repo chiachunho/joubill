@@ -700,6 +700,26 @@ describe("ExpenseForm: an archived expense (issue #210)", () => {
     expect(screen.queryByRole("button", { name: /備註/ })).not.toBeInTheDocument();
   });
 
+  it("lists each person's stored share, not one worked out again from the form", () => {
+    // Marked equal but stored unevenly (as a bot-made record can be): the archived amounts are
+    // the stored ones, which are what the balance used.
+    renderForm(
+      {
+        initial: initial({
+          archive,
+          splits: [
+            { debtorId: 1, amount: 200, shareType: "equal", splitValue: null },
+            { debtorId: 2, amount: 100, shareType: "equal", splitValue: null },
+          ],
+        }),
+      },
+      {},
+    );
+    expect(screen.getByText("NT$200")).toBeInTheDocument();
+    expect(screen.getByText("NT$100")).toBeInTheDocument();
+    expect(screen.queryByText("NT$150")).not.toBeInTheDocument();
+  });
+
   it("names its archive and shows the amount at the frozen rate", () => {
     renderForm(
       { initial: initial({ amount: 1000, currency: "JPY", archive }) },

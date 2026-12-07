@@ -57,7 +57,7 @@ export function LedgerSelect({
             {selected && <Archive className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
             <span className="truncate">
               {name}
-              {countInTrigger && <span className="num">· {count} 筆</span>}
+              {countInTrigger && <span className="num"> · {count} 筆</span>}
             </span>
           </span>
         </SelectValue>

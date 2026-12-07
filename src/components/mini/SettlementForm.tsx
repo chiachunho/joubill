@@ -304,13 +304,6 @@ export function SettlementForm({
             archiveHref={archiveHref(appBase, groupId, archive.id)}
           />
         )}
-        {archive && initial && initial.currency !== archive.currency && (
-          <ArchivedRateField
-            archive={archive}
-            amount={initial.amount}
-            currency={initial.currency}
-          />
-        )}
 
         {/* An archived record is read-only: every control below is disabled at once. */}
         <fieldset disabled={!!archive} className={cn("contents", archive && READ_ONLY_FIELDS)}>
@@ -400,6 +393,15 @@ export function SettlementForm({
               )}
             />
           </div>
+
+          {/* An archived foreign-currency record: the rate frozen when it was archived. */}
+          {archive && initial && initial.currency !== archive.currency && (
+            <ArchivedRateField
+              archive={archive}
+              amount={initial.amount}
+              currency={initial.currency}
+            />
+          )}
 
           {/* Under 保留各幣別: the group's rate, changed on 貨幣與匯率 (issue #201) */}
           {isForeignCurrency && perCurrency && !archive && (

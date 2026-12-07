@@ -872,7 +872,7 @@ export function ExpenseForm(props: Props) {
                 <FormItem>
                   <div className="flex items-center justify-between">
                     <FormLabel>付款人</FormLabel>
-                    {multiPayerMode ? (
+                    {archive ? null : multiPayerMode ? (
                       <button
                         type="button"
                         onClick={leaveMultiPayerMode}
@@ -880,7 +880,7 @@ export function ExpenseForm(props: Props) {
                       >
                         改回一人付款
                       </button>
-                    ) : archive ? null : (
+                    ) : (
                       // Same look as ＋ 備註 in the 說明 row (NoteToggle). The ＋ is hidden from
                       // the accessible name so the button stays 新增付款人.
                       <button
@@ -1051,7 +1051,7 @@ export function ExpenseForm(props: Props) {
                   {archive ? (
                     // Read-only: who was in it and what each came to, with nothing to tick.
                     <Panel>
-                      {computedSplits.map((c) => {
+                      {(initial?.splits ?? []).map((c) => {
                         const m = members.find((x) => x.id === c.debtorId);
                         const label = m ? labels.get(m.id)! : `#${c.debtorId}`;
                         return (
