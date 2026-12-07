@@ -496,6 +496,7 @@ Records that net to zero for everyone can be moved out of the group's current le
 - `resolveRate` returns `archived_rate` first when it is set; read an archive's amounts in its own `settlement_currency`, never the group's current one.
 - A selection must balance within `DUST_CENTS` and keep each refund with its expense (`selectionProblem`), checked again after the locks in `createArchive`. There is no un-archive, by decision; `mergeArchives` (same settlement currency only) is the remedy for archiving twice.
 - `ledger_archives.created_by` is moved in `repointUserReferences`.
+- **App**: the group page asks to archive once everyone is settled (`ArchivePrompt`, 不用 kept per group and record count); 已封存的帳 / 封存紀錄 / one archive are `ArchiveListPage` / `ArchiveSelectPage` / `ArchiveDetailPage`, sharing `ArchiveDialog`. The archive page reuses the group page's list through `RecordList.tsx` (`useRecordList({ groupId, archiveId })` + `RecordListSection`), never a copy of it. A record's form is read-only when its detail's `archive` (required on `Initial`) is set: fields in a disabled `fieldset`, no 儲存 / 刪除 / 記一筆退稅 / rate field. 統計 and the CSV take one ledger through `LedgerSelect` (`archive=<id>`); Beancount always includes archived records. Wording is `src/lib/archive-text.ts`. No bot `/archive` command, by decision.
 
 ### Expense list pagination and filters (`src/lib/expense-cursor.ts`, `src/lib/expense-filter.ts`, `getExpenses` in `src/store/api.ts`)
 

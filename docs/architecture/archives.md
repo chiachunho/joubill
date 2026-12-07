@@ -91,10 +91,43 @@ archive's currency. The name stays the target's; the period becomes the union. L
 - `POST /api/groups/[id]/archives/[archiveId]/merge` — `{ fromArchiveId }`.
 - `GET …/expenses` and `…/expenses/facets` take `archive=<id>`; the summary is in the archive's
   currency at the frozen rates.
-- The record detail endpoints return `archive: { id, name } | null`.
+- The record detail endpoints return `archive: { id, name, currency, rate } | null`.
+- `GET …/stats` and `GET / POST …/export(/send)` take `archive=<id>`.
+
+## App
+
+- **The prompt** (`ArchivePrompt`): on the group page once everyone is settled and the ledger has
+  records, asked the way `TimezonePrompt` asks. 封存 N 筆 opens the confirmation for every
+  record; when they don't pass `selectionProblem` (settled within the balance's rounding but not
+  the archive's) it links to the selection page instead. 不用 is remembered on the device per
+  group and record count (`archivePromptKey`), so it comes back only once the ledger has
+  changed and is settled again.
+- **The confirmation** (`ArchiveDialog`, shared by the prompt and the selection page): name
+  (the period when left empty), counts, period, currency and 結算方式, and that it can't be undone.
+- **Pages**: 已封存的帳 (`ArchiveListPage`, `/{mini,app}/groups/[id]/archives`, a row in
+  群組設定 and a link under an empty current ledger), 封存紀錄 (`ArchiveSelectPage`,
+  `…/archives/new`), one archive (`ArchiveDetailPage`, `…/archives/[archiveId]`, with 改名,
+  合併另一本進來 (`ArchiveMergeDialog`, archives in another currency disabled) and 動態紀錄 in
+  its ⋯ menu). The detail page reuses the group page's list (`RecordList.tsx`:
+  `useRecordList` + `RecordListSection`) with `archive=<id>`, so filters, 總額 / 淨額 and
+  只看我的 work there too; its filter is kept under its own sessionStorage key
+  (`expenseFilterKey(groupId, archiveId)`).
+- **Read-only forms**: the detail endpoints return `archive` (`ArchiveRef`: id, name, currency,
+  frozen rate; required on each form's `Initial`). With it, the expense, repayment and refund
+  forms put their fields in a disabled `fieldset`, drop 儲存 / 刪除 / 記一筆退稅 and the rate
+  field, and show `ArchivedRecordNote` (the archive's name and the converted amount at the
+  frozen rate).
+- **統計 and CSV**: `LedgerSelect` (目前的帳, or one archive with 「N 筆 · from – to」 and its
+  currency when it isn't the group's), shown once the group has an archive. 統計 passes
+  `archive=<id>`, reads in the archive's currency and counts presets back from its last day;
+  picking an archive starts at 全部. The CSV is one ledger (`?archive=<id>` on the download and
+  the send). Beancount always includes archived records (scope `all`), by decision: it is a
+  personal ledger that must keep adding up.
+
+Wording shared between these is in `src/lib/archive-text.ts`.
 
 ## Not done yet
 
-The App pages (list, selection, archive view, read-only forms), archived cards in the chat, MCP
-reading archives, and which archives the CSV / beancount exports include. Still to decide:
-whether stats can show an archive, and a bot `/archive` command.
+Archived cards in the chat (only 在 App 中查看 and a line naming the archive), chat notices for
+archiving and merging, and MCP reading archives. There is no bot `/archive` command, by
+decision.

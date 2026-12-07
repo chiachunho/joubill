@@ -68,6 +68,11 @@ export const HELP_GROUPS: HelpGroup[] = [
         description: "按月份、付款人與期間檢視個人與群組的花費統計與淨額趨勢。",
       },
       {
+        slug: "archives",
+        label: "封存的帳",
+        description: "大家結清後把一段期間的紀錄封存起來，從空白的帳重新開始；封存的帳只能查看。",
+      },
+      {
         slug: "export",
         label: "匯出",
         description: "把帳匯出成 CSV 或 Beancount，給試算表或記帳軟體使用。",

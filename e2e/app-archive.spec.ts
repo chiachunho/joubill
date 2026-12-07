@@ -221,4 +221,63 @@ test.describe("Archives", () => {
       (await request.get(`/api/groups/${seeded.groupId}/archives/${id + 100000}`)).status(),
     ).toBe(404);
   });
+
+  test("the group page offers to archive a settled ledger, and the archive opens read-only", async ({
+    authedPage: page,
+    seeded,
+  }) => {
+    const g = seeded.groupId;
+    await addSettlement(page.request, g, seeded.partnerId, seeded.userId, 150);
+
+    await page.goto(`/app/groups/${g}`);
+    await expect(page.getByText(/大家的帳都結清了/)).toBeVisible();
+    await page.getByRole("button", { name: "封存 2 筆" }).click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("支出 1 · 還款 1")).toBeVisible();
+    await dialog.getByLabel("名稱").fill("E2E 旅行");
+    await dialog.getByRole("button", { name: "封存", exact: true }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/app/groups/${g}/archives/\\d+$`));
+    await expect(page.getByRole("heading", { name: /E2E 旅行/ })).toBeVisible();
+    await expect(page.getByText(seeded.expenseDescription)).toBeVisible();
+
+    // The record opens read-only, naming its archive.
+    await page.getByText(seeded.expenseDescription).click();
+    await expect(page.getByText(/已封存，不能修改或刪除/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "儲存" })).toHaveCount(0);
+    await expect(page.getByLabel("金額")).toBeDisabled();
+
+    // The current ledger is empty, with the way to the archive under it.
+    await page.goto(`/app/groups/${g}`);
+    await expect(page.getByText("還沒有任何紀錄")).toBeVisible();
+    await page.getByRole("link", { name: "已封存的帳" }).click();
+    await expect(page.getByRole("link", { name: /E2E 旅行/ })).toBeVisible();
+  });
+
+  test("不用 hides the prompt until the ledger changes", async ({ authedPage: page, seeded }) => {
+    const g = seeded.groupId;
+    await addSettlement(page.request, g, seeded.partnerId, seeded.userId, 150);
+    await page.goto(`/app/groups/${g}`);
+    await page.getByRole("button", { name: "不用" }).click();
+    await expect(page.getByText(/大家的帳都結清了/)).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText("所有帳款已結清")).toBeVisible();
+    await expect(page.getByText(/大家的帳都結清了/)).toHaveCount(0);
+  });
+
+  test("the selection page refuses a pick that doesn't net to zero", async ({
+    authedPage: page,
+    seeded,
+  }) => {
+    const g = seeded.groupId;
+    await addSettlement(page.request, g, seeded.partnerId, seeded.userId, 150);
+    await page.goto(`/app/groups/${g}/archives/new`);
+    await expect(page.getByText("已選 2 / 2 筆")).toBeVisible();
+    await expect(page.getByText("每人都是 0")).toBeVisible();
+
+    await page.getByRole("checkbox", { name: seeded.expenseDescription }).click();
+    await expect(page.getByText("還有 2 人不是 0")).toBeVisible();
+    await expect(page.getByRole("button", { name: "封存 1 筆" })).toBeDisabled();
+  });
 });

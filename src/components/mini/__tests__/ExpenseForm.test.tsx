@@ -663,3 +663,36 @@ describe("ExpenseForm: deleting", () => {
     expect(push).not.toHaveBeenCalled();
   });
 });
+
+describe("ExpenseForm: an archived expense (issue #210)", () => {
+  const archive = { id: 5, name: "東京 2026/07", currency: "TWD", rate: 0.21 };
+
+  it("is read-only: no save, delete or new refund, and every field disabled", async () => {
+    renderForm(
+      { initial: initial({ amount: 1000, currency: "JPY", archive }) },
+      { [RATE_PATH]: { rate: 0.22, source: "group", marketRate: 0.2 } },
+    );
+    expect(screen.getByRole("heading", { name: "支出" })).toBeInTheDocument();
+    expect(screen.getByText("已封存")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "儲存" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "刪除" })).not.toBeInTheDocument();
+    expect(screen.queryByText("記一筆退稅")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("金額")).toBeDisabled();
+    expect(screen.getByLabelText("說明")).toBeDisabled();
+  });
+
+  it("names its archive and shows the amount at the frozen rate", () => {
+    renderForm(
+      { initial: initial({ amount: 1000, currency: "JPY", archive }) },
+      {
+        [RATE_PATH]: { rate: 0.22, source: "group", marketRate: 0.2 },
+      },
+    );
+    expect(screen.getByRole("link", { name: "東京 2026/07" })).toHaveAttribute(
+      "href",
+      "/mini/groups/7/archives/5",
+    );
+    // 1000 × 0.21 (frozen), not × 0.22 (the group's rate now).
+    expect(screen.getByText(/≈ NT\$210 ·/)).toBeInTheDocument();
+  });
+});
