@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 
 import { db } from "@/db";
 import { expensePayers, expenses, expenseSplits, groups, ledgerArchives, users } from "@/db/schema";
+import { NotFoundError } from "@/lib/auth/errors";
 import { anyLedger, ledgerOf } from "@/lib/ledger";
 import { RECORD_KIND_LABEL, type RecordKind, recordKind } from "@/lib/record-notice";
 
@@ -141,7 +142,11 @@ export async function loadGroupRecords(
     .from(ledgerArchives)
     .where(eq(ledgerArchives.groupId, groupId));
   const archiveCurrency = new Map(archives.map((a) => [a.id, a.currency]));
-  if (scope.kind === "archive" && !archiveCurrency.has(scope.archiveId)) return null;
+  // An archive that isn't this group's (or no longer exists, merged away) is its own 404, so
+  // the response doesn't say the group is missing.
+  if (scope.kind === "archive" && !archiveCurrency.has(scope.archiveId)) {
+    throw new NotFoundError("archive not found");
+  }
   const quote =
     scope.kind === "archive" ? archiveCurrency.get(scope.archiveId)! : group.settlementCurrency;
   const ledger =

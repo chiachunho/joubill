@@ -280,4 +280,15 @@ test.describe("Archives", () => {
     await expect(page.getByText("還有 2 人不是 0")).toBeVisible();
     await expect(page.getByRole("button", { name: "封存 1 筆" })).toBeDisabled();
   });
+
+  test("a CSV of an archive that isn't the group's says the archive is missing", async ({
+    authedPage,
+    seeded,
+  }) => {
+    const res = await authedPage.request.get(
+      `/api/groups/${seeded.groupId}/export?format=csv&archive=2147483647`,
+    );
+    expect(res.status()).toBe(404);
+    expect(await res.json()).toEqual({ error: "archive not found" });
+  });
 });
