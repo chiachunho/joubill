@@ -1,7 +1,7 @@
 "use client";
 
 import { Calendar as CalendarIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -47,6 +47,10 @@ type Props = {
  *  don't drift on how a range is represented. */
 export function DateRangeSelect({ value, onChange }: Props) {
   const [open, setOpen] = useState(false);
+  // Picking 自訂區間 opens the calendar, but only once the dropdown has closed: the
+  // dropdown hands focus back to its trigger as it closes, which is outside the calendar
+  // and would close it the moment it opened.
+  const openOnClose = useRef(false);
 
   return (
     <div className="space-y-2">
@@ -55,7 +59,7 @@ export function DateRangeSelect({ value, onChange }: Props) {
         onValueChange={(key) => {
           if (key === "custom") {
             onChange({ key: "custom", from: value.from, to: value.to });
-            setOpen(true);
+            openOnClose.current = true;
           } else {
             onChange({ key: key as StatsRangeKey });
           }
@@ -64,7 +68,14 @@ export function DateRangeSelect({ value, onChange }: Props) {
         <SelectTrigger>
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent
+          onCloseAutoFocus={(e) => {
+            if (!openOnClose.current) return;
+            openOnClose.current = false;
+            e.preventDefault();
+            setOpen(true);
+          }}
+        >
           {PRESET_KEYS.map((key) => (
             <SelectItem key={key} value={key}>
               {RANGE_LABELS[key]}
@@ -105,6 +116,7 @@ export function DateRangePicker({
   onOpenChange: (open: boolean) => void;
   onChange: (from: string | undefined, to: string | undefined) => void;
 }) {
+  const contentRef = useRef<HTMLDivElement>(null);
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
@@ -118,7 +130,23 @@ export function DateRangePicker({
           {from && to ? `${from} ~ ${to}` : "選擇日期範圍"}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
+      <PopoverContent
+        ref={contentRef}
+        className="w-auto p-0"
+        align="start"
+        // Put keyboard focus on a day: the picked start, else today. Not DayPicker's
+        // initialFocus, which focuses during its own mount, before the popover's focus scope
+        // is in place; inside a dialog the dialog's trap then pulled focus back and the
+        // popover closed the moment it opened. This runs once the scope is set up.
+        onOpenAutoFocus={(e) => {
+          const day = contentRef.current?.querySelector<HTMLElement>(
+            '[aria-selected="true"], .day-today:not(.day-outside)',
+          );
+          if (!day) return;
+          e.preventDefault();
+          day.focus();
+        }}
+      >
         <Calendar
           mode="range"
           selected={{

@@ -167,31 +167,37 @@ test.describe("Record list filter", () => {
     await expect(authedPage.getByText(description)).toBeVisible();
   });
 
-  test("自訂 opens the calendar inside the panel and filters by the picked days", async ({
-    authedPage,
-    seeded,
-  }) => {
-    // The JPY record is dated 2026-01-02; the fixture's expense is today.
-    const { description } = await seedRecords(authedPage.request, seeded);
-    await authedPage.goto(`/app/groups/${seeded.groupId}`);
+  test.describe("custom range", () => {
+    // The calendar opens on the browser's month and the fixture dates its expense in
+    // Asia/Taipei; on a runner in UTC the two disagree for the first hours of a month.
+    test.use({ timezoneId: "Asia/Taipei" });
 
-    await authedPage.getByRole("button", { name: /^篩選/ }).click();
-    const dialog = authedPage.getByRole("dialog");
-    await dialog.getByRole("button", { name: "自訂" }).click();
-    // The calendar opens straight away. It once closed the moment it opened: it took focus
-    // before the panel's focus trap had let go, which read as a focus moving outside.
-    const calendar = authedPage.getByRole("grid");
-    await expect(calendar).toBeVisible();
+    test("自訂 opens the calendar inside the panel and filters by the picked days", async ({
+      authedPage,
+      seeded,
+    }) => {
+      // The JPY record is dated 2026-01-02; the fixture's expense is today.
+      const { description } = await seedRecords(authedPage.request, seeded);
+      await authedPage.goto(`/app/groups/${seeded.groupId}`);
 
-    // This month, first day to last: today's expense is in, the January one is out.
-    const days = calendar.locator('[role="gridcell"]:not(.day-outside)');
-    await days.first().click();
-    await days.last().click();
-    await expect(calendar).toHaveCount(0);
-    await expect(dialog.getByRole("button", { name: /~/ })).toBeVisible();
+      await authedPage.getByRole("button", { name: /^篩選/ }).click();
+      const dialog = authedPage.getByRole("dialog");
+      await dialog.getByRole("button", { name: "自訂" }).click();
+      // The calendar opens straight away. It once closed the moment it opened: it took focus
+      // before the panel's focus trap had let go, which read as a focus moving outside.
+      const calendar = authedPage.getByRole("grid");
+      await expect(calendar).toBeVisible();
 
-    await dialog.getByRole("button", { name: /^顯示 \d+ 筆/ }).click();
-    await expect(authedPage.getByText(seeded.expenseDescription)).toBeVisible();
-    await expect(authedPage.getByText(description)).toHaveCount(0);
+      // This month, first day to last: today's expense is in, the January one is out.
+      const days = calendar.locator('[role="gridcell"]:not(.day-outside)');
+      await days.first().click();
+      await days.last().click();
+      await expect(calendar).toHaveCount(0);
+      await expect(dialog.getByRole("button", { name: /~/ })).toBeVisible();
+
+      await dialog.getByRole("button", { name: /^顯示 \d+ 筆/ }).click();
+      await expect(authedPage.getByText(seeded.expenseDescription)).toBeVisible();
+      await expect(authedPage.getByText(description)).toHaveCount(0);
+    });
   });
 });
