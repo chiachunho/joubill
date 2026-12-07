@@ -543,12 +543,12 @@ describe("GroupDetailPage", () => {
       expect(screen.getAllByText("9 日")).toHaveLength(1);
     });
 
-    it("splits a month with many records into days, without repeating the day", async () => {
-      const busy = Array.from({ length: 16 }, (_, i) => ({
+    it("splits a month with a busy day into days, without repeating the day", async () => {
+      const busy = Array.from({ length: 7 }, (_, i) => ({
         ...EXPENSES.expenses[0],
         id: 100 + i,
         description: `第 ${i} 筆`,
-        spentAt: i < 10 ? "2026-07-10" : "2026-07-09",
+        spentAt: i < 6 ? "2026-07-10" : "2026-07-09",
       }));
       const request = pageRequest({
         "/api/groups/7/expenses": { nextCursor: null, expenses: busy },
