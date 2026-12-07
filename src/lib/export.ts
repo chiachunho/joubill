@@ -1,8 +1,8 @@
 import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 
 import { db } from "@/db";
-import { expensePayers, expenses, expenseSplits, groups, users } from "@/db/schema";
-import { currentLedger } from "@/lib/ledger";
+import { expensePayers, expenses, expenseSplits, groups, ledgerArchives, users } from "@/db/schema";
+import { anyLedger, ledgerOf } from "@/lib/ledger";
 import { RECORD_KIND_LABEL, type RecordKind, recordKind } from "@/lib/record-notice";
 
 import { buildCsv, type CsvCell, exportFilename, formatLegs, formatUtcMinute } from "./csv";
@@ -97,7 +97,19 @@ export type LoadedGroupRecords = {
   records: LoadedRecord[];
   /** Display name per user id, for every person the records mention. */
   name: (userId: number) => string;
+  /** The currency `rate` converts into: an archive's own, else the group's. */
+  quote: string;
+  /** For the file name: the group's title, followed by the archive's name for one archive. */
+  title: string;
 };
+
+/**
+ * Which records an export covers (封存, issue #210): the current ledger (the CSV's default),
+ * one archive, or every record (the beancount ledger, which must not lose what was archived
+ * before it was exported).
+ */
+export type ExportScope =
+  { kind: "current" } | { kind: "archive"; archiveId: number } | { kind: "all" };
 
 /**
  * The group's records, oldest first, with their legs and names, shared by the CSV
@@ -108,16 +120,39 @@ export type LoadedGroupRecords = {
  */
 export async function loadGroupRecords(
   groupId: number,
-  { where, rates = true }: { where?: SQL; rates?: boolean } = {},
+  {
+    where,
+    rates = true,
+    scope = { kind: "current" },
+  }: { where?: SQL; rates?: boolean; scope?: ExportScope } = {},
 ): Promise<LoadedGroupRecords | null> {
   const [group] = await db.select().from(groups).where(eq(groups.id, groupId));
   if (!group) return null;
-  const quote = group.settlementCurrency;
+
+  // 封存 (issue #210): an archive converts into its own settlement currency at its frozen
+  // rates. `all` (beancount) converts into the group's; an archived record keeps its frozen
+  // rate when its archive is in that currency, and is converted afresh otherwise.
+  const archives = await db
+    .select({
+      id: ledgerArchives.id,
+      name: ledgerArchives.name,
+      currency: ledgerArchives.settlementCurrency,
+    })
+    .from(ledgerArchives)
+    .where(eq(ledgerArchives.groupId, groupId));
+  const archiveCurrency = new Map(archives.map((a) => [a.id, a.currency]));
+  if (scope.kind === "archive" && !archiveCurrency.has(scope.archiveId)) return null;
+  const quote =
+    scope.kind === "archive" ? archiveCurrency.get(scope.archiveId)! : group.settlementCurrency;
+  const ledger =
+    scope.kind === "all"
+      ? anyLedger(groupId)
+      : ledgerOf(groupId, scope.kind === "archive" ? scope.archiveId : null);
 
   const rows = await db
     .select()
     .from(expenses)
-    .where(where ? and(currentLedger(groupId), where) : currentLedger(groupId))
+    .where(where ? and(ledger, where) : ledger)
     .orderBy(asc(expenses.spentAt), asc(expenses.id));
   const ids = rows.map((r) => r.id);
 
@@ -166,10 +201,12 @@ export async function loadGroupRecords(
   // combination once and all of them concurrently instead of one round trip per row.
   const rateCache = new Map<string, Promise<number>>();
   const rateOf = (r: (typeof rows)[number]) => {
-    const key = [r.currency, r.fxRate, r.fxQuote, r.spentAt].join("|");
+    const frozen =
+      r.archiveId != null && archiveCurrency.get(r.archiveId) === quote ? r.archivedRate : null;
+    const key = [r.currency, r.fxRate, r.fxQuote, r.spentAt, frozen].join("|");
     let rate = rateCache.get(key);
     if (!rate) {
-      rate = resolveRate(r, quote, r.spentAt, rateCtx!);
+      rate = resolveRate({ ...r, archivedRate: frozen }, quote, r.spentAt, rateCtx!);
       rateCache.set(key, rate);
     }
     return rate;
@@ -191,17 +228,22 @@ export async function loadGroupRecords(
     splits: splitsBy.get(r.id) ?? [],
   }));
 
-  return { group, records, name };
+  const title =
+    scope.kind === "archive"
+      ? `${group.title} ${archives.find((a) => a.id === scope.archiveId)!.name}`
+      : group.title;
+  return { group, records, name, quote, title };
 }
 
 /** Every record of the group, oldest first, rendered as CSV. */
 export async function buildGroupExport(
   groupId: number,
   now: Date = new Date(),
+  scope: ExportScope = { kind: "current" },
 ): Promise<{ filename: string; csv: string } | null> {
-  const loaded = await loadGroupRecords(groupId);
+  const loaded = await loadGroupRecords(groupId, { scope });
   if (!loaded) return null;
-  const { group, records, name } = loaded;
+  const { group, records, name, quote, title } = loaded;
   const legs = (list: { userId: number; amount: number }[]) =>
     list.map((l) => ({ name: name(l.userId), amount: l.amount }));
 
@@ -220,7 +262,7 @@ export async function buildGroupExport(
   }));
 
   return {
-    filename: exportFilename(group.title, todayIn(group.timezone, now)),
-    csv: exportRecordsToCsv(rows, group.settlementCurrency),
+    filename: exportFilename(title, todayIn(group.timezone, now)),
+    csv: exportRecordsToCsv(rows, quote),
   };
 }
