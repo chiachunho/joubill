@@ -122,12 +122,15 @@ test.describe("MCP server", () => {
 
   test("archives are listed and read, and an archived record can't be changed", async ({
     request,
+    authedPage,
     seeded,
     dbPool,
   }) => {
     const g = seeded.groupId;
-    const settlementId = await addSettlement(request, g, seeded.partnerId, seeded.userId, 150);
-    const res = await request.post(`/api/groups/${g}/archives`, {
+    // The REST calls need the signed-in session; `request` carries only the bearer token.
+    const web = authedPage.request;
+    const settlementId = await addSettlement(web, g, seeded.partnerId, seeded.userId, 150);
+    const res = await web.post(`/api/groups/${g}/archives`, {
       data: { recordIds: [seeded.expenseId, settlementId], name: "E2E trip" },
     });
     expect(res.status(), await res.text()).toBe(201);

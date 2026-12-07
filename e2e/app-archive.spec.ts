@@ -259,7 +259,12 @@ test.describe("Archives", () => {
     const g = seeded.groupId;
     await addSettlement(page.request, g, seeded.partnerId, seeded.userId, 150);
     await page.goto(`/app/groups/${g}`);
-    await page.getByRole("button", { name: "不用" }).click();
+    // The time-zone prompt has a 不用 too when the runner's zone isn't the group's.
+    await page
+      .locator("section")
+      .filter({ hasText: "大家的帳都結清了" })
+      .getByRole("button", { name: "不用" })
+      .click();
     await expect(page.getByText(/大家的帳都結清了/)).toHaveCount(0);
     await page.reload();
     await expect(page.getByText("所有帳款已結清")).toBeVisible();
