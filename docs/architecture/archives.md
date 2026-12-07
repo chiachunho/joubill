@@ -62,7 +62,7 @@ The pure rules are `src/lib/archive-plan.ts`, shared by the server and the selec
 - The page starts with `defaultSelection`: the longest run, oldest first, after which everyone
   was square (a unit sits at its latest record). Records added before anyone archived are left
   out, and a person can tick any other set that balances.
-- The period is the first to last record day; with no name given the archive is named after it.
+- The period is the first to last record day; with no name given the archive is named after the group and the period, 「東京 2026（03/01–03/12）」 (`defaultArchiveName`, `src/lib/archive-text.ts`), which the confirmation also fills in. A period is written 「2026/03/01 – 03/12」, the end without its year within one year (`archivePeriodText`).
 
 `createArchive` (`src/lib/archives.ts`) resolves the rates outside the transaction (a market
 rate may need fetching), then locks the group row (serialising archives and merges), locks the
@@ -82,7 +82,8 @@ archive's currency. The name stays the target's; the period becomes the union. L
 ## API
 
 - `GET /api/groups/[id]/archives` — the list, latest period first, with `recordCount` and
-  `expenseTotal` (expenses minus refunds at the frozen rates).
+  `expenseTotal` (expenses minus refunds at the frozen rates), plus `currentRecordCount` (the
+  current ledger's records, for 「目前的帳 · N 筆」 in the 統計 / 匯出 picker).
 - `POST /api/groups/[id]/archives` — `{ recordIds, name? }`; 201, or 409 when the selection
   doesn't balance, splits a refund, or changed.
 - `GET /api/groups/[id]/archives/candidates` — the current ledger's records with each person's
@@ -103,7 +104,7 @@ archive's currency. The name stays the target's; the period becomes the union. L
   group and record count (`archivePromptKey`), so it comes back only once the ledger has
   changed and is settled again.
 - **The confirmation** (`ArchiveDialog`, shared by the prompt and the selection page): name
-  (the period when left empty), counts, period, currency and 結算方式, and that it can't be undone.
+  (filled in with `defaultArchiveName`), counts, period, currency and 結算方式, and that it can't be undone.
 - **Pages**: 已封存的帳 (`ArchiveListPage`, `/{mini,app}/groups/[id]/archives`, a row in
   群組設定 and a link under an empty current ledger), 封存紀錄 (`ArchiveSelectPage`,
   `…/archives/new`), one archive (`ArchiveDetailPage`, `…/archives/[archiveId]`, with 改名,
@@ -136,8 +137,10 @@ Wording shared between these is in `src/lib/archive-text.ts`.
   `TOAST.archived`. Renaming an archive refreshes the same newest cards.
 - **Notices.** Archiving and merging post one message each (`announceArchive`,
   `src/lib/archive-notice.ts`; text in the pure `archive-notice-text.ts`) through
-  `sendToGroupChat`, in `after()`, with 在 App 中查看 opening the archive page
-  (`archiveLink`, `startapp=group_<chatId>_arc_<id>`, surfaced as `activeArchiveId`).
+  `sendToGroupChat`, in `after()`. Archiving's (「已封存 N 筆紀錄：X」, the period and who) has
+  `BTN.openApp` (開啟揪帳) opening the archive page (`archiveLink`,
+  `startapp=group_<chatId>_arc_<id>`, surfaced as `activeArchiveId`); merging's (「A 把「X」併進「Y」」
+  and the size and period after) has no button.
 - **MCP** reads only: `list_archives`, `list_records` with `archiveId` (without it, the current
   ledger), and `get_record` adds `archive` (id, name, currency, frozen rate). Writes answer
   `archived`. Archiving stays in the App.

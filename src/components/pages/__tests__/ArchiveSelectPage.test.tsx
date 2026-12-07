@@ -35,6 +35,7 @@ const row = (over: Record<string, unknown>) => ({
  * net to zero. A later 午餐 leaves 2 owing 100, so it is not ticked at first.
  */
 const CANDIDATES = {
+  groupTitle: "東京",
   settlementCurrency: "TWD",
   settlementMode: "merged",
   records: [
@@ -167,7 +168,8 @@ describe("ArchiveSelectPage", () => {
 
   it("moves a refund with its expense", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "晚餐" }));
+    expect(await screen.findByRole("checkbox", { name: "晚餐 退稅" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "晚餐" }));
     expect(screen.getByRole("checkbox", { name: "晚餐 退稅" })).not.toBeChecked();
     expect(screen.getByText("已選 1 / 4 筆")).toBeInTheDocument();
   });

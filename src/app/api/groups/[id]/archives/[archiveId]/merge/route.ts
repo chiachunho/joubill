@@ -47,12 +47,15 @@ export const POST = withAuth(async (req: Request, { params }: Params) => {
       groupId,
       archiveId,
       formatArchivesMergedNotice({
-        actorName,
+        actor: { name: actorName, telegramId: auth.user.telegramId ?? null },
         fromName: merged.fromName,
         intoName: merged.name,
         count: archive.recordCount,
+        fromDay: archive.fromDay,
+        toDay: archive.toDay,
       }),
       merged.recordIds,
+      null,
     ),
   );
   return NextResponse.json(archive);

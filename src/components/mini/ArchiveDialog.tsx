@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ErrorNote } from "@/components/mini/ErrorNote";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,8 +15,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { apiErrorStatus } from "@/lib/api-error";
 import type { CandidatesResponse } from "@/lib/api-types";
-import { defaultArchiveName, selectionPeriod } from "@/lib/archive-plan";
-import { archiveCountsText, archivePeriodText } from "@/lib/archive-text";
+import { selectionPeriod } from "@/lib/archive-plan";
+import { archiveCountsText, archivePeriodText, defaultArchiveName } from "@/lib/archive-text";
 import { SETTLEMENT_MODE_LABEL } from "@/lib/settlement-mode";
 import { ARCHIVE_NAME_MAX } from "@/lib/zod";
 import { useCreateArchiveMutation } from "@/store/api";
@@ -48,18 +49,19 @@ export function ArchiveDialog({
   const [error, setError] = useState<string | null>(null);
   const [createArchive, { isLoading }] = useCreateArchiveMutation();
 
-  const [seenOpen, setSeenOpen] = useState(open);
+  const picked = candidates.records.filter((r) => selected.has(r.id));
+  const period = selectionPeriod(candidates.records, selected);
+  const suggested = period ? defaultArchiveName(candidates.groupTitle, period) : "";
+
+  // Each opening starts from the suggested name, filled in so it can be kept or edited.
+  const [seenOpen, setSeenOpen] = useState(false);
   if (seenOpen !== open) {
     setSeenOpen(open);
     if (open) {
-      setName("");
+      setName(suggested);
       setError(null);
     }
   }
-
-  const picked = candidates.records.filter((r) => selected.has(r.id));
-  const period = selectionPeriod(candidates.records, selected);
-  const placeholder = period ? defaultArchiveName(period) : "名稱";
 
   async function submit() {
     if (isLoading || picked.length === 0) return;
@@ -97,17 +99,17 @@ export function ArchiveDialog({
           }}
         >
           <label className="space-y-1.5 block">
-            <span className="text-xs text-muted-foreground">名稱</span>
+            <span className="text-sm font-medium">名稱</span>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={ARCHIVE_NAME_MAX}
-              placeholder={placeholder}
+              placeholder={suggested || "名稱"}
               aria-label="名稱"
               disabled={isLoading}
             />
           </label>
-          <dl className="space-y-1.5 rounded-lg bg-secondary/50 px-3 py-2.5 text-sm">
+          <dl className="divide-y divide-border/60 rounded-2xl bg-secondary/50 text-sm">
             <Row label="紀錄" value={archiveCountsText(countKinds(picked))} />
             {period && <Row label="期間" value={archivePeriodText(period.from, period.to)} />}
             <Row
@@ -115,8 +117,8 @@ export function ArchiveDialog({
               value={`${candidates.settlementCurrency} · ${SETTLEMENT_MODE_LABEL[candidates.settlementMode]}`}
             />
           </dl>
-          <p className="text-xs text-destructive">封存後不能修改、刪除，也不能取消封存。</p>
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          <ErrorNote live={false}>封存後不能修改、刪除，也不能取消封存。</ErrorNote>
+          {error && <ErrorNote>{error}</ErrorNote>}
         </form>
         <DialogFooter className="flex-row gap-2">
           <Button
@@ -143,7 +145,7 @@ export function ArchiveDialog({
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between gap-3">
+    <div className="flex justify-between gap-3 px-4 py-2.5">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
       <dd className="text-right">{value}</dd>
     </div>

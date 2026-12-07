@@ -7,7 +7,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
 import { useAuthMode } from "@/components/AuthProvider";
-import { ArchivedRecordNote, archiveHref } from "@/components/mini/ArchivedRecordNote";
+import {
+  ArchivedRateField,
+  ArchivedRecordNote,
+  archiveHref,
+  READ_ONLY_FIELDS,
+} from "@/components/mini/ArchivedRecordNote";
 import { Avatar } from "@/components/mini/Avatar";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { ErrorNote } from "@/components/mini/ErrorNote";
@@ -307,14 +312,19 @@ export function RefundForm({
         {archive && initial && (
           <ArchivedRecordNote
             archive={archive}
+            archiveHref={archiveHref(appBase, groupId, archive.id)}
+          />
+        )}
+        {archive && initial && initial.currency !== archive.currency && (
+          <ArchivedRateField
+            archive={archive}
             amount={initial.amount}
             currency={initial.currency}
-            archiveHref={archiveHref(appBase, groupId, archive.id)}
           />
         )}
 
         {/* An archived record is read-only: every control below is disabled at once. */}
-        <fieldset disabled={!!archive} className="contents">
+        <fieldset disabled={!!archive} className={cn("contents", archive && READ_ONLY_FIELDS)}>
           {/* Amount + currency */}
           <div className="flex gap-2">
             <div className="flex flex-1 flex-col gap-2">
@@ -464,7 +474,7 @@ export function RefundForm({
           readOnly={!!archive}
           recordLabel="這筆退稅"
         />
-        <fieldset disabled={!!archive} className="contents">
+        <fieldset disabled={!!archive} className={cn("contents", archive && READ_ONLY_FIELDS)}>
           {/* Who received it */}
           <div className="flex flex-col gap-2">
             <Label as="span">收款人</Label>

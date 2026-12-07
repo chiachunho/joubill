@@ -260,7 +260,8 @@ function Selection({
                   <li key={r.id}>
                     <label
                       className={cn(
-                        "flex cursor-pointer items-center gap-3 pr-4",
+                        "flex items-center gap-3 pr-4",
+                        !nested && "cursor-pointer",
                         nested ? "py-2.5 pl-11" : "py-3 pl-4",
                       )}
                     >
@@ -268,8 +269,8 @@ function Selection({
                         checked={selected.has(r.id)}
                         onCheckedChange={(v) => toggle([r.id], v === true)}
                         aria-label={describe(r)}
-                        // A refund goes with its expense, so its box only echoes the expense's.
-                        className={nested ? "opacity-50" : undefined}
+                        // A refund goes with its expense: its box only echoes the expense's.
+                        disabled={nested}
                       />
                       {body(r)}
                       <span className="shrink-0 text-right">

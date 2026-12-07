@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ErrorNote } from "@/components/mini/ErrorNote";
 import { RadioCard } from "@/components/mini/RadioCard";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { ArchiveSummary } from "@/lib/api-types";
-import { archivePeriodText, archiveSubline } from "@/lib/archive-text";
+import { archivePeriodText, archivePickerSubline } from "@/lib/archive-text";
 import { useGetArchivesQuery, useMergeArchiveMutation } from "@/store/api";
 
 /**
@@ -46,7 +47,9 @@ export function ArchiveMergeDialog({
   }
 
   const others = (data?.archives ?? []).filter((a) => a.id !== into.id);
-  const from = others.find((a) => a.id === picked);
+  // Starts on the first one that can be merged, so what merging does is shown straight away.
+  const firstMergeable = others.find((a) => a.settlementCurrency === into.settlementCurrency);
+  const from = others.find((a) => a.id === (picked ?? firstMergeable?.id));
 
   async function submit() {
     if (!from || isLoading) return;
@@ -63,8 +66,8 @@ export function ArchiveMergeDialog({
     <Dialog open={open} onOpenChange={isLoading ? undefined : onOpenChange}>
       <DialogContent className="max-w-sm rounded-2xl">
         <DialogHeader>
-          <DialogTitle>合併到「{into.name}」</DialogTitle>
-          <DialogDescription>選一本封存的帳，把它的紀錄併進這本。</DialogDescription>
+          <DialogTitle>合併另一本進來</DialogTitle>
+          <DialogDescription>選一本封存，它的紀錄會併進「{into.name}」。</DialogDescription>
         </DialogHeader>
         {data && others.length === 0 ? (
           <p className="text-sm text-muted-foreground">沒有其他封存的帳可以合併。</p>
@@ -77,14 +80,14 @@ export function ArchiveMergeDialog({
                 <RadioCard
                   key={a.id}
                   name="merge-from"
-                  checked={picked === a.id}
+                  checked={from?.id === a.id}
                   onChange={() => setPicked(a.id)}
                   disabled={otherCurrency || isLoading}
                   className={otherCurrency ? "cursor-not-allowed opacity-60" : undefined}
                   hint={
                     otherCurrency
                       ? `結算貨幣是 ${a.settlementCurrency}，跟這本（${into.settlementCurrency}）不同，不能合併`
-                      : archiveSubline(a, into.settlementCurrency)
+                      : archivePickerSubline(a, into.settlementCurrency)
                   }
                 >
                   <span className="block truncate">{a.name}</span>
@@ -94,7 +97,7 @@ export function ArchiveMergeDialog({
           </fieldset>
         )}
         {from && (
-          <p className="text-sm">
+          <p className="text-xs text-muted-foreground">
             合併後共 {into.recordCount + from.recordCount} 筆，期間{" "}
             {archivePeriodText(
               from.fromDay < into.fromDay ? from.fromDay : into.fromDay,
@@ -103,8 +106,8 @@ export function ArchiveMergeDialog({
             ，名稱沿用這本。
           </p>
         )}
-        <p className="text-xs text-destructive">合併後不能再拆開。</p>
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        <ErrorNote live={false}>合併後不能再拆開。</ErrorNote>
+        {error && <ErrorNote>{error}</ErrorNote>}
         <DialogFooter className="flex-row gap-2">
           <Button
             variant="outline"

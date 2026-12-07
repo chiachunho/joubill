@@ -9,7 +9,12 @@ import { useCallback, useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
 import { useAuthMode } from "@/components/AuthProvider";
-import { ArchivedRecordNote, archiveHref } from "@/components/mini/ArchivedRecordNote";
+import {
+  ArchivedRateField,
+  ArchivedRecordNote,
+  archiveHref,
+  READ_ONLY_FIELDS,
+} from "@/components/mini/ArchivedRecordNote";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { ErrorNote } from "@/components/mini/ErrorNote";
 import { GroupRateLine } from "@/components/mini/GroupRateLine";
@@ -296,14 +301,19 @@ export function SettlementForm({
         {archive && initial && (
           <ArchivedRecordNote
             archive={archive}
+            archiveHref={archiveHref(appBase, groupId, archive.id)}
+          />
+        )}
+        {archive && initial && initial.currency !== archive.currency && (
+          <ArchivedRateField
+            archive={archive}
             amount={initial.amount}
             currency={initial.currency}
-            archiveHref={archiveHref(appBase, groupId, archive.id)}
           />
         )}
 
         {/* An archived record is read-only: every control below is disabled at once. */}
-        <fieldset disabled={!!archive} className="contents">
+        <fieldset disabled={!!archive} className={cn("contents", archive && READ_ONLY_FIELDS)}>
           {/* From */}
           <FormField
             control={form.control}

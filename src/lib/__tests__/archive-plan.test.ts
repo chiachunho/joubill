@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   type ArchiveCandidate,
-  defaultArchiveName,
   defaultSelection,
   isBalanced,
   selectionNets,
@@ -69,10 +68,10 @@ describe("archive selection", () => {
     expect(defaultSelection(withRefund).sort()).toEqual([1, 2, 3]);
   });
 
-  it("names an archive after its period", () => {
-    const period = selectionPeriod(ledger, new Set([1, 2]))!;
-    expect(period).toEqual({ from: "2026-03-01", to: "2026-03-05" });
-    expect(defaultArchiveName(period)).toBe("2026/03/01 – 2026/03/05");
-    expect(defaultArchiveName({ from: "2026-03-01", to: "2026-03-01" })).toBe("2026/03/01");
+  it("finds the period of a pick", () => {
+    expect(selectionPeriod(ledger, new Set([1, 2]))).toEqual({
+      from: "2026-03-01",
+      to: "2026-03-05",
+    });
   });
 });

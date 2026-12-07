@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { archiveCountsText, archivePeriodText, archiveSubline } from "@/lib/archive-text";
+import {
+  archiveCountsText,
+  archivePeriodText,
+  archivePickerSubline,
+  archiveSubline,
+  defaultArchiveName,
+} from "@/lib/archive-text";
 
 describe("archive-text", () => {
   it("leaves out kinds there are none of", () => {
@@ -10,19 +16,28 @@ describe("archive-text", () => {
     expect(archiveCountsText({ expense: 3, settlement: 0, refund: 0 })).toBe("支出 3");
   });
 
-  it("writes one day when the period is one day", () => {
-    expect(archivePeriodText("2026-03-01", "2026-05-31")).toBe("2026/03/01 – 2026/05/31");
+  it("drops the end's year within one year, and writes one day as one day", () => {
+    expect(archivePeriodText("2026-03-01", "2026-05-31")).toBe("2026/03/01 – 05/31");
+    expect(archivePeriodText("2025-12-28", "2026-01-03")).toBe("2025/12/28 – 2026/01/03");
     expect(archivePeriodText("2026-03-01", "2026-03-01")).toBe("2026/03/01");
   });
 
-  it("adds the currency only when it is not the group's", () => {
+  it("names an archive after the group and its period", () => {
+    const name = (from: string, to: string) => defaultArchiveName("東京 2026", { from, to });
+    expect(name("2026-03-01", "2026-03-12")).toBe("東京 2026（03/01–03/12）");
+    expect(name("2026-03-13", "2026-03-13")).toBe("東京 2026（03/13）");
+    expect(name("2025-12-28", "2026-01-03")).toBe("東京 2026（2025/12/28–2026/01/03）");
+  });
+
+  it("lists an archive with its currency, and picks it with the currency only when it differs", () => {
     const a = {
       recordCount: 48,
       fromDay: "2026-03-01",
       toDay: "2026-05-31",
       settlementCurrency: "TWD",
     };
-    expect(archiveSubline(a, "TWD")).toBe("48 筆 · 2026/03/01 – 2026/05/31");
-    expect(archiveSubline(a, "JPY")).toBe("48 筆 · 2026/03/01 – 2026/05/31 · TWD");
+    expect(archiveSubline(a)).toBe("48 筆 · 2026/03/01 – 05/31 · TWD");
+    expect(archivePickerSubline(a, "TWD")).toBe("2026/03/01 – 05/31 · 48 筆");
+    expect(archivePickerSubline(a, "JPY")).toBe("2026/03/01 – 05/31 · 48 筆 · TWD");
   });
 });

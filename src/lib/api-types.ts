@@ -325,7 +325,11 @@ export type SettlementDetail = {
 };
 
 /** 封存的帳 (issue #210). */
-export type ArchivesResponse = { archives: ArchiveSummary[] };
+export type ArchivesResponse = {
+  archives: ArchiveSummary[];
+  /** Records in the current ledger, for 「目前的帳 · N 筆」. */
+  currentRecordCount: number;
+};
 export type { ArchiveRef, ArchiveSummary, CandidatesResponse };
 
 export type StatsResponse = {

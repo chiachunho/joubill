@@ -13,7 +13,7 @@ import { SettingsSubpageSkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
 import { describeError } from "@/lib/api-error";
 import { archiveSubline } from "@/lib/archive-text";
-import { useGetArchivesQuery, useGetSettingsQuery } from "@/store/api";
+import { useGetArchivesQuery } from "@/store/api";
 
 /** 已封存的帳 (issue #210): every archive of the group, and the way to make another. */
 export function ArchiveListPage({
@@ -28,7 +28,6 @@ export function ArchiveListPage({
   platform.useBack(backHref);
 
   const { data, error } = useGetArchivesQuery(id);
-  const { data: settings } = useGetSettingsQuery(id);
 
   if (error) return <LoadError detail={describeError(error)} />;
   if (!data) return <SettingsSubpageSkeleton />;
@@ -67,11 +66,11 @@ export function ArchiveListPage({
                   href={`${platform.basePath}/groups/${id}/archives/${a.id}`}
                   className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary"
                 >
-                  <IconTile icon={Archive} tone="muted" />
+                  <IconTile icon={Archive} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm">{a.name}</span>
                     <span className="block truncate text-xs num text-muted-foreground">
-                      {archiveSubline(a, settings?.settlementCurrency)}
+                      {archiveSubline(a)}
                     </span>
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />

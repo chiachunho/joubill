@@ -20,7 +20,7 @@ export function Panel({
 }: {
   divided?: boolean;
   muted?: boolean;
-  as?: "div" | "ul";
+  as?: "div" | "ul" | "dl";
   className?: string;
   children: ReactNode;
   role?: string;

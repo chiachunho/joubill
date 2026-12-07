@@ -3,7 +3,7 @@ import { after, NextResponse } from "next/server";
 import { getBotApi } from "@/bot/api";
 import { announceArchive } from "@/lib/archive-notice";
 import { formatArchivedNotice } from "@/lib/archive-notice-text";
-import { createArchive, getArchive, listArchives } from "@/lib/archives";
+import { countCurrentRecords, createArchive, getArchive, listArchives } from "@/lib/archives";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { labelUser } from "@/lib/label";
@@ -15,12 +15,16 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
-/** 封存的帳 (issue #210): the group's archives, the most recent period first. */
+/** 封存的帳 (issue #210): the group's archives, the most recent period first, and how many records are still in the current ledger. */
 export const GET = withAuth(async (req: Request, { params }: Params) => {
   const auth = await getAuth(req);
   const groupId = requireId((await params).id, "group id");
   await assertGroupMember(auth.user.id, groupId);
-  return NextResponse.json({ archives: await listArchives(groupId) });
+  const [archives, currentRecordCount] = await Promise.all([
+    listArchives(groupId),
+    countCurrentRecords(groupId),
+  ]);
+  return NextResponse.json({ archives, currentRecordCount });
 });
 
 /**
@@ -55,13 +59,14 @@ export const POST = withAuth(async (req: Request, { params }: Params) => {
       groupId,
       result.id,
       formatArchivedNotice({
-        actorName,
+        actor: { name: actorName, telegramId: auth.user.telegramId ?? null },
         name: archive.name,
         count: result.recordIds.length,
         fromDay: archive.fromDay,
         toDay: archive.toDay,
       }),
       result.recordIds,
+      "openApp",
     );
   });
   return NextResponse.json(result, { status: 201 });
