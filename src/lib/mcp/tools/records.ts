@@ -4,9 +4,10 @@ import { z } from "zod";
 
 import { db } from "@/db";
 import { expensePayers, expenses, expenseSplits } from "@/db/schema";
+import { getArchive, loadArchiveRef } from "@/lib/archives";
 import type { McpAuth } from "@/lib/auth/mcp";
 import { encodeExpenseCursor, EXPENSES_PAGE_SIZE, parseExpenseCursor } from "@/lib/expense-cursor";
-import { anyLedger, currentLedger } from "@/lib/ledger";
+import { anyLedger, ledgerOf } from "@/lib/ledger";
 import { n } from "@/lib/money";
 import { daySchema, idSchema } from "@/lib/zod";
 
@@ -36,6 +37,7 @@ export async function loadMcpRecords(groupId: number, ids: number[], labels: Lab
         createdBy: expenses.createdBy,
         createdAt: expenses.createdAt,
         updatedAt: expenses.updatedAt,
+        archiveId: expenses.archiveId,
       })
       .from(expenses)
       .where(and(anyLedger(groupId), inArray(expenses.id, ids))),
@@ -81,6 +83,8 @@ export async function loadMcpRecords(groupId: number, ids: number[], labels: Lab
       ...(r.type === "expense" && {
         refundRecordIds: refunds.filter((x) => x.parent === r.id).map((x) => x.id),
       }),
+      // 封存 (issue #210): the archive it is in (read-only), or null in the current ledger.
+      archiveId: r.archiveId,
       createdByMemberId: r.createdBy,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
@@ -107,7 +111,7 @@ export function registerRecordTools(server: McpServer, auth: McpAuth) {
     {
       title: "List records",
       description:
-        "Use to search or review history: expenses, settlements and refunds (type 'refund': money that came back on an expense, e.g. a tax refund), newest first (by date, then entry order). Pass the previous nextCursor to get the next page (null = no more). Filters: from/to (YYYY-MM-DD in the group's time zone, inclusive), keyword in the description or note, mineOnly (only records the user paid or owes in).",
+        "Use to search or review history: expenses, settlements and refunds (type 'refund': money that came back on an expense, e.g. a tax refund), newest first (by date, then entry order). Pass the previous nextCursor to get the next page (null = no more). Filters: from/to (YYYY-MM-DD in the group's time zone, inclusive), keyword in the description or note, mineOnly (only records the user paid or owes in). By default it lists the current ledger; pass archiveId (from list_archives) to list one archive's records instead, which are read-only.",
       inputSchema: {
         groupId: idSchema,
         cursor: z.string().max(64).optional(),
@@ -116,12 +120,15 @@ export function registerRecordTools(server: McpServer, auth: McpAuth) {
         to: daySchema.optional(),
         keyword: z.string().trim().min(1).max(100).optional(),
         mineOnly: z.boolean().optional(),
+        archiveId: idSchema.optional(),
       },
       annotations: READ,
     },
     (args) =>
       guarded(async () => {
         const { labels } = await openGroup(auth, args.groupId, "read");
+        // An archive of another group is not found, rather than an empty list.
+        if (args.archiveId != null) await getArchive(args.groupId, args.archiveId);
         const cursor = args.cursor != null ? parseExpenseCursor(args.cursor) : null;
         if (args.cursor != null && !cursor) throw new ToolError("bad_request", "invalid cursor");
         const limit = args.limit ?? EXPENSES_PAGE_SIZE;
@@ -132,7 +139,7 @@ export function registerRecordTools(server: McpServer, auth: McpAuth) {
           .from(expenses)
           .where(
             and(
-              currentLedger(args.groupId),
+              ledgerOf(args.groupId, args.archiveId),
               cursor
                 ? sql`(${expenses.spentAt}, ${expenses.id}) < (${cursor.spentAt}::date, ${cursor.id})`
                 : undefined,
@@ -198,7 +205,7 @@ export function registerRecordTools(server: McpServer, auth: McpAuth) {
     {
       title: "Get record",
       description:
-        "One expense, settlement or refund with its payers and splits. A refund's payers are the people it is shared back to and its one split is who received it; refundOfRecordId is its expense. An expense lists refundRecordIds. Use before changing or deleting a record, to show the user what it is. Its updatedAt is what update_record needs as expectedUpdatedAt. For an expense it also returns uploadUrl (and telegramUrl when present): give it to the user to add receipt photos you can't send whole.",
+        "One expense, settlement or refund with its payers and splits. A refund's payers are the people it is shared back to and its one split is who received it; refundOfRecordId is its expense. An expense lists refundRecordIds. Use before changing or deleting a record, to show the user what it is. An archived record (archiveId set, with archive giving its name) can't be changed, deleted or refunded. Its updatedAt is what update_record needs as expectedUpdatedAt. For an expense it also returns uploadUrl (and telegramUrl when present): give it to the user to add receipt photos you can't send whole.",
       inputSchema: { groupId: idSchema, recordId: idSchema },
       annotations: READ,
     },
@@ -207,8 +214,17 @@ export function registerRecordTools(server: McpServer, auth: McpAuth) {
         const { group, labels } = await openGroup(auth, groupId, "read");
         const [record] = await loadMcpRecords(groupId, [recordId], labels);
         if (!record) throw new ToolError("not_found", "record not found");
-        return ok(`record ${recordId}`, {
+        const archive = record.archiveId != null ? await loadArchiveRef(recordId) : null;
+        return ok(`record ${recordId}${archive ? `, archived in archive ${archive.id}` : ""}`, {
           record,
+          ...(archive && {
+            archive: {
+              archiveId: archive.id,
+              name: archive.name,
+              settlementCurrency: archive.currency,
+              frozenRate: archive.rate,
+            },
+          }),
           ...(record.type === "expense" && (await receiptLinks(group, recordId))),
         });
       }),

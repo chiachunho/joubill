@@ -104,6 +104,7 @@ describe("/api/mcp", () => {
         "get_balance",
         "get_group",
         "get_record",
+        "list_archives",
         "list_groups",
         "delete_record",
         "list_records",
@@ -111,6 +112,7 @@ describe("/api/mcp", () => {
       ].sort(),
     );
     expect(tools.get("list_groups")?.annotations?.readOnlyHint).toBe(true);
+    expect(tools.get("list_archives")?.annotations?.readOnlyHint).toBe(true);
     expect(tools.get("add_expense")?.annotations?.readOnlyHint).toBe(false);
     expect(tools.get("delete_record")?.annotations?.destructiveHint).toBe(true);
     expect(tools.get("update_record")?.annotations?.destructiveHint).toBe(false);

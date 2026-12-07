@@ -126,8 +126,20 @@ archive's currency. The name stays the target's; the period becomes the union. L
 
 Wording shared between these is in `src/lib/archive-text.ts`.
 
-## Not done yet
+## Chat and MCP
 
-Archived cards in the chat (only 在 App 中查看 and a line naming the archive), chat notices for
-archiving and merging, and MCP reading archives. There is no bot `/archive` command, by
-decision.
+- **Cards.** An archived record's card (`renderCard`) and settlement or refund notice keep their
+  text, add 「已封存在「X」，不能再修改」 (`formatArchivedLine`) and keep only one button,
+  `BTN.appView` (在 App 中查看), the record's deep link. Converted amounts use the frozen rate in
+  the archive's currency. Archiving refreshes only the newest `CLAIM_NOTICE_LIMIT` cards
+  (edit-only, for the chat's rate limit); older cards keep their buttons, which answer
+  `TOAST.archived`. Renaming an archive refreshes the same newest cards.
+- **Notices.** Archiving and merging post one message each (`announceArchive`,
+  `src/lib/archive-notice.ts`; text in the pure `archive-notice-text.ts`) through
+  `sendToGroupChat`, in `after()`, with 在 App 中查看 opening the archive page
+  (`archiveLink`, `startapp=group_<chatId>_arc_<id>`, surfaced as `activeArchiveId`).
+- **MCP** reads only: `list_archives`, `list_records` with `archiveId` (without it, the current
+  ledger), and `get_record` adds `archive` (id, name, currency, frozen rate). Writes answer
+  `archived`. Archiving stays in the App.
+
+There is no bot `/archive` command, by decision.

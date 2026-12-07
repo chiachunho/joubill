@@ -4,6 +4,8 @@ import { z } from "zod";
 
 import { db } from "@/db";
 import { expensePayers, expenses } from "@/db/schema";
+import { isArchived } from "@/lib/archives";
+import { ArchivedRecordError } from "@/lib/auth/errors";
 import type { McpAuth } from "@/lib/auth/mcp";
 import { todayIn } from "@/lib/day";
 import { plannedGroupRate } from "@/lib/group-rate-auto";
@@ -477,6 +479,8 @@ export function registerWriteTools(server: McpServer, auth: McpAuth) {
             `expense ${args.expenseId} is not an expense in this group (a settlement or a refund cannot take a refund)`,
           );
         }
+        // An archived expense takes no refund (issue #210); refused before the dry run previews one.
+        if (await isArchived(args.expenseId)) throw new ArchivedRecordError();
         const find = makeResolver(members, auth.user.id);
         const parsed = parseMcpAmount(args.amount);
         if (!parsed.ok) throw new ToolError("bad_request", parsed.message);
