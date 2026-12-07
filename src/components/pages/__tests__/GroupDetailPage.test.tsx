@@ -526,8 +526,8 @@ describe("GroupDetailPage", () => {
     });
   });
 
-  describe("the date column", () => {
-    it("dates a day's first record only", async () => {
+  describe("the date", () => {
+    it("dates every record beside its amount", async () => {
       const request = pageRequest({
         "/api/groups/7/expenses": {
           nextCursor: null,
@@ -539,8 +539,25 @@ describe("GroupDetailPage", () => {
         },
       });
       await renderPage(fakePlatform("/app"), request);
-      expect(screen.getAllByText("週五")).toHaveLength(1);
-      expect(screen.getAllByText("週四")).toHaveLength(1);
+      expect(screen.getAllByText("10 日")).toHaveLength(2);
+      expect(screen.getAllByText("9 日")).toHaveLength(1);
+    });
+
+    it("splits a month with many records into days, without repeating the day", async () => {
+      const busy = Array.from({ length: 16 }, (_, i) => ({
+        ...EXPENSES.expenses[0],
+        id: 100 + i,
+        description: `第 ${i} 筆`,
+        spentAt: i < 10 ? "2026-07-10" : "2026-07-09",
+      }));
+      const request = pageRequest({
+        "/api/groups/7/expenses": { nextCursor: null, expenses: busy },
+      });
+      await renderPage(fakePlatform("/app"), request);
+      expect(screen.getByText("2026/07/10")).toBeInTheDocument();
+      expect(screen.getByText("2026/07/09")).toBeInTheDocument();
+      expect(screen.queryByText("2026/07")).not.toBeInTheDocument();
+      expect(screen.queryByText("10 日")).not.toBeInTheDocument();
     });
   });
 
