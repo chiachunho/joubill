@@ -327,8 +327,11 @@ export function summaryParts(
 }
 
 /** Where a group's filter is kept for the session (sessionStorage), one per group. */
-export function expenseFilterKey(groupId: string | number): string {
-  return `joubill:expenseFilter:${groupId}`;
+export function expenseFilterKey(groupId: string | number, archiveId?: number): string {
+  // An archive's list keeps a filter of its own (封存, issue #210), apart from the group's.
+  return archiveId
+    ? `joubill:expenseFilter:${groupId}:archive:${archiveId}`
+    : `joubill:expenseFilter:${groupId}`;
 }
 
 /** The stored filter, as `filterQueryString` wrote it; anything unreadable is dropped. */

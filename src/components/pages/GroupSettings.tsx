@@ -1,6 +1,6 @@
 "use client";
 
-import { Coins, Download, History, MoreHorizontal, Plus } from "lucide-react";
+import { Archive, Coins, Download, History, MoreHorizontal, Plus } from "lucide-react";
 import { use, useState } from "react";
 
 import { AddMemberDialog } from "@/components/mini/AddMemberDialog";
@@ -238,7 +238,7 @@ export function GroupSettings({
         </ErrorNote>
       )}
 
-      {/* One card for every single entry: no section titles. Telegram 群組, 貨幣與匯率 and 匯出 each hand a
+      {/* One card for every single entry: no section titles. Telegram 群組, 貨幣與匯率, 已封存的帳 and 匯出 each hand a
           sub-topic to their own page (docs/design-system.md §6); 動態紀錄 is the way into the
           audit log (the group page header has no free slot, and the record forms' "最後由 X
           修改" line is the shortcut from a record). 刪除群組 stays last. */}
@@ -256,6 +256,9 @@ export function GroupSettings({
             icon={History}
           >
             動態紀錄
+          </NavRow>
+          <NavRow href={`${platform.basePath}/groups/${id}/archives`} icon={Archive}>
+            已封存的帳
           </NavRow>
           <NavRow href={`${platform.basePath}/groups/${id}/settings/export`} icon={Download}>
             匯出

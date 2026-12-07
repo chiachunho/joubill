@@ -6,6 +6,7 @@
  * the same numbers live as boxes are ticked, so the two can't disagree about what balances.
  */
 
+import { archivePeriodText } from "./archive-text";
 import { DUST_CENTS } from "./settlement-core";
 
 export type ArchiveCandidate = {
@@ -137,6 +138,5 @@ export function selectionProblem(
 
 /** An archive's name when none is given: its period, 「2026/03/01 – 2026/05/31」. */
 export function defaultArchiveName(period: { from: string; to: string }): string {
-  const fmt = (d: string) => d.replaceAll("-", "/");
-  return period.from === period.to ? fmt(period.from) : `${fmt(period.from)} – ${fmt(period.to)}`;
+  return archivePeriodText(period.from, period.to);
 }

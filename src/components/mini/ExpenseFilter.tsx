@@ -259,6 +259,7 @@ export function ExpenseFilterDialog({
   open,
   onOpenChange,
   groupId,
+  archiveId,
   filter,
   onlyMine,
   selfUserId,
@@ -268,6 +269,8 @@ export function ExpenseFilterDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   groupId: string;
+  /** Count one archive's records (封存, issue #210) instead of the current ledger's. */
+  archiveId?: number;
   filter: ExpenseFilter;
   onlyMine: boolean;
   selfUserId: number | undefined;
@@ -280,6 +283,7 @@ export function ExpenseFilterDialog({
         {open && (
           <FilterPanel
             groupId={groupId}
+            archiveId={archiveId}
             initial={filter}
             onlyMine={onlyMine}
             selfUserId={selfUserId}
@@ -297,6 +301,7 @@ export function ExpenseFilterDialog({
 
 function FilterPanel({
   groupId,
+  archiveId,
   initial,
   onlyMine,
   selfUserId,
@@ -304,6 +309,7 @@ function FilterPanel({
   onApply,
 }: {
   groupId: string;
+  archiveId?: number;
   initial: ExpenseFilter;
   onlyMine: boolean;
   selfUserId: number | undefined;
@@ -321,6 +327,7 @@ function FilterPanel({
     isError: facetsFailed,
   } = useGetExpenseFacetsQuery({
     groupId,
+    archive: archiveId,
     filter: filterQueryString({ filter: draft, involvesMe: onlyMine }),
   });
 

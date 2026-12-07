@@ -31,10 +31,15 @@ export type CandidateRecord = ArchiveCandidate & {
   description: string | null;
   amount: number;
   currency: string;
+  /** Who paid (a settlement's sender, a refund's sharers), for the row's avatars. */
+  payerIds: number[];
+  /** Who owes (a settlement's receiver, a refund's recipient). */
+  debtorIds: number[];
 };
 
 export type CandidatesResponse = {
   settlementCurrency: string;
+  settlementMode: SettlementMode;
   records: CandidateRecord[];
 };
 
@@ -120,8 +125,18 @@ function toCandidates(
     m.set(userId, (m.get(userId) ?? 0) + amount);
     nets.set(id, m);
   };
-  for (const p of raw.paid) add(p.id, p.userId, n(p.amount));
-  for (const o of raw.owed) add(o.id, o.userId, -n(o.amount));
+  const payers = new Map<number, number[]>();
+  const debtors = new Map<number, number[]>();
+  const push = (m: Map<number, number[]>, id: number, userId: number) =>
+    m.set(id, [...(m.get(id) ?? []), userId]);
+  for (const p of raw.paid) {
+    add(p.id, p.userId, n(p.amount));
+    if (n(p.amount) !== 0) push(payers, p.id, p.userId);
+  }
+  for (const o of raw.owed) {
+    add(o.id, o.userId, -n(o.amount));
+    if (n(o.amount) !== 0) push(debtors, o.id, o.userId);
+  }
 
   const out: CandidateRecord[] = [];
   for (const r of raw.records) {
@@ -135,6 +150,8 @@ function toCandidates(
       description: r.description,
       amount: n(r.amount),
       currency: r.currency,
+      payerIds: payers.get(r.id) ?? [],
+      debtorIds: debtors.get(r.id) ?? [],
       nets: [...(nets.get(r.id) ?? new Map<number, number>())].map(([userId, amount]) => ({
         userId,
         amount: amount * rate,
@@ -162,7 +179,11 @@ export async function loadArchiveCandidates(groupId: number): Promise<Candidates
     loadGroupRateContext(groupId),
   ]);
   const rates = await resolveRates(raw.records, group.settlementCurrency, ctx);
-  return { settlementCurrency: group.settlementCurrency, records: toCandidates(raw, rates)! };
+  return {
+    settlementCurrency: group.settlementCurrency,
+    settlementMode: group.mode,
+    records: toCandidates(raw, rates)!,
+  };
 }
 
 const PROBLEM_MESSAGE = {
@@ -273,6 +294,8 @@ export type ArchiveSummary = {
   fromDay: string;
   toDay: string;
   recordCount: number;
+  /** How many of each kind, for the summary's 「支出 41 · 還款 5 · 退稅 2」. */
+  counts: { expense: number; settlement: number; refund: number };
   /** Expenses minus refunds, at the frozen rates, in `settlementCurrency`. */
   expenseTotal: number;
   createdAt: string;
@@ -313,6 +336,9 @@ async function summarise(
     .select({
       archiveId: expenses.archiveId,
       count: sql<number>`count(*)::int`,
+      expenses: sql<number>`count(*) filter (where ${expenses.type} = 'expense')::int`,
+      settlements: sql<number>`count(*) filter (where ${expenses.type} = 'settlement')::int`,
+      refunds: sql<number>`count(*) filter (where ${expenses.type} = 'refund')::int`,
       total: sql<string>`coalesce(sum(case ${expenses.type}
         when 'expense' then ${expenses.amount} * ${expenses.archivedRate}
         when 'refund' then -${expenses.amount} * ${expenses.archivedRate}
@@ -335,6 +361,11 @@ async function summarise(
     fromDay: r.fromDay,
     toDay: r.toDay,
     recordCount: byId.get(r.id)?.count ?? 0,
+    counts: {
+      expense: byId.get(r.id)?.expenses ?? 0,
+      settlement: byId.get(r.id)?.settlements ?? 0,
+      refund: byId.get(r.id)?.refunds ?? 0,
+    },
     expenseTotal: Math.round(n(byId.get(r.id)?.total ?? "0") * 100) / 100,
     createdAt: r.createdAt.toISOString(),
     createdByName: displayName({
@@ -369,14 +400,26 @@ export async function getArchive(groupId: number, archiveId: number): Promise<Ar
   return summary;
 }
 
-/** The archive's settlement currency, for reading its records at their frozen rates. */
-export async function archiveCurrency(groupId: number, archiveId: number): Promise<string> {
+/** The archive's settlement currency and period, for reading its records at their frozen rates. */
+export async function archiveBasics(
+  groupId: number,
+  archiveId: number,
+): Promise<{ currency: string; fromDay: string; toDay: string }> {
   const [row] = await db
-    .select({ currency: ledgerArchives.settlementCurrency })
+    .select({
+      currency: ledgerArchives.settlementCurrency,
+      fromDay: ledgerArchives.fromDay,
+      toDay: ledgerArchives.toDay,
+    })
     .from(ledgerArchives)
     .where(and(eq(ledgerArchives.groupId, groupId), eq(ledgerArchives.id, archiveId)));
   if (!row) throw new NotFoundError("archive not found");
-  return row.currency;
+  return row;
+}
+
+/** The archive's settlement currency, for reading its records at their frozen rates. */
+export async function archiveCurrency(groupId: number, archiveId: number): Promise<string> {
+  return (await archiveBasics(groupId, archiveId)).currency;
 }
 
 export async function renameArchive(
@@ -467,14 +510,28 @@ export async function isArchived(recordId: number): Promise<boolean> {
   return row?.archived ?? false;
 }
 
+/** The archive a record is in, as the record's detail endpoint returns it. */
+export type ArchiveRef = {
+  id: number;
+  name: string;
+  /** The archive's settlement currency, which `rate` converts into. */
+  currency: string;
+  /** The record's frozen rate into `currency` (1 for a record already in it). */
+  rate: number;
+};
+
 /** The archive a record is in, for its edit form's read-only note; null in the current ledger. */
-export async function loadArchiveRef(
-  recordId: number,
-): Promise<{ id: number; name: string } | null> {
+export async function loadArchiveRef(recordId: number): Promise<ArchiveRef | null> {
   const [row] = await db
-    .select({ id: ledgerArchives.id, name: ledgerArchives.name })
+    .select({
+      id: ledgerArchives.id,
+      name: ledgerArchives.name,
+      currency: ledgerArchives.settlementCurrency,
+      rate: expenses.archivedRate,
+    })
     .from(expenses)
     .innerJoin(ledgerArchives, eq(ledgerArchives.id, expenses.archiveId))
     .where(eq(expenses.id, recordId));
-  return row ?? null;
+  if (!row) return null;
+  return { id: row.id, name: row.name, currency: row.currency, rate: n(row.rate ?? "1") };
 }

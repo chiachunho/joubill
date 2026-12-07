@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { db } from "@/db";
 import { expensePayers, expenses, expenseSplits, groups, users } from "@/db/schema";
-import { archiveCurrency } from "@/lib/archives";
+import { archiveBasics } from "@/lib/archives";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { dayInZone, isDay, todayIn } from "@/lib/day";
@@ -67,11 +67,12 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
 
   // `archive=<id>` reads one archive (封存, issue #210): its records at their frozen rates, in
-  // the archive's own settlement currency. Without it, the current ledger.
+  // the archive's own settlement currency, and the presets count back from its last day rather
+  // than today, so 1 個月 means the archive's last month. Without it, the current ledger.
   const rawArchive = url.searchParams.get("archive");
   const archiveId = rawArchive != null ? requireId(rawArchive, "archive id") : null;
-  const quote =
-    archiveId != null ? await archiveCurrency(groupId, archiveId) : group.settlementCurrency;
+  const archive = archiveId != null ? await archiveBasics(groupId, archiveId) : null;
+  const quote = archive ? archive.currency : group.settlementCurrency;
   const ledger = ledgerOf(groupId, archiveId);
 
   const rateCtx = await loadGroupRateContext(groupId);
@@ -79,7 +80,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   try {
     resolved = resolveStatsRange(
       range as StatsRangeKey,
-      todayIn(rateCtx.timeZone),
+      archive ? archive.toDay : todayIn(rateCtx.timeZone),
       customFrom,
       customTo,
     );
