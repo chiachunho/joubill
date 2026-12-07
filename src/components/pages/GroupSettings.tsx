@@ -204,17 +204,20 @@ export function GroupSettings({
       <GroupCard groupId={id} />
 
       {/* 成員 */}
-      <Section title={<>一起分帳 ({activeMembers.length})</>}>
-        <Panel>
-          {activeMembers.map(memberRow)}
+      <Section
+        title={<>一起分帳 ({activeMembers.length})</>}
+        action={
           <button
+            type="button"
             onClick={() => setAddOpen(true)}
-            className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-primary transition-colors hover:bg-secondary"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
           >
-            <Plus className="size-4" />
+            <Plus className="size-3" aria-hidden />
             新增成員
           </button>
-        </Panel>
+        }
+      >
+        <Panel>{activeMembers.map(memberRow)}</Panel>
       </Section>
 
       {pausedMembers.length > 0 && (
