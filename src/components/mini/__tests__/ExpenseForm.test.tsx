@@ -681,6 +681,25 @@ describe("ExpenseForm: an archived expense (issue #210)", () => {
     expect(screen.getByLabelText("說明")).toBeDisabled();
   });
 
+  it("opens no picker and offers no note toggle", () => {
+    // Radix opens a Select on pointerdown whatever an enclosing disabled fieldset says, which is
+    // how an archived record's 幣別 or 付款人 could still be changed on screen in Telegram.
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => {};
+    Element.prototype.scrollIntoView ??= () => {};
+    renderForm(
+      { initial: initial({ amount: 1000, currency: "JPY", archive }) },
+      { [RATE_PATH]: { rate: 0.22, source: "group", marketRate: 0.2 } },
+    );
+    const pickers = screen.getAllByRole("combobox");
+    expect(pickers.length).toBeGreaterThan(0);
+    for (const picker of pickers) {
+      fireEvent.pointerDown(picker, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    }
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /備註/ })).not.toBeInTheDocument();
+  });
+
   it("names its archive and shows the amount at the frozen rate", () => {
     renderForm(
       { initial: initial({ amount: 1000, currency: "JPY", archive }) },

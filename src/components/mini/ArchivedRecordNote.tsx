@@ -7,9 +7,11 @@ import { formatMoney } from "@/lib/money";
 
 /**
  * Classes for an archived record's disabled fieldset: the controls stay disabled, but read at
- * full strength, since the record is there to be read, not greyed out as unavailable.
+ * full strength, since the record is there to be read, not greyed out as unavailable. A
+ * picker's ▾ is dropped too, since it promises a list that will not open.
  */
-export const READ_ONLY_FIELDS = "[&_:disabled]:cursor-default [&_:disabled]:opacity-100!";
+export const READ_ONLY_FIELDS =
+  "[&_:disabled]:cursor-default [&_:disabled]:opacity-100! [&_[role=combobox]:disabled>svg]:hidden";
 
 /** The top of an archived record's form (issue #210): which archive it is in, and that it can't be changed. */
 export function ArchivedRecordNote({

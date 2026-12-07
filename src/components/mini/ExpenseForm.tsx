@@ -703,7 +703,7 @@ export function ExpenseForm(props: Props) {
                 render={({ field }) => (
                   <FormItem className="w-28">
                     <FormLabel>幣別</FormLabel>
-                    <Select value={field.value} onValueChange={field.onChange}>
+                    <Select value={field.value} onValueChange={field.onChange} disabled={!!archive}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue />
@@ -798,6 +798,7 @@ export function ExpenseForm(props: Props) {
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button
+                        disabled={!!archive}
                         type="button"
                         variant="outline"
                         className="w-full justify-start text-base font-normal md:text-sm"
@@ -966,6 +967,7 @@ export function ExpenseForm(props: Props) {
                           <FormItem>
                             <FormControl>
                               <MemberSelect
+                                disabled={!!archive}
                                 value={field.value}
                                 onValueChange={field.onChange}
                                 members={members}

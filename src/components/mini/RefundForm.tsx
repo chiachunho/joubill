@@ -343,6 +343,7 @@ export function RefundForm({
             <div className="flex w-28 flex-col gap-2">
               <Label as="span">幣別</Label>
               <Select
+                disabled={!!archive}
                 value={currency}
                 onValueChange={(c) => {
                   setCurrency(c);
@@ -421,6 +422,7 @@ export function RefundForm({
             <Popover>
               <PopoverTrigger asChild>
                 <Button
+                  disabled={!!archive}
                   type="button"
                   variant="outline"
                   className="w-full justify-start text-base font-normal md:text-sm"
@@ -444,11 +446,13 @@ export function RefundForm({
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="refund-desc">說明</Label>
-              <NoteToggle
-                open={noteToggle.open}
-                hasText={note.trim() !== ""}
-                onToggle={noteToggle.toggle}
-              />
+              {!archive && (
+                <NoteToggle
+                  open={noteToggle.open}
+                  hasText={note.trim() !== ""}
+                  onToggle={noteToggle.toggle}
+                />
+              )}
             </div>
             <Input
               id="refund-desc"
@@ -479,6 +483,7 @@ export function RefundForm({
           <div className="flex flex-col gap-2">
             <Label as="span">收款人</Label>
             <MemberSelect
+              disabled={!!archive}
               value={receivedBy}
               onValueChange={setReceivedBy}
               members={members}
