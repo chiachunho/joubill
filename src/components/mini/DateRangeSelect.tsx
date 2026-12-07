@@ -133,7 +133,6 @@ export function DateRangePicker({
             if (range?.from && range?.to) onOpenChange(false);
           }}
           numberOfMonths={1}
-          initialFocus
         />
       </PopoverContent>
     </Popover>
