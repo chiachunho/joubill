@@ -569,7 +569,9 @@ test.describe("結算方式 in the App", () => {
       // The preview: the user goes from 150 + 100 × the day's rate to 150 + 100 × today's.
       await expect(page.getByText("儲存後，餘額會這樣變（TWD）")).toBeVisible();
       await expect(
-        page.getByText(formatMoney(150 + 100 * market[day], "TWD"), { exact: true }),
+        page.getByText(formatMoney(150 + 100 * market[day], "TWD", { signed: true }), {
+          exact: true,
+        }),
       ).toBeVisible();
       // HKD is in use with no rate: a row is added, empty, today's market rate as placeholder.
       const field = page.getByRole("textbox", { name: "1 HKD 換多少 TWD" });

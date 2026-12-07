@@ -242,7 +242,7 @@ export function GroupStatsPage({
     const reversed = [...stats.byPayer].reverse();
     return {
       textStyle: { fontFamily: FONT_FAMILY },
-      grid: { top: 8, right: 60, bottom: 16, left: 96 },
+      grid: { top: 8, right: 88, bottom: 16, left: 96 },
       xAxis: {
         type: "value",
         splitLine: { show: false },
