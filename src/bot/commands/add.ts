@@ -13,6 +13,7 @@ import {
   receiptAwaiting,
   users,
 } from "@/db/schema";
+import { ArchivedRecordError } from "@/lib/auth/errors";
 import { upsertTelegramUser } from "@/lib/auth/upsertTelegramUser";
 import { BTN, button, TOAST } from "@/lib/buttons";
 import { telegramChatId } from "@/lib/chat";
@@ -518,6 +519,11 @@ async function applyFieldReply(
         api: ctx.api,
       });
     } catch (err) {
+      // Archived since the prompt was raised (issue #210): the App would refuse it too.
+      if (err instanceof ArchivedRecordError) {
+        await ctx.reply(TOAST.archived);
+        return;
+      }
       console.error("[bot] recording a refund failed:", expenseId, err);
       await ctx.reply("沒有記到退稅，請到 App 記這筆退稅。");
       return;

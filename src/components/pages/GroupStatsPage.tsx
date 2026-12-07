@@ -10,6 +10,7 @@ import {
   type StatsRangeValue,
 } from "@/components/mini/DateRangeSelect";
 import { EChart } from "@/components/mini/EChart";
+import { LedgerSelect } from "@/components/mini/LedgerSelect";
 import { LoadError } from "@/components/mini/LoadError";
 import { MemberSelect } from "@/components/mini/MemberSelect";
 import { PageHeader } from "@/components/mini/PageHeader";
@@ -28,9 +29,11 @@ import {
 } from "@/lib/stats-chart";
 import { customRangeToQuery } from "@/lib/stats-core";
 import {
+  useGetArchivesQuery,
   useGetAvatarsQuery,
   useGetMembersQuery,
   useGetMeQuery,
+  useGetSettingsQuery,
   useGetStatsQuery,
 } from "@/store/api";
 
@@ -71,6 +74,16 @@ export function GroupStatsPage({
 
   const [selectedUserId, setSelectedUserId] = useState<number | undefined>(undefined);
   const [range, setRange] = useState<StatsRangeValue>({ key: "6m" });
+  // 封存的帳 (issue #210): null reads the current ledger. An archive is a finished period, so
+  // picking one starts at 全部 (still changeable); going back starts the default range again.
+  const [archiveId, setArchiveId] = useState<number | null>(null);
+  const { data: archivesData } = useGetArchivesQuery(id);
+  const { data: settings } = useGetSettingsQuery(id);
+  const archives = archivesData?.archives ?? [];
+  function pickLedger(next: number | null) {
+    setArchiveId(next);
+    setRange({ key: next === null ? "6m" : "all" });
+  }
 
   // A custom range with no dates picked yet is not a request to make.
   const statsArg = useMemo(() => {
@@ -82,8 +95,9 @@ export function GroupStatsPage({
       range: range.key,
       from: bounds?.from ?? undefined,
       to: bounds?.to ?? undefined,
+      archive: archiveId ?? undefined,
     };
-  }, [id, selectedUserId, range]);
+  }, [id, selectedUserId, range, archiveId]);
 
   const { data: stats, error } = useGetStatsQuery(statsArg);
 
@@ -307,8 +321,19 @@ export function GroupStatsPage({
         description={stats.currency}
       />
 
-      {/* View-as + range controls */}
-      <section className="px-4">
+      {/* View-as + range controls, under the ledger once the group has archived something */}
+      <section className="space-y-4 px-4">
+        {archives.length > 0 && (
+          <div>
+            <p className="mb-2.5 sect">帳本</p>
+            <LedgerSelect
+              value={archiveId}
+              onChange={pickLedger}
+              archives={archives}
+              groupCurrency={settings?.settlementCurrency}
+            />
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2.5">
           <div>
             <p className="mb-2.5 sect">查看視角</p>

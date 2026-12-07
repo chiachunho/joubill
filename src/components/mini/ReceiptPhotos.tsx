@@ -35,6 +35,7 @@ export function ReceiptPhotos({
   initialFileIds,
   focus,
   recordLabel,
+  readOnly = false,
 }: {
   state: ReceiptPhotosState;
   /** The saved photos when editing, so a change can say it isn't saved yet; null when new. */
@@ -43,6 +44,11 @@ export function ReceiptPhotos({
   focus?: boolean;
   /** 這筆支出 / 這筆退稅, for the "saved with 儲存" hint. */
   recordLabel: string;
+  /**
+   * An archived record (issue #210): the photos can still be opened, but none added or removed.
+   * Rendered outside the form's disabled fieldset, which would disable the thumbnails too.
+   */
+  readOnly?: boolean;
 }) {
   const mode = useAuthMode();
   const { fileIds, setFileIds, urls, setUrls, uploading, setUploading } = state;
@@ -116,6 +122,9 @@ export function ReceiptPhotos({
 
   const markLoaded = (fileId: string) => setLoaded((prev) => new Set([...prev, fileId]));
 
+  // Nothing to look at, and nothing may be added.
+  if (readOnly && fileIds.length === 0) return null;
+
   return (
     <div ref={sectionRef} className="flex flex-col gap-1.5">
       <Label as="span">收據照片</Label>
@@ -153,17 +162,19 @@ export function ReceiptPhotos({
                   onError={() => markLoaded(fileId)}
                 />
               </button>
-              <button
-                type="button"
-                onClick={() => setFileIds((prev) => prev.filter((_, j) => j !== i))}
-                className="absolute top-1 right-1 rounded-full bg-black/50 p-1 text-white backdrop-blur-xs"
-                aria-label="移除此收據"
-              >
-                <X className="size-3" />
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={() => setFileIds((prev) => prev.filter((_, j) => j !== i))}
+                  className="absolute top-1 right-1 rounded-full bg-black/50 p-1 text-white backdrop-blur-xs"
+                  aria-label="移除此收據"
+                >
+                  <X className="size-3" />
+                </button>
+              )}
             </div>
           ))}
-          {fileIds.length < MAX_RECEIPTS && (
+          {!readOnly && fileIds.length < MAX_RECEIPTS && (
             <button
               type="button"
               disabled={uploading}

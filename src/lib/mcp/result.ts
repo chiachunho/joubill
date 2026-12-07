@@ -1,6 +1,6 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
-import { HttpError, TooManyRequestsError } from "@/lib/auth/errors";
+import { ArchivedRecordError, HttpError, TooManyRequestsError } from "@/lib/auth/errors";
 
 /**
  * Tool results carry the data twice: as `structuredContent`, and as one JSON text block in
@@ -18,6 +18,7 @@ export type ToolErrorCode =
   | "member_ambiguous"
   | "in_progress"
   | "conflict"
+  | "archived"
   | "internal";
 
 export class ToolError extends Error {
@@ -64,6 +65,8 @@ export const NEXT_STEP: Partial<Record<ToolErrorCode, string>> = {
   not_found: "Check the ids with list_groups, get_group or list_records.",
   rate_limited: "Wait for retryAfterSeconds before calling again, or tell the user.",
   in_progress: "Retry shortly with the same idempotencyKey.",
+  archived:
+    "The record is in an archive (封存): the group settled it and moved it out of the current ledger, so it can no longer be changed or refunded. Tell the user; if something was missed, record it as a new expense.",
   conflict:
     "Read the record again (get_record), show the user what changed and ask before retrying with the new updatedAt.",
 };
@@ -95,6 +98,9 @@ export async function guarded(run: () => Promise<CallToolResult>): Promise<CallT
       return fail("rate_limited", `${err.message}. ${NEXT_STEP.rate_limited}`, {
         retryAfterSeconds: err.retryAfter,
       });
+    }
+    if (err instanceof ArchivedRecordError) {
+      return fail("archived", withNextStep("archived", err.message));
     }
     if (err instanceof HttpError) {
       const code = CODE_BY_STATUS[err.status] ?? "bad_request";

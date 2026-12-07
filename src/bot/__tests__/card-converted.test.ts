@@ -54,6 +54,14 @@ describe("the card's ≈ line", () => {
     });
   });
 
+  it("uses the rate frozen when it was archived, whatever the group says now", async () => {
+    vi.mocked(loadGroupRateContext).mockResolvedValue(ctx("per_currency"));
+    expect(await cardConverted({ ...expense, archivedRate: "0.21" }, "TWD")).toEqual({
+      amount: 210,
+      currency: "TWD",
+    });
+  });
+
   it("has no line for an expense in the settlement currency", async () => {
     expect(await cardConverted({ ...expense, currency: "TWD" }, "TWD")).toBeNull();
     expect(loadGroupRateContext).not.toHaveBeenCalled();

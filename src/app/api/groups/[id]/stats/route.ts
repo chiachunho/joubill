@@ -4,10 +4,12 @@ import { z } from "zod";
 
 import { db } from "@/db";
 import { expensePayers, expenses, expenseSplits, groups, users } from "@/db/schema";
+import { archiveBasics } from "@/lib/archives";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { dayInZone, isDay, todayIn } from "@/lib/day";
 import { loadGroupRateContext, resolveRate } from "@/lib/fx";
+import { ledgerOf } from "@/lib/ledger";
 import { n } from "@/lib/money";
 import { requireId } from "@/lib/route-params";
 import {
@@ -64,12 +66,21 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   const [group] = await db.select().from(groups).where(eq(groups.id, groupId));
   if (!group) return NextResponse.json({ error: "group not found" }, { status: 404 });
 
+  // `archive=<id>` reads one archive (封存, issue #210): its records at their frozen rates, in
+  // the archive's own settlement currency, and the presets count back from its last day rather
+  // than today, so 1 個月 means the archive's last month. Without it, the current ledger.
+  const rawArchive = url.searchParams.get("archive");
+  const archiveId = rawArchive != null ? requireId(rawArchive, "archive id") : null;
+  const archive = archiveId != null ? await archiveBasics(groupId, archiveId) : null;
+  const quote = archive ? archive.currency : group.settlementCurrency;
+  const ledger = ledgerOf(groupId, archiveId);
+
   const rateCtx = await loadGroupRateContext(groupId);
   let resolved: { from: string | null; to: string; monthsBack?: number };
   try {
     resolved = resolveStatsRange(
       range as StatsRangeKey,
-      todayIn(rateCtx.timeZone),
+      archive ? archive.toDay : todayIn(rateCtx.timeZone),
       customFrom,
       customTo,
     );
@@ -94,11 +105,11 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
       db
         .select({ earliest: min(expenses.spentAt) })
         .from(expenses)
-        .where(eq(expenses.groupId, groupId)),
+        .where(ledger),
       db
         .select({ earliest: min(expenses.spentAt) })
         .from(expenses)
-        .where(and(eq(expenses.groupId, groupId), eq(expenses.type, "expense"))),
+        .where(and(ledger, eq(expenses.type, "expense"))),
     ]);
     effectiveFrom = earliestAny?.earliest ?? dayInZone(group.createdAt, rateCtx.timeZone);
     // A record can be future-dated (no validation prevents it) — if the
@@ -114,13 +125,18 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   // loop below resolve its rates in parallel instead of one `await` at a time.
   const rateCache = new Map<string, Promise<number>>();
   function cachedRate(
-    record: { currency: string; fxRate: string | number | null; fxQuote: string | null },
+    record: {
+      currency: string;
+      fxRate: string | number | null;
+      fxQuote: string | null;
+      archivedRate?: string | null;
+    },
     day: string,
   ): Promise<number> {
-    const key = `${record.currency}|${day}|${record.fxRate ?? ""}|${record.fxQuote ?? ""}`;
+    const key = `${record.currency}|${day}|${record.fxRate ?? ""}|${record.fxQuote ?? ""}|${record.archivedRate ?? ""}`;
     let rate = rateCache.get(key);
     if (!rate) {
-      rate = resolveRate(record, group.settlementCurrency, day, rateCtx);
+      rate = resolveRate(record, quote, day, rateCtx);
       rateCache.set(key, rate);
     }
     return rate;
@@ -165,11 +181,12 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
           spentAt: expenses.spentAt,
           fxRate: expenses.fxRate,
           fxQuote: expenses.fxQuote,
+          archivedRate: expenses.archivedRate,
         })
         .from(expenses)
         .where(
           and(
-            eq(expenses.groupId, groupId),
+            ledger,
             eq(expenses.type, "expense"),
             gte(expenses.spentAt, monthlyQueryStart),
             lte(expenses.spentAt, resolvedTo),
@@ -182,12 +199,13 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
           spentAt: expenses.spentAt,
           fxRate: expenses.fxRate,
           fxQuote: expenses.fxQuote,
+          archivedRate: expenses.archivedRate,
         })
         .from(expenseSplits)
         .innerJoin(expenses, eq(expenses.id, expenseSplits.expenseId))
         .where(
           and(
-            eq(expenses.groupId, groupId),
+            ledger,
             eq(expenses.type, "expense"),
             eq(expenseSplits.debtorId, selectedUserId),
             gte(expenses.spentAt, monthlyQueryStart),
@@ -201,6 +219,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
           spentAt: expenses.spentAt,
           fxRate: expenses.fxRate,
           fxQuote: expenses.fxQuote,
+          archivedRate: expenses.archivedRate,
           payerId: expensePayers.payerId,
           payerDisplayName: users.displayName,
           payerFirstName: users.firstName,
@@ -212,7 +231,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
         .innerJoin(users, eq(users.id, expensePayers.payerId))
         .where(
           and(
-            eq(expenses.groupId, groupId),
+            ledger,
             eq(expenses.type, "expense"),
             gte(expenses.spentAt, monthlyQueryStart),
             lte(expenses.spentAt, resolvedTo),
@@ -228,15 +247,12 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
           spentAt: expenses.spentAt,
           fxRate: expenses.fxRate,
           fxQuote: expenses.fxQuote,
+          archivedRate: expenses.archivedRate,
         })
         .from(expensePayers)
         .innerJoin(expenses, eq(expenses.id, expensePayers.expenseId))
         .where(
-          and(
-            eq(expenses.groupId, groupId),
-            eq(expensePayers.payerId, selectedUserId),
-            lte(expenses.spentAt, resolvedTo),
-          ),
+          and(ledger, eq(expensePayers.payerId, selectedUserId), lte(expenses.spentAt, resolvedTo)),
         ),
       db
         .select({
@@ -245,12 +261,13 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
           spentAt: expenses.spentAt,
           fxRate: expenses.fxRate,
           fxQuote: expenses.fxQuote,
+          archivedRate: expenses.archivedRate,
         })
         .from(expenseSplits)
         .innerJoin(expenses, eq(expenses.id, expenseSplits.expenseId))
         .where(
           and(
-            eq(expenses.groupId, groupId),
+            ledger,
             eq(expenseSplits.debtorId, selectedUserId),
             lte(expenses.spentAt, resolvedTo),
           ),
@@ -262,7 +279,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   // payer leg). Same window as the expense rows. The ranking stays who fronted money.
   const neg = <T extends { amount: string }>(r: T): T => ({ ...r, amount: String(-n(r.amount)) });
   const refundWindow = and(
-    eq(expenses.groupId, groupId),
+    ledger,
     eq(expenses.type, "refund"),
     gte(expenses.spentAt, monthlyQueryStart),
     lte(expenses.spentAt, resolvedTo),
@@ -275,6 +292,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
         spentAt: expenses.spentAt,
         fxRate: expenses.fxRate,
         fxQuote: expenses.fxQuote,
+        archivedRate: expenses.archivedRate,
       })
       .from(expenses)
       .where(refundWindow),
@@ -285,6 +303,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
         spentAt: expenses.spentAt,
         fxRate: expenses.fxRate,
         fxQuote: expenses.fxQuote,
+        archivedRate: expenses.archivedRate,
       })
       .from(expensePayers)
       .innerJoin(expenses, eq(expenses.id, expensePayers.expenseId))
@@ -357,7 +376,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   const netTrend = computeNetTrend(netLegs, effectiveFrom, resolvedTo);
 
   return NextResponse.json({
-    currency: group.settlementCurrency,
+    currency: quote,
     selectedUserId,
     range: { key: range, from: effectiveFrom, to: resolvedTo },
     monthly,

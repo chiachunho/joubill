@@ -8,6 +8,7 @@ import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { todayIn } from "@/lib/day";
 import { getRate, loadGroupRateContext, overrideKey } from "@/lib/fx";
+import { currentLedger } from "@/lib/ledger";
 import { noApplicablePin } from "@/lib/rate-lock";
 import { requireId } from "@/lib/route-params";
 import { daySchema, SUPPORTED_CURRENCIES } from "@/lib/zod";
@@ -88,7 +89,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
         .from(expenses)
         .where(
           and(
-            eq(expenses.groupId, groupId),
+            currentLedger(groupId),
             // Refunds are converted like the expenses they came back on.
             inArray(expenses.type, ["expense", "refund"]),
             eq(expenses.currency, base),
@@ -100,7 +101,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
         .from(expenses)
         .where(
           and(
-            eq(expenses.groupId, groupId),
+            currentLedger(groupId),
             eq(expenses.type, "settlement"),
             eq(expenses.currency, base),
             noApplicablePin(expenses, quote),
@@ -111,7 +112,7 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
         .from(expenses)
         .where(
           and(
-            eq(expenses.groupId, groupId),
+            currentLedger(groupId),
             eq(expenses.currency, base),
             eq(expenses.fxQuote, quote),
             isNotNull(expenses.fxRate),

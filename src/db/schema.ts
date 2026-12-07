@@ -105,6 +105,36 @@ export const groups = pgTable(
   ],
 );
 
+/**
+ * 封存的帳 (issue #210): a set of records that netted to zero, moved out of the group's
+ * current ledger and frozen at the rates of the day it was archived. Never un-archived; two
+ * archives in the same settlement currency can be merged (`mergeArchives`). Its records point
+ * here through `expenses.archive_id`. Cascades with the group (`deleteGroup` deletes the
+ * records first).
+ */
+export const ledgerArchives = pgTable(
+  "ledger_archives",
+  {
+    id: serial("id").primaryKey(),
+    groupId: integer("group_id")
+      .notNull()
+      .references((): AnyPgColumn => groups.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** The currency its frozen rates convert into: the group's 結算貨幣 when archived. */
+    settlementCurrency: varchar("settlement_currency", { length: 3 }).notNull(),
+    /** The group's 結算方式 when archived; informational, the rates are frozen either way. */
+    settlementMode: varchar("settlement_mode", { length: 16 }).$type<SettlementMode>().notNull(),
+    /** First and last record day (`YYYY-MM-DD`); kept in step on merge. */
+    fromDay: date("from_day", { mode: "string" }).notNull(),
+    toDay: date("to_day", { mode: "string" }).notNull(),
+    createdBy: integer("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ledger_archives_group_idx").on(t.groupId, t.toDay)],
+);
+
 /** Group membership. Auto-populated when the bot sees a user speak or get mentioned. */
 export const groupMembers = pgTable(
   "group_members",
@@ -182,10 +212,19 @@ export const expenses = pgTable(
      *  "已刪除" version (the message is deliberately kept). NULL for records
      *  predating the feature, or when the send failed. See src/lib/notify.ts. */
     noticeMessageId: integer("notice_message_id"),
+    /** 封存 (issue #210): the archive this record was moved into; NULL = the group's current
+     *  ledger. An archived record is read-only and counts in no current balance, stat or rate
+     *  question. Query a group's records through `src/lib/ledger.ts`, never a bare
+     *  filter on `expenses.group_id` alone (`ledger-coverage.test.ts`). */
+    archiveId: integer("archive_id").references((): AnyPgColumn => ledgerArchives.id),
+    /** The rate into the archive's settlement currency, frozen when the record was archived
+     *  (1 for a record already in it). Read only while `archive_id` is set (`resolveRate`). */
+    archivedRate: numeric("archived_rate", { precision: 20, scale: 10 }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    index("expenses_archive_idx").on(t.archiveId, t.spentAt.desc(), t.id.desc()),
     // Matches the list's (spent_date DESC, id DESC) order and its cursor comparison, so a deep
     // page seeks to the cursor instead of sorting the group's rows.
     index("expenses_group_list_date_idx").on(t.groupId, t.spentAt.desc(), t.id.desc()),

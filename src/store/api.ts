@@ -6,10 +6,13 @@ import type {
   AcceptInviteResponse,
   AccountMergePreview,
   ActivityResponse,
+  ArchivesResponse,
+  ArchiveSummary,
   AvatarsResponse,
   BalanceResponse,
   BeancountConfigResponse,
   BeancountExportSummary,
+  CandidatesResponse,
   CreateGroupResponse,
   CreateMcpConnectionResponse,
   DeleteGroupResponse,
@@ -103,6 +106,7 @@ const tagTypes = [
   "NotificationSettings",
   "MyGroupNotifications",
   "GroupChat",
+  "Archives",
 ] as const;
 
 type Tag = { type: (typeof tagTypes)[number]; id: string };
@@ -155,6 +159,21 @@ function derivedFromRatesTags(groupId: GroupId): Tag[] {
     tag("Refund", g(groupId)),
     tag("Rates", g(groupId)),
     tag("EffectiveRate", g(groupId)),
+  ];
+}
+
+/**
+ * What archiving, renaming or merging archives changes (issue #210): the current ledger and
+ * everything derived from it, the archive list, and every record's detail, whose read-only note
+ * names its archive.
+ */
+function archiveChangeTags(groupId: GroupId): Tag[] {
+  return [
+    ...ledgerTags(groupId),
+    tag("Archives", g(groupId)),
+    tag("Expense", g(groupId)),
+    tag("Settlement", g(groupId)),
+    tag("Refund", g(groupId)),
   ];
 }
 
@@ -262,8 +281,11 @@ const baseApi = createApi({
      */
     getExpenses: build.infiniteQuery<
       ExpensesResponse,
-      /** `filter`: `filterQueryString` from `expense-filter.ts` ("" or absent for none). */
-      { groupId: GroupId; filter?: string },
+      /**
+       * `filter`: `filterQueryString` from `expense-filter.ts` ("" or absent for none).
+       * `archive`: one archive's records (封存, issue #210) instead of the current ledger.
+       */
+      { groupId: GroupId; filter?: string; archive?: number },
       /** The `nextCursor` of the page before; "" for the first page. */
       string
     >({
@@ -271,9 +293,10 @@ const baseApi = createApi({
         initialPageParam: "",
         getNextPageParam: (lastPage) => lastPage.nextCursor,
       },
-      query: ({ queryArg: { groupId, filter }, pageParam }) => {
+      query: ({ queryArg: { groupId, filter, archive }, pageParam }) => {
         const params = [
           ...(filter ? [filter] : []),
+          ...(archive ? [`archive=${archive}`] : []),
           ...(pageParam ? [`cursor=${encodeURIComponent(pageParam)}`] : []),
         ];
         return {
@@ -283,10 +306,14 @@ const baseApi = createApi({
       providesTags: (_r, _e, { groupId }) => [tag("Expenses", g(groupId))],
     }),
     /** The counts in the record list's filter panel, for the filter being edited there. */
-    getExpenseFacets: build.query<ExpenseFacetsResponse, { groupId: GroupId; filter: string }>({
-      query: ({ groupId, filter }) => ({
-        url: `/api/groups/${groupId}/expenses/facets${filter ? `?${filter}` : ""}`,
-      }),
+    getExpenseFacets: build.query<
+      ExpenseFacetsResponse,
+      { groupId: GroupId; filter: string; archive?: number }
+    >({
+      query: ({ groupId, filter, archive }) => {
+        const qs = [filter, archive ? `archive=${archive}` : ""].filter(Boolean).join("&");
+        return { url: `/api/groups/${groupId}/expenses/facets${qs ? `?${qs}` : ""}` };
+      },
       providesTags: (_r, _e, { groupId }) => [tag("Expenses", g(groupId))],
     }),
     getBalance: build.query<BalanceResponse, GroupId>({
@@ -336,10 +363,13 @@ const baseApi = createApi({
         /** Full ISO instants, required for `range: "custom"`. */
         from?: string;
         to?: string;
+        /** One archive's records (封存, issue #210) instead of the current ledger. */
+        archive?: number;
       }
     >({
-      query: ({ groupId, userId, range, from, to }) => {
+      query: ({ groupId, userId, range, from, to, archive }) => {
         const qs = new URLSearchParams();
+        if (archive) qs.set("archive", String(archive));
         if (userId !== undefined) qs.set("userId", String(userId));
         qs.set("range", range);
         if (from) qs.set("from", from);
@@ -347,6 +377,27 @@ const baseApi = createApi({
         return { url: `/api/groups/${groupId}/stats?${qs.toString()}` };
       },
       providesTags: (_r, _e, { groupId }) => [tag("Stats", g(groupId))],
+    }),
+    // ---- 封存的帳 (issue #210) ------------------------------------------------------
+    getArchives: build.query<ArchivesResponse, GroupId>({
+      query: (groupId) => ({ url: `/api/groups/${groupId}/archives` }),
+      providesTags: (_r, _e, groupId) => [tag("Archives", g(groupId))],
+    }),
+    getArchive: build.query<ArchiveSummary, { groupId: GroupId; archiveId: number }>({
+      query: ({ groupId, archiveId }) => ({
+        url: `/api/groups/${groupId}/archives/${archiveId}`,
+      }),
+      providesTags: (_r, _e, { groupId }) => [tag("Archives", g(groupId))],
+    }),
+    /** The current ledger's records with each person's net, for the 封存紀錄 selection page. */
+    getArchiveCandidates: build.query<CandidatesResponse, GroupId>({
+      query: (groupId) => ({ url: `/api/groups/${groupId}/archives/candidates` }),
+      // What the current ledger holds, and every rate a net was converted at.
+      providesTags: (_r, _e, groupId) => [
+        tag("Archives", g(groupId)),
+        tag("Expenses", g(groupId)),
+        tag("Rates", g(groupId)),
+      ],
     }),
     /**
      * 儲存後，餘額會這樣變 (issue #201): what saving a draft 結算貨幣 / 結算方式 / rates would do to
@@ -455,6 +506,46 @@ const baseApi = createApi({
         };
       },
       providesTags: (_r, _e, { groupId }) => [tag("Activity", g(groupId))],
+    }),
+
+    // ---- 封存的帳 (issue #210) ------------------------------------------------------
+    /**
+     * Moves the picked records out of the current ledger. Everything that reads the current
+     * ledger moves, and so does each moved record's detail (its form turns read-only).
+     */
+    createArchive: build.mutation<
+      { id: number; name: string; recordIds: number[] },
+      { groupId: GroupId; recordIds: number[]; name?: string }
+    >({
+      query: ({ groupId, recordIds, name }) => ({
+        url: `/api/groups/${groupId}/archives`,
+        method: "POST",
+        body: { recordIds, ...(name ? { name } : {}) },
+      }),
+      invalidatesTags: (_r, _e, { groupId }) => archiveChangeTags(groupId),
+    }),
+    renameArchive: build.mutation<
+      ArchiveSummary,
+      { groupId: GroupId; archiveId: number; name: string }
+    >({
+      query: ({ groupId, archiveId, name }) => ({
+        url: `/api/groups/${groupId}/archives/${archiveId}`,
+        method: "PATCH",
+        body: { name },
+      }),
+      // Each record's read-only note names its archive.
+      invalidatesTags: (_r, _e, { groupId }) => archiveChangeTags(groupId),
+    }),
+    mergeArchive: build.mutation<
+      ArchiveSummary,
+      { groupId: GroupId; archiveId: number; fromArchiveId: number }
+    >({
+      query: ({ groupId, archiveId, fromArchiveId }) => ({
+        url: `/api/groups/${groupId}/archives/${archiveId}/merge`,
+        method: "POST",
+        body: { fromArchiveId },
+      }),
+      invalidatesTags: (_r, _e, { groupId }) => archiveChangeTags(groupId),
     }),
 
     // ---- expenses & settlements ------------------------------------------------
@@ -1166,6 +1257,12 @@ export const {
   useGetBeancountExportSummaryQuery,
   useGetDeleteRequestQuery,
   useGetActivityInfiniteQuery,
+  useGetArchivesQuery,
+  useGetArchiveQuery,
+  useGetArchiveCandidatesQuery,
+  useCreateArchiveMutation,
+  useRenameArchiveMutation,
+  useMergeArchiveMutation,
   useCreateExpenseMutation,
   useUpdateExpenseMutation,
   useDeleteExpenseMutation,

@@ -4,6 +4,7 @@ import { Composer } from "grammy";
 import { db } from "@/db";
 import { expenses, groupExchangeRates, groupMembers, groups, users } from "@/db/schema";
 import { telegramChatColumns, whereTelegramChat } from "@/lib/chat";
+import { anyLedger } from "@/lib/ledger";
 
 import type { BotContext } from "../context";
 
@@ -31,7 +32,7 @@ export async function hasRecords(groupId: number, ex: Executor = db): Promise<bo
   const [row] = await ex
     .select({ id: expenses.id })
     .from(expenses)
-    .where(eq(expenses.groupId, groupId))
+    .where(anyLedger(groupId))
     .limit(1);
   return row !== undefined;
 }

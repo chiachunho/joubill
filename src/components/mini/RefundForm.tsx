@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
 import { useAuthMode } from "@/components/AuthProvider";
+import { ArchivedRecordNote, archiveHref } from "@/components/mini/ArchivedRecordNote";
 import { Avatar } from "@/components/mini/Avatar";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { ErrorNote } from "@/components/mini/ErrorNote";
@@ -14,6 +15,7 @@ import { GroupRateLine } from "@/components/mini/GroupRateLine";
 import { MemberSelect } from "@/components/mini/MemberSelect";
 import { NoteBox, NoteToggle, useNoteToggle } from "@/components/mini/NoteField";
 import { Panel } from "@/components/mini/Panel";
+import { Pill } from "@/components/mini/Pill";
 import { ReceiptPhotos, useReceiptPhotos } from "@/components/mini/ReceiptPhotos";
 import { SegmentedControl } from "@/components/mini/SegmentedControl";
 import { Button } from "@/components/ui/button";
@@ -107,6 +109,7 @@ export function RefundForm({
   const mode = useAuthMode();
   const appBase = mode === "web" ? "/app" : "/mini";
   const isEdit = !!initial;
+  const archive = initial?.archive ?? null;
   const labels = useMemo(() => memberLabels(members), [members]);
 
   const backToForm = useCallback(() => router.push(returnPath), [router, returnPath]);
@@ -286,7 +289,12 @@ export function RefundForm({
             </Button>
           )}
           <div className="min-w-0">
-            <h1 className="text-lg font-semibold">{isEdit ? "編輯退稅" : "新增退稅"}</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-semibold">
+                {archive ? "退稅" : isEdit ? "編輯退稅" : "新增退稅"}
+              </h1>
+              {archive && <Pill>已封存</Pill>}
+            </div>
             <Link
               href={returnPath}
               className="block truncate text-xs num text-muted-foreground hover:underline"
@@ -296,305 +304,325 @@ export function RefundForm({
           </div>
         </div>
 
-        {/* Amount + currency */}
-        <div className="flex gap-2">
-          <div className="flex flex-1 flex-col gap-2">
-            <Label htmlFor="refund-amount">金額</Label>
-            <Input
-              id="refund-amount"
-              type="number"
-              step="0.01"
-              min="0.01"
-              inputMode="decimal"
-              className="text-base font-semibold num"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          </div>
-          <div className="flex w-28 flex-col gap-2">
-            <Label as="span">幣別</Label>
-            <Select
-              value={currency}
-              onValueChange={(c) => {
-                setCurrency(c);
-                setFxRate("");
-              }}
-            >
-              <SelectTrigger aria-label="幣別">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SUPPORTED_CURRENCIES.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        {/* Under 保留各幣別: the group's rate, changed on 貨幣與匯率 (issue #201) */}
-        {isForeign && perCurrency && (
-          <GroupRateLine
-            converted={rateInUse != null && total > 0 ? total * rateInUse : null}
-            loading={rateFetching && total > 0}
-            settlementCurrency={settlementCurrency}
-            ratesHref={`${appBase}/groups/${groupId}/settings/rates`}
+        {archive && initial && (
+          <ArchivedRecordNote
+            archive={archive}
+            amount={initial.amount}
+            currency={initial.currency}
+            archiveHref={archiveHref(appBase, groupId, archive.id)}
           />
         )}
 
-        {/* Rate */}
-        {isForeign && !perCurrency && (
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="refund-fx">
-              匯率（1 {currency} = ? {settlementCurrency}）
-            </Label>
-            <div className="relative">
+        {/* An archived record is read-only: every control below is disabled at once. */}
+        <fieldset disabled={!!archive} className="contents">
+          {/* Amount + currency */}
+          <div className="flex gap-2">
+            <div className="flex flex-1 flex-col gap-2">
+              <Label htmlFor="refund-amount">金額</Label>
               <Input
-                id="refund-fx"
+                id="refund-amount"
                 type="number"
-                step="any"
-                min="0"
+                step="0.01"
+                min="0.01"
                 inputMode="decimal"
-                className="num"
-                placeholder={
-                  effectiveRate?.rate != null && !rateFetching
-                    ? `${effectiveRate.rate}（${rateSourceLabel(effectiveRate)}）`
-                    : rateFetching
-                      ? ""
-                      : "無法取得匯率，請手動輸入"
-                }
-                value={fxRate}
-                onChange={(e) => setFxRate(e.target.value)}
+                className="text-base font-semibold num"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
               />
-              {fxRate === "" && rateFetching && (
-                <Skeleton className="pointer-events-none absolute top-1/2 left-3 h-4 w-20 -translate-y-1/2" />
-              )}
             </div>
-            {(() => {
-              const rate = rateInUse;
-              if (fxRate === "" && rateFetching && total > 0)
-                return <Skeleton className="h-4 w-48" />;
-              return rate != null && total > 0 ? (
-                <p className="text-xs num text-muted-foreground">
-                  ≈ {formatMoney(total * rate, settlementCurrency)}
-                </p>
-              ) : null;
-            })()}
-            {!rateValid && <p className="text-sm text-destructive">請輸入有效匯率</p>}
-          </div>
-        )}
-
-        {/* Date */}
-        <div className="flex flex-col gap-2">
-          <Label as="span">日期</Label>
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full justify-start text-base font-normal md:text-sm"
+            <div className="flex w-28 flex-col gap-2">
+              <Label as="span">幣別</Label>
+              <Select
+                value={currency}
+                onValueChange={(c) => {
+                  setCurrency(c);
+                  setFxRate("");
+                }}
               >
-                <CalendarIcon />
-                {localDateToDay(date)}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto p-0" align="start">
-              <Calendar
-                mode="single"
-                selected={date}
-                onSelect={(d) => d && setDate(d)}
-                initialFocus
-              />
-            </PopoverContent>
-          </Popover>
-        </div>
-
-        {/* Description + note */}
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="refund-desc">說明</Label>
-            <NoteToggle
-              open={noteToggle.open}
-              hasText={note.trim() !== ""}
-              onToggle={noteToggle.toggle}
-            />
+                <SelectTrigger aria-label="幣別">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SUPPORTED_CURRENCIES.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-          <Input
-            id="refund-desc"
-            maxLength={500}
-            placeholder="例如：藥妝 退稅"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-          {noteToggle.open && (
-            <NoteBox
-              value={note}
-              onChange={setNote}
-              placeholder="選填，例如：機場退稅櫃台、扣了手續費"
-              autoFocus={noteToggle.autoFocus}
+
+          {/* Under 保留各幣別: the group's rate, changed on 貨幣與匯率 (issue #201) */}
+          {isForeign && perCurrency && !archive && (
+            <GroupRateLine
+              converted={rateInUse != null && total > 0 ? total * rateInUse : null}
+              loading={rateFetching && total > 0}
+              settlementCurrency={settlementCurrency}
+              ratesHref={`${appBase}/groups/${groupId}/settings/rates`}
             />
           )}
-        </div>
 
+          {/* Rate */}
+          {isForeign && !perCurrency && !archive && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="refund-fx">
+                匯率（1 {currency} = ? {settlementCurrency}）
+              </Label>
+              <div className="relative">
+                <Input
+                  id="refund-fx"
+                  type="number"
+                  step="any"
+                  min="0"
+                  inputMode="decimal"
+                  className="num"
+                  placeholder={
+                    effectiveRate?.rate != null && !rateFetching
+                      ? `${effectiveRate.rate}（${rateSourceLabel(effectiveRate)}）`
+                      : rateFetching
+                        ? ""
+                        : "無法取得匯率，請手動輸入"
+                  }
+                  value={fxRate}
+                  onChange={(e) => setFxRate(e.target.value)}
+                />
+                {fxRate === "" && rateFetching && (
+                  <Skeleton className="pointer-events-none absolute top-1/2 left-3 h-4 w-20 -translate-y-1/2" />
+                )}
+              </div>
+              {(() => {
+                const rate = rateInUse;
+                if (fxRate === "" && rateFetching && total > 0)
+                  return <Skeleton className="h-4 w-48" />;
+                return rate != null && total > 0 ? (
+                  <p className="text-xs num text-muted-foreground">
+                    ≈ {formatMoney(total * rate, settlementCurrency)}
+                  </p>
+                ) : null;
+              })()}
+              {!rateValid && <p className="text-sm text-destructive">請輸入有效匯率</p>}
+            </div>
+          )}
+
+          {/* Date */}
+          <div className="flex flex-col gap-2">
+            <Label as="span">日期</Label>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full justify-start text-base font-normal md:text-sm"
+                >
+                  <CalendarIcon />
+                  {localDateToDay(date)}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={date}
+                  onSelect={(d) => d && setDate(d)}
+                  initialFocus
+                />
+              </PopoverContent>
+            </Popover>
+          </div>
+
+          {/* Description + note */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="refund-desc">說明</Label>
+              <NoteToggle
+                open={noteToggle.open}
+                hasText={note.trim() !== ""}
+                onToggle={noteToggle.toggle}
+              />
+            </div>
+            <Input
+              id="refund-desc"
+              maxLength={500}
+              placeholder="例如：藥妝 退稅"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+            {noteToggle.open && (
+              <NoteBox
+                value={note}
+                onChange={setNote}
+                placeholder="選填，例如：機場退稅櫃台、扣了手續費"
+                autoFocus={noteToggle.autoFocus}
+              />
+            )}
+          </div>
+        </fieldset>
+        {/* Outside the disabled fieldset, so an archived record's photos still open. */}
         <ReceiptPhotos
           state={receipts}
           initialFileIds={initial ? initial.receiptFileIds : null}
+          readOnly={!!archive}
           recordLabel="這筆退稅"
         />
+        <fieldset disabled={!!archive} className="contents">
+          {/* Who received it */}
+          <div className="flex flex-col gap-2">
+            <Label as="span">收款人</Label>
+            <MemberSelect
+              value={receivedBy}
+              onValueChange={setReceivedBy}
+              members={members}
+              photos={photos}
+              placeholder="選擇收款人"
+            />
+          </div>
 
-        {/* Who received it */}
-        <div className="flex flex-col gap-2">
-          <Label as="span">收款人</Label>
-          <MemberSelect
-            value={receivedBy}
-            onValueChange={setReceivedBy}
-            members={members}
-            photos={photos}
-            placeholder="選擇收款人"
-          />
-        </div>
-
-        {/* How it is shared back */}
-        <div className="flex flex-col gap-2">
-          <Label as="span">分帳方式</Label>
-          <SegmentedControl
-            label="分帳方式"
-            value={split}
-            options={[
-              { value: "ratio", label: "照原分攤比例" },
-              { value: "custom", label: "自訂退稅金額" },
-            ]}
-            onChange={(value) => {
-              if (value === "custom" && split === "ratio") {
-                // Start the custom amounts from what the ratio gives now.
-                setCustom((prev) =>
-                  Object.fromEntries(
-                    Object.entries(prev).map(([id, c]) => {
-                      const r = ratio.find((x) => x.userId === Number(id));
-                      return [id, { included: !!r, value: r ? r.amount.toFixed(2) : c.value }];
-                    }),
-                  ),
-                );
-              }
-              setSplit(value);
-            }}
-          />
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <Label as="span">參與者</Label>
-          <Panel>
-            {split === "ratio"
-              ? parent.splits.map((p) => {
-                  const share = ratio.find((r) => r.userId === p.userId);
-                  return (
-                    <div key={p.userId} className="flex min-h-[60px] items-center gap-3 px-4 py-3">
-                      <Avatar
-                        src={photos?.[p.userId] ?? null}
-                        name={nameOf(p.userId)}
-                        userId={p.userId}
-                        size="sm"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm leading-tight">{nameOf(p.userId)}</div>
-                        <div className="mt-0.5 text-xs num text-muted-foreground">
-                          原分攤 {formatMoney(p.amount, parent.currency)}
-                          {parentTotal > 0 && `（${sharePercent(p.amount, parentTotal)}）`}
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <div className="text-sm font-semibold num">
-                          {formatMoney(share?.amount ?? 0, currency)}
-                        </div>
-                        {converted(share?.amount ?? 0) && (
-                          <div className="mt-0.5 text-xs num text-muted-foreground">
-                            {converted(share?.amount ?? 0)}
-                          </div>
-                        )}
-                      </div>
-                    </div>
+          {/* How it is shared back */}
+          <div className="flex flex-col gap-2">
+            <Label as="span">分帳方式</Label>
+            <SegmentedControl
+              label="分帳方式"
+              value={split}
+              options={[
+                { value: "ratio", label: "照原分攤比例" },
+                { value: "custom", label: "自訂退稅金額" },
+              ]}
+              onChange={(value) => {
+                if (value === "custom" && split === "ratio") {
+                  // Start the custom amounts from what the ratio gives now.
+                  setCustom((prev) =>
+                    Object.fromEntries(
+                      Object.entries(prev).map(([id, c]) => {
+                        const r = ratio.find((x) => x.userId === Number(id));
+                        return [id, { included: !!r, value: r ? r.amount.toFixed(2) : c.value }];
+                      }),
+                    ),
                   );
-                })
-              : members.map((m) => {
-                  const c = custom[m.id] ?? { included: false, value: "" };
-                  return (
-                    <div key={m.id} className="flex min-h-[60px] items-center gap-3 px-4 py-3">
-                      <Checkbox
-                        checked={c.included}
-                        aria-label={`${nameOf(m.id)} 分回`}
-                        onCheckedChange={(v) =>
-                          setCustom((prev) => ({ ...prev, [m.id]: { ...c, included: v === true } }))
-                        }
-                      />
-                      <Avatar
-                        src={photos?.[m.id] ?? null}
-                        name={nameOf(m.id)}
-                        userId={m.id}
-                        size="sm"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm leading-tight">{nameOf(m.id)}</div>
-                        {c.included &&
-                          positive(c.value) != null &&
-                          converted(positive(c.value)!) && (
+                }
+                setSplit(value);
+              }}
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label as="span">參與者</Label>
+            <Panel>
+              {split === "ratio"
+                ? parent.splits.map((p) => {
+                    const share = ratio.find((r) => r.userId === p.userId);
+                    return (
+                      <div
+                        key={p.userId}
+                        className="flex min-h-[60px] items-center gap-3 px-4 py-3"
+                      >
+                        <Avatar
+                          src={photos?.[p.userId] ?? null}
+                          name={nameOf(p.userId)}
+                          userId={p.userId}
+                          size="sm"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm leading-tight">{nameOf(p.userId)}</div>
+                          <div className="mt-0.5 text-xs num text-muted-foreground">
+                            原分攤 {formatMoney(p.amount, parent.currency)}
+                            {parentTotal > 0 && `（${sharePercent(p.amount, parentTotal)}）`}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className="text-sm font-semibold num">
+                            {formatMoney(share?.amount ?? 0, currency)}
+                          </div>
+                          {converted(share?.amount ?? 0) && (
                             <div className="mt-0.5 text-xs num text-muted-foreground">
-                              {converted(positive(c.value)!)}
+                              {converted(share?.amount ?? 0)}
                             </div>
                           )}
+                        </div>
                       </div>
-                      {c.included && (
-                        <Input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          inputMode="decimal"
-                          aria-label={`${nameOf(m.id)} 分回金額`}
-                          className="w-24 shrink-0 text-right num"
-                          value={c.value}
-                          onChange={(e) =>
+                    );
+                  })
+                : members.map((m) => {
+                    const c = custom[m.id] ?? { included: false, value: "" };
+                    return (
+                      <div key={m.id} className="flex min-h-[60px] items-center gap-3 px-4 py-3">
+                        <Checkbox
+                          checked={c.included}
+                          aria-label={`${nameOf(m.id)} 分回`}
+                          onCheckedChange={(v) =>
                             setCustom((prev) => ({
                               ...prev,
-                              [m.id]: { ...c, value: e.target.value },
+                              [m.id]: { ...c, included: v === true },
                             }))
                           }
                         />
-                      )}
-                    </div>
-                  );
-                })}
-          </Panel>
-          <div className="rounded-2xl bg-secondary/50 px-4 py-3">
-            {split === "ratio" ? (
-              <span className="flex items-center gap-1.5 text-sm num text-muted-foreground">
-                依「{parent.description || "支出"}」的分攤 · 共 {ratio.length} 人
-                <Check className="size-3.5 shrink-0" />
-              </span>
-            ) : (
-              <span
-                className={cn(
-                  "flex items-center gap-1.5 text-sm num",
-                  customBalanced ? "text-muted-foreground" : "text-rose-500",
-                )}
-              >
-                {formatMoney(customSum, currency)} / {formatMoney(total, currency)}
-                {!customBalanced && total > 0 && (
-                  <>
-                    {" "}
-                    · {customSum < total ? "還差" : "超出"}{" "}
-                    {formatMoney(Math.abs(total - customSum), currency)}
-                  </>
-                )}
-                {customBalanced ? (
+                        <Avatar
+                          src={photos?.[m.id] ?? null}
+                          name={nameOf(m.id)}
+                          userId={m.id}
+                          size="sm"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm leading-tight">{nameOf(m.id)}</div>
+                          {c.included &&
+                            positive(c.value) != null &&
+                            converted(positive(c.value)!) && (
+                              <div className="mt-0.5 text-xs num text-muted-foreground">
+                                {converted(positive(c.value)!)}
+                              </div>
+                            )}
+                        </div>
+                        {c.included && (
+                          <Input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            inputMode="decimal"
+                            aria-label={`${nameOf(m.id)} 分回金額`}
+                            className="w-24 shrink-0 text-right num"
+                            value={c.value}
+                            onChange={(e) =>
+                              setCustom((prev) => ({
+                                ...prev,
+                                [m.id]: { ...c, value: e.target.value },
+                              }))
+                            }
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+            </Panel>
+            <div className="rounded-2xl bg-secondary/50 px-4 py-3">
+              {split === "ratio" ? (
+                <span className="flex items-center gap-1.5 text-sm num text-muted-foreground">
+                  依「{parent.description || "支出"}」的分攤 · 共 {ratio.length} 人
                   <Check className="size-3.5 shrink-0" />
-                ) : (
-                  <X className="size-3.5 shrink-0" />
-                )}
-              </span>
-            )}
+                </span>
+              ) : (
+                <span
+                  className={cn(
+                    "flex items-center gap-1.5 text-sm num",
+                    customBalanced ? "text-muted-foreground" : "text-rose-500",
+                  )}
+                >
+                  {formatMoney(customSum, currency)} / {formatMoney(total, currency)}
+                  {!customBalanced && total > 0 && (
+                    <>
+                      {" "}
+                      · {customSum < total ? "還差" : "超出"}{" "}
+                      {formatMoney(Math.abs(total - customSum), currency)}
+                    </>
+                  )}
+                  {customBalanced ? (
+                    <Check className="size-3.5 shrink-0" />
+                  ) : (
+                    <X className="size-3.5 shrink-0" />
+                  )}
+                </span>
+              )}
+            </div>
           </div>
-        </div>
+        </fieldset>
 
         {error && <ErrorNote>{error}</ErrorNote>}
 
@@ -624,26 +652,28 @@ export function RefundForm({
           </div>
         )}
 
-        <div className="flex gap-2 pt-1">
-          <Button
-            type="submit"
-            disabled={submitting || !valid || receipts.uploading}
-            className="flex-1 rounded-lg"
-          >
-            {submitting ? "儲存中…" : "儲存"}
-          </Button>
-          {isEdit && (
+        {!archive && (
+          <div className="flex gap-2 pt-1">
             <Button
-              type="button"
-              variant="destructive"
-              disabled={deletePending}
-              className="rounded-lg"
-              onClick={() => setDeleteConfirmOpen(true)}
+              type="submit"
+              disabled={submitting || !valid || receipts.uploading}
+              className="flex-1 rounded-lg"
             >
-              刪除
+              {submitting ? "儲存中…" : "儲存"}
             </Button>
-          )}
-        </div>
+            {isEdit && (
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={deletePending}
+                className="rounded-lg"
+                onClick={() => setDeleteConfirmOpen(true)}
+              >
+                刪除
+              </Button>
+            )}
+          </div>
+        )}
         {deleteError && <ErrorNote>{deleteError}</ErrorNote>}
       </form>
 

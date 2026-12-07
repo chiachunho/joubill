@@ -98,6 +98,12 @@ export type ActivityEntry = {
     rateBase?: string;
     rateQuote?: string;
     rate?: number;
+    /** 'ledger_archived' / 'archives_merged' / 'archive_renamed' (封存): the archive, its
+     *  name now, the name folded in or replaced, and how many records it took. */
+    archiveId?: number;
+    archiveName?: string;
+    archiveFrom?: string;
+    archivedCount?: number;
   };
 };
 
@@ -223,6 +229,25 @@ function toEntry(row: Row): ActivityEntry {
         claimedName: row.after.absorbedName,
         claimedCount: row.after.recordIds.length,
       };
+    } else if (row.after.kind === "ledgerArchived") {
+      entry.groupEvent = {
+        archiveId: row.after.archiveId,
+        archiveName: row.after.name,
+        archivedCount: row.after.recordIds.length,
+      };
+    } else if (row.after.kind === "archivesMerged") {
+      entry.groupEvent = {
+        archiveId: row.after.archiveId,
+        archiveName: row.after.name,
+        archiveFrom: row.after.fromName,
+        archivedCount: row.after.recordIds.length,
+      };
+    } else if (row.after.kind === "archiveRenamed") {
+      entry.groupEvent = {
+        archiveId: row.after.archiveId,
+        archiveName: row.after.to,
+        archiveFrom: row.after.from,
+      };
     }
     return entry;
   }
@@ -289,7 +314,12 @@ export async function loadRecordHistory(
         or(
           eq(recordAuditLog.recordId, recordId),
           and(
-            inArray(recordAuditLog.action, ["member_claimed", "account_merged"]),
+            inArray(recordAuditLog.action, [
+              "member_claimed",
+              "account_merged",
+              "ledger_archived",
+              "archives_merged",
+            ]),
             sql`${recordAuditLog.after}->'recordIds' @> ${JSON.stringify(recordId)}::jsonb`,
           ),
           // An expense's refunds (issue #178): their snapshots name it as `refundOf`, which

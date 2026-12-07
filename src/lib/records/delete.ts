@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { expenses, type User } from "@/db/schema";
 import { NotFoundError } from "@/lib/auth/errors";
+import { anyLedger } from "@/lib/ledger";
 import { logDeleted } from "@/lib/record-mutation";
 
 import { assertNoRefundsLeft, deleteRefundsOf } from "./refund";
@@ -24,7 +25,7 @@ export async function deleteRecord(
   const [row] = await db
     .select({ id: expenses.id })
     .from(expenses)
-    .where(and(eq(expenses.id, recordId), eq(expenses.groupId, groupId), eq(expenses.type, type)));
+    .where(and(eq(expenses.id, recordId), anyLedger(groupId), eq(expenses.type, type)));
   if (!row) throw new NotFoundError(type === "expense" ? "expense not found" : "not found");
 
   // An expense's refunds go first, each with its own audit row and tombstone.
@@ -34,6 +35,6 @@ export async function deleteRecord(
     // A refund recorded since deleteRefundsOf ran: refuse (409) rather than fail on the key.
     if (type === "expense") await assertNoRefundsLeft(tx, recordId);
     // expense_payers, expense_splits and expense_receipts cascade via FK.
-    await tx.delete(expenses).where(and(eq(expenses.id, recordId), eq(expenses.groupId, groupId)));
+    await tx.delete(expenses).where(and(eq(expenses.id, recordId), anyLedger(groupId)));
   });
 }

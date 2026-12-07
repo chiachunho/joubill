@@ -4,8 +4,10 @@ import { NextResponse } from "next/server";
 
 import { db } from "@/db";
 import { expensePayers, expenses, expenseSplits, users } from "@/db/schema";
+import { loadArchiveRef } from "@/lib/archives";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
+import { anyLedger } from "@/lib/ledger";
 import { n } from "@/lib/money";
 import { loadLastActivity } from "@/lib/record-history";
 import { loadCreatedVia } from "@/lib/record-via";
@@ -60,19 +62,14 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
     .innerJoin(expenseSplits, eq(expenseSplits.expenseId, expenses.id))
     .innerJoin(fromUser, eq(fromUser.id, expensePayers.payerId))
     .innerJoin(toUser, eq(toUser.id, expenseSplits.debtorId))
-    .where(
-      and(
-        eq(expenses.id, settlementId),
-        eq(expenses.groupId, groupId),
-        eq(expenses.type, "settlement"),
-      ),
-    );
+    .where(and(eq(expenses.id, settlementId), anyLedger(groupId), eq(expenses.type, "settlement")));
 
   if (!row) return NextResponse.json({ error: "not found" }, { status: 404 });
 
-  const [lastActivity, createdVia] = await Promise.all([
+  const [lastActivity, createdVia, archive] = await Promise.all([
     loadLastActivity(settlementId),
     loadCreatedVia([settlementId]),
+    loadArchiveRef(settlementId),
   ]);
 
   return NextResponse.json({
@@ -80,6 +77,8 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
     createdBy: row.createdBy,
     // The AI assistant it was entered through, shown as 「由 X 透過 Claude 記錄」.
     createdVia: createdVia.get(settlementId) ?? null,
+    // 封存 (issue #210): the archive it is in; the form is read-only while this is set.
+    archive,
     // Same pair as the expense endpoint: when it was entered, and the most
     // recent edit if there has been one. Both feed the form's attribution lines.
     createdAt: row.createdAt,

@@ -29,6 +29,8 @@ export const BTN = {
   appEdit: "App 編輯",
   /** Records money that came back on this expense (issue #178). */
   refund: "⊕ 退稅",
+  /** The only button left on an archived record's card or notice (封存, issue #210). */
+  appView: "在 App 中查看",
   /** Closes the panel. Not "完成": every tap is already saved, nothing waits for this. */
   collapse: "← 收起",
   back: "← 返回",
@@ -123,6 +125,8 @@ export const TOAST = {
   actionFailed: "操作失敗，請再試一次",
   groupDeleted: "已同意，群組已刪除",
   staleButton: "這個按鈕已失效",
+  /** 封存 (issue #210): every button on an archived record's card answers this. */
+  archived: "這筆已封存，不能修改",
 } as const;
 
 /** The reply to a group-only command typed in a private chat. */

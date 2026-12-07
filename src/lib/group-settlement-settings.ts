@@ -3,6 +3,7 @@ import { and, count, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { expenses, groupExchangeRates, groups } from "@/db/schema";
 import { ConflictError, HttpError, NotFoundError } from "@/lib/auth/errors";
+import { currentLedger } from "@/lib/ledger";
 
 import { buildOverrideMap, type GroupRateContext, loadGroupRateContext, marketRate } from "./fx";
 import type { OldRecordChoice } from "./rate-draft";
@@ -108,7 +109,7 @@ async function currenciesInUse(groupId: number): Promise<string[]> {
   const rows = await db
     .selectDistinct({ currency: expenses.currency })
     .from(expenses)
-    .where(eq(expenses.groupId, groupId));
+    .where(currentLedger(groupId));
   return rows.map((r) => r.currency).sort();
 }
 
@@ -342,7 +343,7 @@ export async function applySettlementChange(
           fxQuote: expenses.fxQuote,
         })
         .from(expenses)
-        .where(and(eq(expenses.groupId, groupId), isNotNull(expenses.fxRate)))
+        .where(and(currentLedger(groupId), isNotNull(expenses.fxRate)))
         .for("update");
       if (pinned.length > 0) {
         await tx
@@ -350,7 +351,7 @@ export async function applySettlementChange(
           .set({ fxRate: null, fxQuote: null, updatedAt: new Date() })
           .where(
             and(
-              eq(expenses.groupId, groupId),
+              currentLedger(groupId),
               inArray(
                 expenses.id,
                 pinned.map((p) => p.id),
@@ -480,7 +481,7 @@ async function pinnedRecords(groupId: number): Promise<number> {
   const [row] = await db
     .select({ n: count() })
     .from(expenses)
-    .where(and(eq(expenses.groupId, groupId), isNotNull(expenses.fxRate)));
+    .where(and(currentLedger(groupId), isNotNull(expenses.fxRate)));
   return row?.n ?? 0;
 }
 
@@ -492,7 +493,7 @@ async function pinsInUse(groupId: number, mode: SettlementMode, quote: string): 
     .from(expenses)
     .where(
       and(
-        eq(expenses.groupId, groupId),
+        currentLedger(groupId),
         isNotNull(expenses.fxRate),
         eq(expenses.fxQuote, quote),
         ne(expenses.currency, quote),

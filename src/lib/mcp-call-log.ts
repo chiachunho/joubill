@@ -75,6 +75,7 @@ const OUTCOME: Record<string, { label: string; tone: OutcomeTone }> = {
   member_ambiguous: { label: "成員不明確", tone: "bad" },
   in_progress: { label: "處理中", tone: "bad" },
   conflict: { label: "版本衝突", tone: "bad" },
+  archived: { label: "已封存", tone: "bad" },
   internal: { label: "系統錯誤", tone: "bad" },
 };
 

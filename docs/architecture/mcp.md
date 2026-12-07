@@ -82,9 +82,14 @@ longer one is a new token. A revoked connection answers 404. The client side is 
 
 ## Tools
 
-Read: `list_groups`, `get_group`, `get_balance`, `list_records`, `get_record`. Write:
+Read: `list_groups`, `get_group`, `get_balance`, `list_records`, `get_record`, `list_archives`. Write:
 `add_expense`, `add_settlement`, `add_refund`, `update_record`, `delete_record`, `attach_receipt`. One prompt, `split_receipt` (拆收據).
 
+- **Archives** (issue #210), read-only: `list_archives` lists a group's archives; `list_records`
+  takes `archiveId` to read one (an archive of another group is `not_found`); every record carries
+  `archiveId`, and `get_record` adds `archive` (name, settlement currency, frozen rate) for an
+  archived one. A write to an archived record answers `archived`. Archiving, merging and renaming
+  stay in the app, where the selection's balance is shown first.
 - **Refunds** (issue #178): `add_refund` records money that came back on an expense (default:
   to the expense's payer, in its split proportions). `get_record` / `list_records` show a refund's
   `refundOfRecordId` and `refundSplit` and an expense's `refundRecordIds`; `update_record` takes

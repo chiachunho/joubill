@@ -33,7 +33,15 @@ export const POST = withAuth(async (req: Request, { params }: Params) => {
     return NextResponse.json({ error: "這個群組沒有 Telegram 聊天室" }, { status: 400 });
   }
 
-  const file = await buildGroupExport(groupId);
+  // `archive=<id>` exports one archive (封存, issue #210) instead of the current ledger.
+  const rawArchive = new URL(req.url).searchParams.get("archive");
+  const file = await buildGroupExport(
+    groupId,
+    new Date(),
+    rawArchive != null
+      ? { kind: "archive", archiveId: requireId(rawArchive, "archive id") }
+      : { kind: "current" },
+  );
   if (!file) return NextResponse.json({ error: "group not found" }, { status: 404 });
 
   try {

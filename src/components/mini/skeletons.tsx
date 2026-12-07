@@ -522,3 +522,60 @@ export function McpCallRowsSkeleton({ busy = true }: { busy?: boolean }) {
     </div>
   );
 }
+
+/** 封存紀錄: title and description, a month heading, a panel of checkbox rows, the footer. */
+export function ArchiveSelectSkeleton() {
+  return (
+    <div className="space-y-6 py-4">
+      <div className="space-y-2 px-4">
+        <Skeleton className="h-5 w-20" />
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-2/3" />
+      </div>
+      <section className="px-4">
+        <Skeleton className="mb-2.5 h-3 w-16" />
+        <div className="divide-y divide-border/40 overflow-hidden rounded-2xl bg-secondary/50">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-3 px-4 py-3">
+              <Skeleton className="size-4 shrink-0 rounded-sm" />
+              <div className="space-y-1.5 min-w-0 flex-1">
+                <Skeleton className="h-3.5 w-2/3" />
+                <Skeleton className="h-2.5 w-2/5" />
+              </div>
+              <Skeleton className="h-3.5 w-14 shrink-0" />
+            </div>
+          ))}
+        </div>
+      </section>
+      <div className="px-4">
+        <Skeleton className="h-10 w-full rounded-lg" />
+      </div>
+    </div>
+  );
+}
+
+/** One archive: title, the summary panel, then the record list. */
+export function ArchiveDetailSkeleton() {
+  return (
+    <div className="space-y-6 py-4">
+      <div className="space-y-2 px-4">
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="h-3 w-32" />
+      </div>
+      <section className="px-4">
+        <div className="space-y-3 rounded-2xl bg-secondary/50 px-4 py-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="flex justify-between">
+              <Skeleton className="h-3 w-12" />
+              <Skeleton className="h-3 w-28" />
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="px-4">
+        <Skeleton className="mb-2.5 h-3 w-16" />
+        <Panel rows={4} />
+      </section>
+    </div>
+  );
+}

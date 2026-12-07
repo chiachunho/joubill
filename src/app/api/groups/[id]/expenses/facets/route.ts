@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { archiveCurrency } from "@/lib/archives";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
 import { parseFilterParams } from "@/lib/expense-filter";
@@ -20,11 +21,15 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
   const groupId = requireId((await params).id, "group id");
   await assertGroupMember(auth.user.id, groupId);
 
-  const parsed = parseFilterParams(new URL(req.url).searchParams);
+  const searchParams = new URL(req.url).searchParams;
+  const parsed = parseFilterParams(searchParams);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  const rawArchive = searchParams.get("archive");
+  const archiveId = rawArchive != null ? requireId(rawArchive, "archive id") : null;
+  if (archiveId != null) await archiveCurrency(groupId, archiveId);
 
   const { today } = await loadFilterGroup(groupId);
   return NextResponse.json(
-    await loadExpenseFacets(parsed.query, { groupId, userId: auth.user.id, today }),
+    await loadExpenseFacets(parsed.query, { groupId, userId: auth.user.id, today, archiveId }),
   );
 });

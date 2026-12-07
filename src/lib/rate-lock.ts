@@ -3,6 +3,7 @@ import { and, type AnyColumn, eq, inArray, isNotNull, isNull, ne, or } from "dri
 import { db } from "@/db";
 import { expenses, groups } from "@/db/schema";
 import { ConflictError } from "@/lib/auth/errors";
+import { currentLedger } from "@/lib/ledger";
 
 import { getRate, type GroupRateContext } from "./fx";
 import type { SettlementMode } from "./settlement-mode";
@@ -80,7 +81,7 @@ export async function planRateLock(
       .from(expenses)
       .where(
         and(
-          eq(expenses.groupId, groupId),
+          currentLedger(groupId),
           // Refunds are converted like the expenses they came back on.
           inArray(expenses.type, ["expense", "refund"]),
           eq(expenses.currency, currency),
@@ -92,7 +93,7 @@ export async function planRateLock(
       .from(expenses)
       .where(
         and(
-          eq(expenses.groupId, groupId),
+          currentLedger(groupId),
           eq(expenses.type, "settlement"),
           eq(expenses.currency, currency),
           which,
@@ -247,7 +248,7 @@ async function writeLock(
             fxQuote: expenses.fxQuote,
           })
           .from(expenses)
-          .where(and(eq(expenses.groupId, groupId), inArray(expenses.id, ids)))
+          .where(and(currentLedger(groupId), inArray(expenses.id, ids)))
           .for("update");
   const written = prunePlan(plan, current);
 
@@ -255,7 +256,7 @@ async function writeLock(
     await tx
       .update(expenses)
       .set({ fxRate: u.rate, fxQuote: written.quote, updatedAt: new Date() })
-      .where(and(eq(expenses.groupId, groupId), inArray(expenses.id, u.ids)));
+      .where(and(currentLedger(groupId), inArray(expenses.id, u.ids)));
   }
   return { written, current };
 }
@@ -312,7 +313,7 @@ export async function clearPins(
     .from(expenses)
     .where(
       and(
-        eq(expenses.groupId, groupId),
+        currentLedger(groupId),
         eq(expenses.currency, currency),
         eq(expenses.fxQuote, quote),
         isNotNull(expenses.fxRate),
@@ -325,7 +326,7 @@ export async function clearPins(
     .set({ fxRate: null, fxQuote: null, updatedAt: new Date() })
     .where(
       and(
-        eq(expenses.groupId, groupId),
+        currentLedger(groupId),
         inArray(
           expenses.id,
           rows.map((r) => r.id),

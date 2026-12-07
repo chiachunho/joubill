@@ -21,7 +21,15 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
     return NextResponse.json({ error: "format must be csv" }, { status: 400 });
   }
 
-  const file = await buildGroupExport(groupId);
+  // `archive=<id>` exports one archive (封存, issue #210) instead of the current ledger.
+  const rawArchive = new URL(req.url).searchParams.get("archive");
+  const file = await buildGroupExport(
+    groupId,
+    new Date(),
+    rawArchive != null
+      ? { kind: "archive", archiveId: requireId(rawArchive, "archive id") }
+      : { kind: "current" },
+  );
   if (!file) return NextResponse.json({ error: "group not found" }, { status: 404 });
 
   return new Response(file.csv, {

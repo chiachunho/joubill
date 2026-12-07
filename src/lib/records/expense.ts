@@ -5,6 +5,7 @@ import { expensePayers, expenseReceipts, expenses, expenseSplits } from "@/db/sc
 import { NotFoundError } from "@/lib/auth/errors";
 import { resolveRecordFx } from "@/lib/fx";
 import { ensureGroupRate, type NewGroupRate } from "@/lib/group-rate-auto";
+import { anyLedger } from "@/lib/ledger";
 import { updateRecordNotice } from "@/lib/notify";
 import { logCreated, logUpdated } from "@/lib/record-mutation";
 import type { ExpenseInput } from "@/lib/zod";
@@ -100,9 +101,7 @@ export async function updateExpense(
   const [existing] = await db
     .select({ id: expenses.id, currency: expenses.currency, fxQuote: expenses.fxQuote })
     .from(expenses)
-    .where(
-      and(eq(expenses.id, expenseId), eq(expenses.groupId, groupId), eq(expenses.type, "expense")),
-    );
+    .where(and(eq(expenses.id, expenseId), anyLedger(groupId), eq(expenses.type, "expense")));
   if (!existing) throw new NotFoundError("expense not found");
 
   await assertUsersInGroup(groupId, [

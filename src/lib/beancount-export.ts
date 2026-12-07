@@ -22,11 +22,17 @@ import {
 import type { BeancountRangeQuery } from "./beancount-range";
 import { exportFilename } from "./csv";
 import { todayIn } from "./day";
-import { type LoadedRecord, loadGroupRecords } from "./export";
+import { type ExportScope, type LoadedRecord, loadGroupRecords } from "./export";
 import { loadGroupRateContext, resolveRate } from "./fx";
 import { labelUser } from "./label";
 import type { RecordSnapshot } from "./record-audit";
 import { usesRecordPins } from "./settlement-mode";
+
+/**
+ * Every record, archived or not (封存, issue #210): a personal ledger must not lose what the
+ * group archived, which nets to zero and so leaves the event account where `/balance` is.
+ */
+const ALL: ExportScope = { kind: "all" };
 
 /** The caller's saved row for the group (or null) and the group itself. */
 export async function loadBeancountSettings(userId: number, groupId: number) {
@@ -164,7 +170,11 @@ async function planGroupCorrections(
   const ids = [...snapshots.keys()];
   if (ids.length === 0) return [];
 
-  const loaded = await loadGroupRecords(groupId, { where: inArray(expenses.id, ids), rates });
+  const loaded = await loadGroupRecords(groupId, {
+    where: inArray(expenses.id, ids),
+    rates,
+    scope: ALL,
+  });
   if (!loaded) return [];
   const live = new Map(loaded.records.map((r) => [r.id, r]));
 
@@ -223,7 +233,7 @@ export async function summariseBeancountExport(
   if (!settings) return null;
   const range = resolveRange(query, settings);
   const [loaded, fixes] = await Promise.all([
-    loadGroupRecords(groupId, { where: rangeWhere(range), rates: false }),
+    loadGroupRecords(groupId, { where: rangeWhere(range), rates: false, scope: ALL }),
     planGroupCorrections(userId, groupId, settings, range, now, false),
   ]);
   if (!loaded) return null;
@@ -264,7 +274,7 @@ export async function buildBeancountExport(
   if (!settings) return null;
   const range = resolveRange(query, settings);
   const [loaded, fixes, rateCtx] = await Promise.all([
-    loadGroupRecords(groupId, { where: rangeWhere(range) }),
+    loadGroupRecords(groupId, { where: rangeWhere(range), scope: ALL }),
     planGroupCorrections(userId, groupId, settings, range, now, true),
     loadGroupRateContext(groupId),
   ]);

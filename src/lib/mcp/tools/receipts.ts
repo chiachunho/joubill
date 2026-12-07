@@ -1,6 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
+import { isArchived } from "@/lib/archives";
+import { ArchivedRecordError } from "@/lib/auth/errors";
 import type { McpAuth } from "@/lib/auth/mcp";
 import { MAX_RECEIPTS } from "@/lib/receipt-upload";
 import { addReceipts, countReceipts } from "@/lib/records";
@@ -42,6 +44,8 @@ export function registerReceiptTools(server: McpServer, auth: McpAuth) {
         });
 
         const { count: have, type } = await countReceipts(args.groupId, args.recordId);
+        // Archived records are read-only (issue #210); refused before a dry run says it would fit.
+        if (await isArchived(args.recordId)) throw new ArchivedRecordError();
         // uploadUrl / telegramUrl open the expense form, which a refund doesn't have.
         const links = async () => (type === "expense" ? receiptLinks(group, args.recordId) : {});
         const room = MAX_RECEIPTS - have;

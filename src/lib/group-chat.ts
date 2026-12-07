@@ -4,6 +4,7 @@ import { type Api } from "grammy";
 import { db } from "@/db";
 import { expenses, groups, recordAuditLog } from "@/db/schema";
 import { noChatColumns } from "@/lib/chat";
+import { anyLedger } from "@/lib/ledger";
 import { type ChatTarget, chatTargetOf, sendToGroupChat } from "@/lib/notice-thread";
 import { planUnlink } from "@/lib/unlink-plan";
 
@@ -57,7 +58,7 @@ export async function unlinkChat(groupId: number): Promise<UnlinkOutcome> {
       .update(groups)
       .set({ ...noChatColumns(), updatedAt: new Date() })
       .where(eq(groups.id, groupId));
-    await tx.update(expenses).set({ noticeMessageId: null }).where(eq(expenses.groupId, groupId));
+    await tx.update(expenses).set({ noticeMessageId: null }).where(anyLedger(groupId));
     return { ok: true, target } as const;
   });
 }

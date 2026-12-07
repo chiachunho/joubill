@@ -1,6 +1,7 @@
 import type { Pool } from "@neondatabase/serverless";
 
 import { expect, test } from "./fixtures";
+import { addSettlement } from "./helpers";
 import { call, mkToken, rpc } from "./mcp";
 
 test.describe("MCP server", () => {
@@ -21,6 +22,7 @@ test.describe("MCP server", () => {
         "get_balance",
         "get_group",
         "get_record",
+        "list_archives",
         "list_groups",
         "list_records",
         "update_record",
@@ -116,6 +118,60 @@ test.describe("MCP server", () => {
     });
     expect(write.isError).toBe(true);
     expect(write.structuredContent!.error.code).toBe("forbidden");
+  });
+
+  test("archives are listed and read, and an archived record can't be changed", async ({
+    request,
+    authedPage,
+    seeded,
+    dbPool,
+  }) => {
+    const g = seeded.groupId;
+    // The REST calls need the signed-in session; `request` carries only the bearer token.
+    const web = authedPage.request;
+    const settlementId = await addSettlement(web, g, seeded.partnerId, seeded.userId, 150);
+    const res = await web.post(`/api/groups/${g}/archives`, {
+      data: { recordIds: [seeded.expenseId, settlementId], name: "E2E trip" },
+    });
+    expect(res.status(), await res.text()).toBe(201);
+    const archiveId = ((await res.json()) as { id: number }).id;
+    const { token } = await mkToken(dbPool, seeded.userId, { groupIds: [g] });
+
+    const list = await call(request, token, "list_archives", { groupId: g });
+    expect(list.isError).toBeFalsy();
+    expect(list.structuredContent!.archives).toEqual([
+      expect.objectContaining({ archiveId, name: "E2E trip", recordCount: 2 }),
+    ]);
+
+    const current = await call(request, token, "list_records", { groupId: g });
+    expect(current.structuredContent!.records).toEqual([]);
+    const inArchive = await call(request, token, "list_records", { groupId: g, archiveId });
+    const ids = (inArchive.structuredContent!.records as { recordId: number }[]).map(
+      (r) => r.recordId,
+    );
+    expect(ids.sort()).toEqual([seeded.expenseId, settlementId].sort());
+
+    const read = await call(request, token, "get_record", {
+      groupId: g,
+      recordId: seeded.expenseId,
+    });
+    expect(read.structuredContent!.archive).toMatchObject({ archiveId, name: "E2E trip" });
+    // Refused already on the dry run, so the agent never previews a write that can't happen.
+    for (const [tool, args] of [
+      ["delete_record", { recordId: seeded.expenseId }],
+      [
+        "update_record",
+        { recordId: seeded.expenseId, expectedUpdatedAt: "2026-01-01T00:00:00Z", amount: "1" },
+      ],
+      ["add_refund", { expenseId: seeded.expenseId, amount: 10 }],
+    ] as const) {
+      const res = await call(request, token, tool, { groupId: g, dryRun: true, ...args });
+      expect(res.isError, tool).toBe(true);
+      expect(res.structuredContent!.error.code, tool).toBe("archived");
+    }
+
+    const other = await call(request, token, "list_records", { groupId: g, archiveId: 2147483647 });
+    expect(other.structuredContent!.error.code).toBe("not_found");
   });
 
   test("a group outside the token's scope, or one the user is not in, is refused", async ({

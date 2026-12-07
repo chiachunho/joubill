@@ -7,6 +7,7 @@ import { recordMcpCall } from "@/lib/mcp-call-log-db";
 
 import { MCP_INSTRUCTIONS } from "./instructions";
 import { registerPrompts } from "./prompts";
+import { registerArchiveTools } from "./tools/archives";
 import { registerEditTools } from "./tools/edit";
 import { registerGroupTools } from "./tools/groups";
 import { registerReceiptTools } from "./tools/receipts";
@@ -52,6 +53,7 @@ export function createMcpServer(auth: McpAuth): McpServer {
   registerWriteTools(server, auth);
   registerEditTools(server, auth);
   registerReceiptTools(server, auth);
+  registerArchiveTools(server, auth);
   registerPrompts(server);
   return server;
 }

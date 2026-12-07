@@ -3,7 +3,7 @@ import { Composer } from "grammy";
 
 import { db } from "@/db";
 import { expenses } from "@/db/schema";
-import { ConflictError } from "@/lib/auth/errors";
+import { ArchivedRecordError, ConflictError } from "@/lib/auth/errors";
 import { TOAST } from "@/lib/buttons";
 import { deleterOf } from "@/lib/notify";
 import { logDeleted } from "@/lib/record-mutation";
@@ -31,13 +31,17 @@ deleteExpenseCallback.callbackQuery(/^del_exp:(\d+)$/, async (ctx) => {
   // this the button would delete an expense belonging to any other group. The
   // bot-side equivalent of the REST layer's assertGroupMember.
   const [target] = await db
-    .select({ groupId: expenses.groupId })
+    .select({ groupId: expenses.groupId, archiveId: expenses.archiveId })
     .from(expenses)
     .where(eq(expenses.id, recordId));
   // In a group's chat it must be that group's record; in a private chat the presser must
   // be a member of the record's group (groupForButton covers both).
   if (!target || !(await groupForButton(ctx, target.groupId))) {
     await ctx.answerCallbackQuery({ text: TOAST.recordGone, show_alert: true });
+    return;
+  }
+  if (target.archiveId != null) {
+    await ctx.answerCallbackQuery({ text: TOAST.archived, show_alert: true });
     return;
   }
 
@@ -53,9 +57,9 @@ deleteExpenseCallback.callbackQuery(/^del_exp:(\d+)$/, async (ctx) => {
   const inGroup = ctx.dbGroup !== undefined;
   // An expense's refunds go first, each with its own audit row and tombstone; the
   // foreign key refuses the expense's delete otherwise.
-  await deleteRefundsOf(recordId, user, { actor: actorOf(ctx), api: ctx.api });
   let notice;
   try {
+    await deleteRefundsOf(recordId, user, { actor: actorOf(ctx), api: ctx.api });
     notice = await logDeleted(
       inGroup ? null : ctx.api,
       recordId,
@@ -68,6 +72,10 @@ deleteExpenseCallback.callbackQuery(/^del_exp:(\d+)$/, async (ctx) => {
       },
     );
   } catch (err) {
+    if (err instanceof ArchivedRecordError) {
+      await ctx.answerCallbackQuery({ text: TOAST.archived, show_alert: true });
+      return;
+    }
     if (!(err instanceof ConflictError)) throw err;
     await ctx.answerCallbackQuery({ text: "剛剛有人記了退稅，請再按一次刪除", show_alert: true });
     return;

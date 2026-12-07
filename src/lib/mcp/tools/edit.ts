@@ -4,9 +4,10 @@ import { z } from "zod";
 
 import { db } from "@/db";
 import { expenses } from "@/db/schema";
-import { HttpError } from "@/lib/auth/errors";
+import { ArchivedRecordError, HttpError } from "@/lib/auth/errors";
 import type { McpAuth } from "@/lib/auth/mcp";
 import { type NewGroupRate, plannedGroupRate } from "@/lib/group-rate-auto";
+import { anyLedger } from "@/lib/ledger";
 import { parseMcpAmount } from "@/lib/mcp-amount";
 import { carryOverPayers, carryOverSplit, sameInstantIso } from "@/lib/mcp-edit";
 import { buildExpenseInput, type McpPayer } from "@/lib/mcp-split";
@@ -51,6 +52,17 @@ async function loadOne(groupId: number, recordId: number, labels: Map<number, st
   return record;
 }
 
+/**
+ * The record to change or delete: an archived one (issue #210) answers `archived` here, so a
+ * dry run doesn't preview a write the real call would refuse. The records layer checks again
+ * after its row lock.
+ */
+async function loadWritable(groupId: number, recordId: number, labels: Map<number, string>) {
+  const record = await loadOne(groupId, recordId, labels);
+  if (record.archiveId != null) throw new ArchivedRecordError();
+  return record;
+}
+
 /** A 409 from the records layer, with the record as it is now so the agent can reconcile. */
 async function asConflict(
   err: unknown,
@@ -58,7 +70,7 @@ async function asConflict(
   recordId: number,
   labels: Map<number, string>,
 ): Promise<never> {
-  if (err instanceof HttpError && err.status === 409) {
+  if (err instanceof HttpError && err.status === 409 && !(err instanceof ArchivedRecordError)) {
     throw new ToolError("conflict", err.message, {
       current: await loadOne(groupId, recordId, labels).catch(() => null),
     });
@@ -131,7 +143,7 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
         if (Number.isNaN(expected.getTime())) {
           throw new ToolError("bad_request", "expectedUpdatedAt is not a timestamp");
         }
-        const cur = await loadOne(args.groupId, args.recordId, labels);
+        const cur = await loadWritable(args.groupId, args.recordId, labels);
         if (!sameInstantIso(cur.updatedAt, args.expectedUpdatedAt)) {
           throw new ToolError("conflict", "the record was changed after it was read", {
             current: cur,
@@ -154,7 +166,7 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
         const [fxRow] = await db
           .select({ fxRate: expenses.fxRate, fxQuote: expenses.fxQuote })
           .from(expenses)
-          .where(and(eq(expenses.id, args.recordId), eq(expenses.groupId, args.groupId)));
+          .where(and(eq(expenses.id, args.recordId), anyLedger(args.groupId)));
         const fxRate =
           fxRow?.fxRate != null &&
           fxRow.fxQuote === group.settlementCurrency &&
@@ -415,7 +427,7 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
         const { labels } = await openGroup(auth, args.groupId, "write", {
           countAs: args.dryRun ? "read" : "write",
         });
-        const record = await loadOne(args.groupId, args.recordId, labels);
+        const record = await loadWritable(args.groupId, args.recordId, labels);
         // An expense's refunds go with it (issue #178): say so before anything is deleted.
         const alsoDeletes =
           "refundRecordIds" in record && record.refundRecordIds?.length

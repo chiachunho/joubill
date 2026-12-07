@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  archiveLink,
   expenseLink,
   groupLink,
   joinLink,
@@ -61,6 +62,15 @@ describe("round trip", () => {
       kind: "group",
       telegramChatId: CHAT,
       record: { kind: "refund", id: 9 },
+    });
+  });
+
+  it("parses back what archiveLink builds", () => {
+    expect(startParamOf(archiveLink(BOT, CHAT, 4))).toBe(`group_${CHAT}_arc_4`);
+    expect(parseStartParam(startParamOf(archiveLink(BOT, CHAT, 4)))).toEqual({
+      kind: "group",
+      telegramChatId: CHAT,
+      archiveId: 4,
     });
   });
 

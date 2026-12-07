@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { expensePayers, expenses, expenseSplits, groupMembers, users } from "@/db/schema";
 import { assertGroupMember, getAuth } from "@/lib/auth";
 import { withAuth } from "@/lib/auth/route";
+import { anyLedger } from "@/lib/ledger";
 import { lockGroupMemberNames } from "@/lib/member-name-lock";
 import { isDuplicateName, placeholderNameSchema } from "@/lib/placeholder";
 import { requireId } from "@/lib/route-params";
@@ -108,7 +109,7 @@ export const DELETE = withAuth(async (req: Request, { params }: Params) => {
     .from(expenses)
     .where(
       and(
-        eq(expenses.groupId, groupId),
+        anyLedger(groupId),
         or(
           exists(
             db

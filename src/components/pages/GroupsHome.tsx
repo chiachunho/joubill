@@ -46,6 +46,7 @@ function deepLinkTarget(
     activeExpenseId?: number | null;
     activeSettlementId?: number | null;
     activeRefundId?: number | null;
+    activeArchiveId?: number | null;
   },
   basePath: string,
 ): string | null {
@@ -55,6 +56,7 @@ function deepLinkTarget(
     return expenseEditPath(basePath, data.activeGroupId, data.activeExpenseId);
   if (data.activeSettlementId) return `${group}/settlements/${data.activeSettlementId}`;
   if (data.activeRefundId) return `${group}/refunds/${data.activeRefundId}`;
+  if (data.activeArchiveId) return `${group}/archives/${data.activeArchiveId}`;
   return group;
 }
 

@@ -8,6 +8,7 @@ import { telegramChatId } from "@/lib/chat";
 import { groupLink } from "@/lib/deep-link";
 import { clientEnv } from "@/lib/env";
 import { MY_BALANCES_LIMIT, STANDING_LABEL, standingOf } from "@/lib/group-list";
+import { currentLedger } from "@/lib/ledger";
 import { formatMoney } from "@/lib/money";
 import { displayName, type NameParts } from "@/lib/profile";
 import { computeGroupBalances, type GroupBalance, minimizeTransfers } from "@/lib/settlement";
@@ -138,7 +139,7 @@ export async function listView(group: Group, target: ViewTarget): Promise<GroupV
       spentAt: expenses.spentAt,
     })
     .from(expenses)
-    .where(eq(expenses.groupId, group.id))
+    .where(currentLedger(group.id))
     .orderBy(desc(expenses.spentAt), desc(expenses.id))
     .limit(LIST_SIZE);
 

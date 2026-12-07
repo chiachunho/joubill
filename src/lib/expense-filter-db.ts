@@ -28,9 +28,16 @@ import {
   RECORD_TYPES,
 } from "@/lib/expense-filter";
 import { loadGroupRateContext, resolveRate } from "@/lib/fx";
+import { ledgerOf } from "@/lib/ledger";
 import { n } from "@/lib/money";
 
-export type FilterContext = { groupId: number; userId: number; today: string };
+/** `archiveId` picks one archive (封存, issue #210); absent = the group's current ledger. */
+export type FilterContext = {
+  groupId: number;
+  userId: number;
+  today: string;
+  archiveId?: number | null;
+};
 
 /** The group's today, for 本月 / 上個月, and its settlement currency, for the totals. */
 export async function loadFilterGroup(
@@ -60,7 +67,7 @@ export function filterConditions(
   omit?: FilterDimension,
 ): SQL[] {
   const f = q.filter;
-  const out: SQL[] = [eq(expenses.groupId, ctx.groupId)];
+  const out: SQL[] = [ledgerOf(ctx.groupId, ctx.archiveId)];
   if (f.date && omit !== "date") {
     const { from, to } = dateFilterRange(f.date, ctx.today);
     if (from) out.push(gte(expenses.spentAt, from));
@@ -114,7 +121,7 @@ export async function loadExpenseFacets(
     db
       .selectDistinct({ currency: expenses.currency })
       .from(expenses)
-      .where(eq(expenses.groupId, ctx.groupId)),
+      .where(ledgerOf(ctx.groupId, ctx.archiveId)),
     db
       .select({
         all: sql<number>`count(*)::int`,
@@ -218,6 +225,7 @@ export async function loadExpenseSummary(
         currency: expenses.currency,
         fxRate: expenses.fxRate,
         fxQuote: expenses.fxQuote,
+        archivedRate: expenses.archivedRate,
         spentAt: expenses.spentAt,
       })
       .from(expenses)
@@ -242,7 +250,7 @@ export async function loadExpenseSummary(
 
   const rates = new Map<string, Promise<number>>();
   const rateOf = (r: (typeof rows)[number]) => {
-    const key = `${r.currency}|${r.spentAt}|${r.fxRate ?? ""}|${r.fxQuote ?? ""}`;
+    const key = `${r.currency}|${r.spentAt}|${r.fxRate ?? ""}|${r.fxQuote ?? ""}|${r.archivedRate ?? ""}`;
     let rate = rates.get(key);
     if (!rate) {
       rate = resolveRate(r, settlementCurrency, r.spentAt, rateCtx);

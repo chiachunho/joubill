@@ -6,6 +6,7 @@
  *
  * Types only, so a client bundle can import it without pulling in the routes.
  */
+import type { ArchiveRef, ArchiveSummary, CandidatesResponse } from "@/lib/archives";
 import type { SettlementPreview } from "@/lib/group-settlement-settings";
 import type { ActivityEntry } from "@/lib/record-history";
 import type { CurrencyAmount, SettlementMode } from "@/lib/settlement-mode";
@@ -29,6 +30,8 @@ export type MeResponse = {
   activeExpenseId: number | null;
   activeSettlementId: number | null;
   activeRefundId: number | null;
+  /** 封存的帳 (issue #210): set by a `…_arc_<id>` deep link. */
+  activeArchiveId?: number | null;
   /** Set by a `join_<code>` deep link; always null on the web. */
   activeInviteCode: string | null;
 };
@@ -253,6 +256,8 @@ export type ExpenseDetail = {
   }>;
   /** Money that came back on this expense (issue #178), oldest first. */
   refunds?: RefundSummary[];
+  /** 封存 (issue #210): the archive it is in; the form is read-only while this is set. */
+  archive: ArchiveRef | null;
 };
 
 export type RefundSummary = {
@@ -295,6 +300,8 @@ export type RefundDetail = {
   shares: Array<{ userId: number; amount: number }>;
   receiptFileIds: string[];
   receiptUrls: Record<string, string>;
+  /** 封存 (issue #210): the archive it is in; the form is read-only while this is set. */
+  archive: ArchiveRef | null;
 };
 
 export type SettlementDetail = {
@@ -313,7 +320,13 @@ export type SettlementDetail = {
   note: string | null;
   from: { userId: number };
   to: { userId: number };
+  /** 封存 (issue #210): the archive it is in; the form is read-only while this is set. */
+  archive: ArchiveRef | null;
 };
+
+/** 封存的帳 (issue #210). */
+export type ArchivesResponse = { archives: ArchiveSummary[] };
+export type { ArchiveRef, ArchiveSummary, CandidatesResponse };
 
 export type StatsResponse = {
   currency: string;

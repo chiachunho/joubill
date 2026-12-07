@@ -5,6 +5,7 @@ import { expensePayers, expenses, expenseSplits } from "@/db/schema";
 import { BadRequestError, NotFoundError } from "@/lib/auth/errors";
 import { groupTimeZone, resolveRecordFx, spentAtForNow } from "@/lib/fx";
 import { ensureGroupRate, type NewGroupRate } from "@/lib/group-rate-auto";
+import { anyLedger } from "@/lib/ledger";
 import { logCreated, logUpdated } from "@/lib/record-mutation";
 import type { SettlementInput } from "@/lib/zod";
 
@@ -95,13 +96,7 @@ export async function updateSettlement(
   const [existing] = await db
     .select({ id: expenses.id, currency: expenses.currency, fxQuote: expenses.fxQuote })
     .from(expenses)
-    .where(
-      and(
-        eq(expenses.id, settlementId),
-        eq(expenses.groupId, groupId),
-        eq(expenses.type, "settlement"),
-      ),
-    );
+    .where(and(eq(expenses.id, settlementId), anyLedger(groupId), eq(expenses.type, "settlement")));
   if (!existing) throw new NotFoundError("not found");
 
   const fx = await resolveUpdateFx(groupId, input, existing);
