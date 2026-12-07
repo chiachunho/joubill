@@ -44,7 +44,6 @@ import { TimezonePrompt } from "@/components/mini/TimezonePrompt";
 import type { Platform } from "@/components/pages/platform";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { describeError } from "@/lib/api-error";
-import { weekdayLabel } from "@/lib/day";
 import {
   EMPTY_FILTER,
   type ExpenseFilter,
@@ -62,9 +61,9 @@ import {
   isSettlement,
   settlementParties,
 } from "@/lib/expense-view";
-import { monthLabel } from "@/lib/format";
 import { labelUser } from "@/lib/label";
 import { formatMoney } from "@/lib/money";
+import { recordSections } from "@/lib/record-sections";
 import { minimizeTransfers } from "@/lib/settlement-core";
 import { byCurrencyLine } from "@/lib/settlement-mode";
 import { useAutoLoadMore } from "@/lib/use-auto-load-more";
@@ -257,12 +256,7 @@ export function GroupDetailPage({
   // After the filter changes, the previous filter's list stays up until the new one is in;
   // dimmed, so it isn't read as what the new chips matched.
   const listStale = expensesResult !== undefined && currentExpenses === undefined;
-  const expensesByMonth = new Map<string, typeof visibleExpenses>();
-  for (const e of visibleExpenses) {
-    const m = monthLabel(e.spentAt);
-    if (!expensesByMonth.has(m)) expensesByMonth.set(m, []);
-    expensesByMonth.get(m)!.push(e);
-  }
+  const sections = recordSections(visibleExpenses);
 
   const allSettled = balance.balances.length === 0;
   // 保留各幣別 (issue #201): each balance lists what it is made of, per original currency.
@@ -506,19 +500,19 @@ export function GroupDetailPage({
             </div>
           ) : (
             <div className="space-y-4">
-              {Array.from(expensesByMonth.entries()).map(([month, exps]) => (
-                <div key={month}>
-                  <p className="mb-2 text-xs font-medium text-muted-foreground">{month}</p>
-                  <Panel divided={false}>
-                    {exps.map((e, i) => {
-                      // Date gutter: the day shows on its first record only, and a line
-                      // separates days, not the records within one.
-                      const firstOfDay = i === 0 || exps[i - 1].spentAt !== e.spentAt;
-                      const rowClass = cn(
-                        "flex min-h-14 items-center gap-3 pr-4 transition-colors hover:bg-accent/30 active:bg-accent/50",
-                        i > 0 && firstOfDay && "border-t border-border/40",
+              {sections.map((section) => (
+                <div key={section.key}>
+                  <p className="mb-2 text-xs font-medium text-muted-foreground">{section.label}</p>
+                  <Panel>
+                    {section.records.map((e) => {
+                      // A day section's heading already says the day.
+                      const dayLine = !section.byDay && (
+                        <p className="text-xs text-muted-foreground">
+                          {Number(e.spentAt.slice(8, 10))} 日
+                        </p>
                       );
-                      const gutter = <DayGutter day={e.spentAt} show={firstOfDay} />;
+                      const rowClass =
+                        "flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/30 active:bg-accent/50";
 
                       // A refund renders with the person it was paid out to and links to
                       // the refund form (issue #178).
@@ -534,7 +528,6 @@ export function GroupDetailPage({
                             href={`${platform.basePath}/groups/${id}/refunds/${e.id}`}
                             className={rowClass}
                           >
-                            {gutter}
                             <Avatar
                               src={getPhoto(to?.debtorId ?? 0)}
                               name={to ? labelUser({ ...to, userId: to.debtorId }) : "?"}
@@ -578,6 +571,7 @@ export function GroupDetailPage({
                                   {formatMoney(e.amount, e.currency)}
                                 </p>
                               )}
+                              {dayLine}
                             </div>
                           </Link>
                         );
@@ -594,7 +588,6 @@ export function GroupDetailPage({
                             href={`${platform.basePath}/groups/${id}/settlements/${e.id}`}
                             className={rowClass}
                           >
-                            {gutter}
                             <div className="flex min-w-0 flex-1 items-center gap-1.5">
                               <Avatar
                                 src={getPhoto(from?.userId ?? 0)}
@@ -643,6 +636,7 @@ export function GroupDetailPage({
                                   {formatMoney(e.amount, e.currency)}
                                 </p>
                               )}
+                              {dayLine}
                             </div>
                           </Link>
                         );
@@ -678,7 +672,6 @@ export function GroupDetailPage({
                           prefetch={false}
                           className={rowClass}
                         >
-                          {gutter}
                           {/* Stacked avatars for multiple payers */}
                           <div className="relative flex shrink-0">
                             {e.payers.slice(0, 2).map((p, idx) => (
@@ -736,6 +729,7 @@ export function GroupDetailPage({
                                 {formatMoney(e.amount, e.currency)}
                               </p>
                             )}
+                            {dayLine}
                           </div>
                         </Link>
                       );
@@ -806,25 +800,6 @@ export function GroupDetailPage({
 }
 
 const noSubscription = () => () => {};
-
-/**
- * The list's date column: the day and weekday on a day's first record, empty beside the
- * rest, so a busy trip day reads as one run and a sparse group still dates every row.
- */
-function DayGutter({ day, show }: { day: string; show: boolean }) {
-  return (
-    <div className="flex w-12 shrink-0 flex-col items-center justify-center self-stretch border-r border-border/40 py-3">
-      {show && (
-        <>
-          <span className="text-base leading-none font-semibold num">
-            {Number(day.slice(8, 10))}
-          </span>
-          <span className="mt-1 text-2xs text-muted-foreground">{weekdayLabel(day)}</span>
-        </>
-      )}
-    </div>
-  );
-}
 
 /** Marks a list row whose record has a 備註; the note itself is read on the record's page. */
 function NoteMark() {
