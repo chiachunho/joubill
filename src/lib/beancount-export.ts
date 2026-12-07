@@ -23,16 +23,16 @@ import type { BeancountRangeQuery } from "./beancount-range";
 import { exportFilename } from "./csv";
 import { todayIn } from "./day";
 import { type ExportScope, type LoadedRecord, loadGroupRecords } from "./export";
+import { loadGroupRateContext, resolveRate } from "./fx";
+import { labelUser } from "./label";
+import type { RecordSnapshot } from "./record-audit";
+import { usesRecordPins } from "./settlement-mode";
 
 /**
  * Every record, archived or not (封存, issue #210): a personal ledger must not lose what the
  * group archived, which nets to zero and so leaves the event account where `/balance` is.
  */
 const ALL: ExportScope = { kind: "all" };
-import { loadGroupRateContext, resolveRate } from "./fx";
-import { labelUser } from "./label";
-import type { RecordSnapshot } from "./record-audit";
-import { usesRecordPins } from "./settlement-mode";
 
 /** The caller's saved row for the group (or null) and the group itself. */
 export async function loadBeancountSettings(userId: number, groupId: number) {

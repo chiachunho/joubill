@@ -695,4 +695,25 @@ describe("ExpenseForm: an archived expense (issue #210)", () => {
     // 1000 × 0.21 (frozen), not × 0.22 (the group's rate now).
     expect(screen.getByText(/≈ NT\$210 ·/)).toBeInTheDocument();
   });
+
+  it("still opens its receipt photos, but offers no way to add or remove one", () => {
+    renderForm(
+      {
+        initial: initial({
+          archive,
+          receiptFileIds: ["file-a"],
+          receiptUrls: { "file-a": "/api/tg-photo?fileId=file-a&sig=abc" },
+        }),
+      },
+      {},
+    );
+    expect(screen.getByRole("button", { name: "查看第 1 張收據大圖" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "移除此收據" })).not.toBeInTheDocument();
+    expect(screen.queryByText("1/5")).not.toBeInTheDocument();
+  });
+
+  it("shows no receipt section when it has no photos", () => {
+    renderForm({ initial: initial({ archive }) }, {});
+    expect(screen.queryByText("附上收據照片")).not.toBeInTheDocument();
+  });
 });

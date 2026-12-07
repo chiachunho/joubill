@@ -456,13 +456,15 @@ export function RefundForm({
               />
             )}
           </div>
-
-          <ReceiptPhotos
-            state={receipts}
-            initialFileIds={initial ? initial.receiptFileIds : null}
-            recordLabel="這筆退稅"
-          />
-
+        </fieldset>
+        {/* Outside the disabled fieldset, so an archived record's photos still open. */}
+        <ReceiptPhotos
+          state={receipts}
+          initialFileIds={initial ? initial.receiptFileIds : null}
+          readOnly={!!archive}
+          recordLabel="這筆退稅"
+        />
+        <fieldset disabled={!!archive} className="contents">
           {/* Who received it */}
           <div className="flex flex-col gap-2">
             <Label as="span">收款人</Label>

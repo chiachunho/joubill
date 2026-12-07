@@ -839,13 +839,16 @@ export function ExpenseForm(props: Props) {
             />
 
             {/* Receipt photos */}
-            <ReceiptPhotos
-              state={receipts}
-              initialFileIds={isEdit ? (initial?.receiptFileIds ?? []) : null}
-              focus={focusReceipts}
-              recordLabel="這筆支出"
-            />
-
+          </fieldset>
+          {/* Outside the disabled fieldset, so an archived record's photos still open. */}
+          <ReceiptPhotos
+            state={receipts}
+            initialFileIds={isEdit ? (initial?.receiptFileIds ?? []) : null}
+            focus={focusReceipts}
+            readOnly={!!archive}
+            recordLabel="這筆支出"
+          />
+          <fieldset disabled={!!archive} className="contents">
             {/* Payers */}
             <FormField
               control={form.control}
