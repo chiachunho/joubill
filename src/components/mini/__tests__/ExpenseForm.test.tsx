@@ -71,6 +71,7 @@ function initial(over: Partial<Initial> = {}): Initial {
       { debtorId: 1, amount: 150, shareType: "equal", splitValue: null },
       { debtorId: 2, amount: 150, shareType: "equal", splitValue: null },
     ],
+    archive: null,
     ...over,
   };
 }

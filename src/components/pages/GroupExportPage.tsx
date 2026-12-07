@@ -6,13 +6,14 @@ import { use, useState } from "react";
 import { ActionRow } from "@/components/mini/ActionRow";
 import { BeancountExportSection } from "@/components/mini/BeancountExportSection";
 import { BeancountSettingsSection } from "@/components/mini/BeancountSettingsSection";
+import { LedgerSelect } from "@/components/mini/LedgerSelect";
 import { NavRow } from "@/components/mini/NavRow";
 import { PageHeader } from "@/components/mini/PageHeader";
 import { Panel, Section } from "@/components/mini/Panel";
 import type { Platform } from "@/components/pages/platform";
 import { TelegramGlyph } from "@/components/TelegramIcon";
 import { saveResponseAsFile } from "@/lib/download";
-import { useGetGroupChatQuery } from "@/store/api";
+import { useGetArchivesQuery, useGetGroupChatQuery, useGetSettingsQuery } from "@/store/api";
 
 /**
  * 匯出: the one page behind the group settings row of the same name. The group's CSV on top, then
@@ -35,6 +36,13 @@ export function GroupExportPage({
   const { data: chat } = useGetGroupChatQuery(id);
   const noChat = chat?.linked === false;
 
+  // 封存的帳 (issue #210): the CSV is one ledger, the current one or one archive.
+  const [archiveId, setArchiveId] = useState<number | null>(null);
+  const { data: archivesData } = useGetArchivesQuery(id);
+  const { data: settings } = useGetSettingsQuery(id);
+  const archives = archivesData?.archives ?? [];
+  const archiveQuery = archiveId === null ? "" : `archive=${archiveId}`;
+
   const [exportPending, setExportPending] = useState<"download" | "send" | null>(null);
   const [exportMessage, setExportMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -44,7 +52,10 @@ export function GroupExportPage({
     setExportMessage(null);
     try {
       if (mode === "send") {
-        const res = await platform.rawRequest(`/api/groups/${id}/export/send`, { method: "POST" });
+        const res = await platform.rawRequest(
+          `/api/groups/${id}/export/send${archiveQuery ? `?${archiveQuery}` : ""}`,
+          { method: "POST" },
+        );
         if (!res.ok) {
           const data = (await res.json().catch(() => ({}))) as { error?: string };
           setExportMessage({ ok: false, text: data.error ?? "匯出失敗，請再試一次" });
@@ -53,7 +64,9 @@ export function GroupExportPage({
         setExportMessage({ ok: true, text: "已傳送到群組" });
         return;
       }
-      const res = await platform.rawRequest(`/api/groups/${id}/export?format=csv`);
+      const res = await platform.rawRequest(
+        `/api/groups/${id}/export?format=csv${archiveQuery ? `&${archiveQuery}` : ""}`,
+      );
       if (!res.ok) {
         setExportMessage({ ok: false, text: "匯出失敗，請再試一次" });
         return;
@@ -74,6 +87,20 @@ export function GroupExportPage({
           can't take an authenticated download, so both apps can also have the bot post the file
           in the group chat (the same file /export sends). */}
       <Section title="CSV">
+        {archives.length > 0 && (
+          <div className="mb-3">
+            <LedgerSelect
+              value={archiveId}
+              onChange={(next) => {
+                setArchiveId(next);
+                setExportMessage(null);
+              }}
+              archives={archives}
+              groupCurrency={settings?.settlementCurrency}
+              ariaLabel="要匯出的帳"
+            />
+          </div>
+        )}
         <Panel>
           {platform.canDownloadExport && (
             <ActionRow

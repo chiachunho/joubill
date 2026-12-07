@@ -9,11 +9,13 @@ import { useCallback, useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
 import { useAuthMode } from "@/components/AuthProvider";
+import { ArchivedRecordNote, archiveHref } from "@/components/mini/ArchivedRecordNote";
 import { ConfirmDialog } from "@/components/mini/ConfirmDialog";
 import { ErrorNote } from "@/components/mini/ErrorNote";
 import { GroupRateLine } from "@/components/mini/GroupRateLine";
 import { MemberSelect } from "@/components/mini/MemberSelect";
 import { NoteBox, NoteToggle, useNoteToggle } from "@/components/mini/NoteField";
+import { Pill } from "@/components/mini/Pill";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -36,6 +38,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { recordHistoryHref } from "@/lib/activity-link";
 import { apiErrorStatus, deleteErrorMessage, saveErrorMessage } from "@/lib/api-error";
+import type { ArchiveRef } from "@/lib/api-types";
 import { viaText } from "@/lib/app-ui";
 import { dayToLocalDate, localDateToDay } from "@/lib/day";
 import { stampLabel } from "@/lib/format";
@@ -82,6 +85,8 @@ type Initial = {
   note: string | null;
   from: { userId: number };
   to: { userId: number };
+  /** 封存 (issue #210): the archive it is in, which makes the form read-only. Required, like createdBy. */
+  archive: ArchiveRef | null;
 };
 
 type Props = {
@@ -114,6 +119,7 @@ export function SettlementForm({
   // "tma" → /mini, "web" → /app. Same split the fetchers make below.
   const appBase = mode === "web" ? "/app" : "/mini";
   const isEdit = !!initial;
+  const archive = initial?.archive ?? null;
   // A merge can leave a settlement whose two sides are now the same person. It can't pass the
   // from ≠ to rule, so it stays as it is until someone deletes it.
   const merged = !!initial && initial.from.userId === initial.to.userId;
@@ -278,208 +284,223 @@ export function SettlementForm({
                 <ArrowLeft className="size-4" />
               </Button>
             )}
-            <div>
-              <h1 className="text-lg font-semibold">{isEdit ? "編輯還款" : "新增還款"}</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-semibold">
+                {archive ? "還款" : isEdit ? "編輯還款" : "新增還款"}
+              </h1>
+              {archive && <Pill>已封存</Pill>}
             </div>
           </div>
         </div>
 
-        {/* From */}
-        <FormField
-          control={form.control}
-          name="fromUserId"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>付款人（誰轉帳）</FormLabel>
-              <MemberSelect
-                value={field.value}
-                onValueChange={field.onChange}
-                members={members}
-                photos={photos}
-                placeholder="選擇付款人"
-              />
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        {archive && initial && (
+          <ArchivedRecordNote
+            archive={archive}
+            amount={initial.amount}
+            currency={initial.currency}
+            archiveHref={archiveHref(appBase, groupId, archive.id)}
+          />
+        )}
 
-        {/* To */}
-        <FormField
-          control={form.control}
-          name="toUserId"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>收款人（誰收到錢）</FormLabel>
-              <MemberSelect
-                value={field.value}
-                onValueChange={field.onChange}
-                members={members}
-                photos={photos}
-                placeholder="選擇收款人"
-              />
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        {/* Amount + currency */}
-        <div className="flex gap-2">
+        {/* An archived record is read-only: every control below is disabled at once. */}
+        <fieldset disabled={!!archive} className="contents">
+          {/* From */}
           <FormField
             control={form.control}
-            name="amount"
+            name="fromUserId"
             render={({ field }) => (
-              <FormItem className="flex-1">
-                <FormLabel>金額</FormLabel>
-                <FormControl>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    inputMode="decimal"
-                    className="text-base font-semibold num"
-                    {...field}
-                  />
-                </FormControl>
+              <FormItem>
+                <FormLabel>付款人（誰轉帳）</FormLabel>
+                <MemberSelect
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  members={members}
+                  photos={photos}
+                  placeholder="選擇付款人"
+                />
                 <FormMessage />
               </FormItem>
             )}
           />
+
+          {/* To */}
           <FormField
             control={form.control}
-            name="currency"
+            name="toUserId"
             render={({ field }) => (
-              <FormItem className="w-28">
-                <FormLabel>幣別</FormLabel>
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <FormControl>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    {SUPPORTED_CURRENCIES.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {c}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              <FormItem>
+                <FormLabel>收款人（誰收到錢）</FormLabel>
+                <MemberSelect
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  members={members}
+                  photos={photos}
+                  placeholder="選擇收款人"
+                />
+                <FormMessage />
               </FormItem>
             )}
           />
-        </div>
 
-        {/* Under 保留各幣別: the group's rate, changed on 貨幣與匯率 (issue #201) */}
-        {isForeignCurrency && perCurrency && (
-          <GroupRateLine
-            converted={
-              currentRate?.rate != null && (parseFloat(amount) || 0) > 0
-                ? (parseFloat(amount) || 0) * currentRate.rate
-                : null
-            }
-            loading={rateFetching && (parseFloat(amount) || 0) > 0}
-            settlementCurrency={settlementCurrency}
-            ratesHref={`${appBase}/groups/${groupId}/settings/rates`}
-          />
-        )}
-
-        {/* Custom FX rate (foreign-currency settlements only) */}
-        {isForeignCurrency && !perCurrency && (
-          <FormField
-            control={form.control}
-            name="fxRate"
-            render={({ field }) => {
-              const typed = parseFloat(field.value);
-              const usingCustom = field.value !== "" && Number.isFinite(typed) && typed > 0;
-              const rateInUse = usingCustom ? typed : (effectiveRate?.rate ?? null);
-              const total = parseFloat(amount) || 0;
-              return (
-                <FormItem>
-                  <FormLabel>
-                    匯率（1 {currency} = ? {settlementCurrency}）
-                  </FormLabel>
-                  <div className="relative">
-                    <FormControl>
-                      <Input
-                        type="number"
-                        step="any"
-                        min="0"
-                        inputMode="decimal"
-                        className="num"
-                        placeholder={
-                          effectiveRate?.rate != null && !rateFetching
-                            ? `${effectiveRate.rate}（${rateSourceLabel(effectiveRate)}）`
-                            : rateFetching
-                              ? ""
-                              : "無法取得匯率，請手動輸入"
-                        }
-                        {...field}
-                      />
-                    </FormControl>
-                    {field.value === "" && rateFetching && (
-                      <Skeleton className="pointer-events-none absolute top-1/2 left-3 h-4 w-20 -translate-y-1/2" />
-                    )}
-                  </div>
-                  {!usingCustom && rateFetching && total > 0 ? (
-                    <Skeleton className="h-4 w-48" />
-                  ) : rateInUse != null && total > 0 ? (
-                    <p className="text-xs num text-muted-foreground">
-                      ≈ {formatMoney(total * rateInUse, settlementCurrency)}
-                    </p>
-                  ) : null}
+          {/* Amount + currency */}
+          <div className="flex gap-2">
+            <FormField
+              control={form.control}
+              name="amount"
+              render={({ field }) => (
+                <FormItem className="flex-1">
+                  <FormLabel>金額</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      inputMode="decimal"
+                      className="text-base font-semibold num"
+                      {...field}
+                    />
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
-              );
-            }}
-          />
-        )}
-
-        {/* Date */}
-        <FormField
-          control={form.control}
-          name="settledDate"
-          render={({ field }) => (
-            <FormItem>
-              <div className="flex items-center justify-between">
-                <FormLabel>日期</FormLabel>
-                <NoteToggle
-                  open={noteToggle.open}
-                  hasText={note.trim() !== ""}
-                  onToggle={noteToggle.toggle}
-                />
-              </div>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className={cn("w-full justify-start text-base font-normal md:text-sm")}
-                  >
-                    <CalendarIcon />
-                    {localDateToDay(field.value)}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={field.value}
-                    onSelect={(d) => d && field.onChange(d)}
-                    initialFocus
-                  />
-                </PopoverContent>
-              </Popover>
-              {/* 備註 folds under 日期 (src/components/mini/NoteField.tsx); a settlement has no 說明. */}
-              {noteToggle.open && (
-                <NoteBox
-                  value={note}
-                  onChange={(v) => form.setValue("note", v, { shouldValidate: true })}
-                  placeholder="選填，例如：轉帳末五碼"
-                  autoFocus={noteToggle.autoFocus}
-                />
               )}
-            </FormItem>
+            />
+            <FormField
+              control={form.control}
+              name="currency"
+              render={({ field }) => (
+                <FormItem className="w-28">
+                  <FormLabel>幣別</FormLabel>
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {SUPPORTED_CURRENCIES.map((c) => (
+                        <SelectItem key={c} value={c}>
+                          {c}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormItem>
+              )}
+            />
+          </div>
+
+          {/* Under 保留各幣別: the group's rate, changed on 貨幣與匯率 (issue #201) */}
+          {isForeignCurrency && perCurrency && !archive && (
+            <GroupRateLine
+              converted={
+                currentRate?.rate != null && (parseFloat(amount) || 0) > 0
+                  ? (parseFloat(amount) || 0) * currentRate.rate
+                  : null
+              }
+              loading={rateFetching && (parseFloat(amount) || 0) > 0}
+              settlementCurrency={settlementCurrency}
+              ratesHref={`${appBase}/groups/${groupId}/settings/rates`}
+            />
           )}
-        />
+
+          {/* Custom FX rate (foreign-currency settlements only) */}
+          {isForeignCurrency && !perCurrency && !archive && (
+            <FormField
+              control={form.control}
+              name="fxRate"
+              render={({ field }) => {
+                const typed = parseFloat(field.value);
+                const usingCustom = field.value !== "" && Number.isFinite(typed) && typed > 0;
+                const rateInUse = usingCustom ? typed : (effectiveRate?.rate ?? null);
+                const total = parseFloat(amount) || 0;
+                return (
+                  <FormItem>
+                    <FormLabel>
+                      匯率（1 {currency} = ? {settlementCurrency}）
+                    </FormLabel>
+                    <div className="relative">
+                      <FormControl>
+                        <Input
+                          type="number"
+                          step="any"
+                          min="0"
+                          inputMode="decimal"
+                          className="num"
+                          placeholder={
+                            effectiveRate?.rate != null && !rateFetching
+                              ? `${effectiveRate.rate}（${rateSourceLabel(effectiveRate)}）`
+                              : rateFetching
+                                ? ""
+                                : "無法取得匯率，請手動輸入"
+                          }
+                          {...field}
+                        />
+                      </FormControl>
+                      {field.value === "" && rateFetching && (
+                        <Skeleton className="pointer-events-none absolute top-1/2 left-3 h-4 w-20 -translate-y-1/2" />
+                      )}
+                    </div>
+                    {!usingCustom && rateFetching && total > 0 ? (
+                      <Skeleton className="h-4 w-48" />
+                    ) : rateInUse != null && total > 0 ? (
+                      <p className="text-xs num text-muted-foreground">
+                        ≈ {formatMoney(total * rateInUse, settlementCurrency)}
+                      </p>
+                    ) : null}
+                    <FormMessage />
+                  </FormItem>
+                );
+              }}
+            />
+          )}
+
+          {/* Date */}
+          <FormField
+            control={form.control}
+            name="settledDate"
+            render={({ field }) => (
+              <FormItem>
+                <div className="flex items-center justify-between">
+                  <FormLabel>日期</FormLabel>
+                  <NoteToggle
+                    open={noteToggle.open}
+                    hasText={note.trim() !== ""}
+                    onToggle={noteToggle.toggle}
+                  />
+                </div>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className={cn("w-full justify-start text-base font-normal md:text-sm")}
+                    >
+                      <CalendarIcon />
+                      {localDateToDay(field.value)}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      mode="single"
+                      selected={field.value}
+                      onSelect={(d) => d && field.onChange(d)}
+                      initialFocus
+                    />
+                  </PopoverContent>
+                </Popover>
+                {/* 備註 folds under 日期 (src/components/mini/NoteField.tsx); a settlement has no 說明. */}
+                {noteToggle.open && (
+                  <NoteBox
+                    value={note}
+                    onChange={(v) => form.setValue("note", v, { shouldValidate: true })}
+                    placeholder="選填，例如：轉帳末五碼"
+                    autoFocus={noteToggle.autoFocus}
+                  />
+                )}
+              </FormItem>
+            )}
+          />
+        </fieldset>
 
         {form.formState.errors.root && <ErrorNote>{form.formState.errors.root.message}</ErrorNote>}
 
@@ -509,31 +530,33 @@ export function SettlementForm({
             )}
           </div>
         )}
-        {merged && (
+        {merged && !archive && (
           <p className="rounded-lg bg-secondary px-3.5 py-2.5 text-sm text-muted-foreground">
             付款人和收款人已合併成同一個人，這筆還款無法再編輯，只能刪除。
           </p>
         )}
-        <div className="flex gap-2 pt-1">
-          <Button
-            type="submit"
-            disabled={merged || form.formState.isSubmitting || !form.formState.isValid}
-            className="flex-1 rounded-lg"
-          >
-            {form.formState.isSubmitting ? "儲存中…" : "儲存"}
-          </Button>
-          {isEdit && (
+        {!archive && (
+          <div className="flex gap-2 pt-1">
             <Button
-              type="button"
-              variant="destructive"
-              disabled={deletePending}
-              className="rounded-lg"
-              onClick={() => setDeleteConfirmOpen(true)}
+              type="submit"
+              disabled={merged || form.formState.isSubmitting || !form.formState.isValid}
+              className="flex-1 rounded-lg"
             >
-              刪除
+              {form.formState.isSubmitting ? "儲存中…" : "儲存"}
             </Button>
-          )}
-        </div>
+            {isEdit && (
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={deletePending}
+                className="rounded-lg"
+                onClick={() => setDeleteConfirmOpen(true)}
+              >
+                刪除
+              </Button>
+            )}
+          </div>
+        )}
         {deleteError && <ErrorNote>{deleteError}</ErrorNote>}
       </form>
 
