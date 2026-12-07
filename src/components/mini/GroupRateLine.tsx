@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatMoney } from "@/lib/money";
 
 /**
  * In place of a record form's 匯率 field under 保留各幣別 (issue #201): every record in a
@@ -28,7 +29,7 @@ export function GroupRateLine({
       ) : (
         <span className="num">
           {converted != null
-            ? `≈ ${converted.toFixed(2)} ${settlementCurrency}`
+            ? `≈ ${formatMoney(converted, settlementCurrency)}`
             : `用群組匯率換算成 ${settlementCurrency}`}
         </span>
       )}

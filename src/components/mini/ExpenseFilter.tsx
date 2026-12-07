@@ -159,27 +159,22 @@ export function ExpenseFilterChips({
 }
 
 /**
- * The line under the chips: how many records match and what they add up to, with
- * 只看我的 named when it is on, so a short list can't be mistaken for the whole group.
+ * The line under the chips, shown only while the panel filters something: how many records
+ * match and what they add up to. 只看我的 is not named here; its own toggle says it is on.
  */
 export function ExpenseFilterSummary({
   summary,
   viewMode,
-  onlyMine,
-  canClear,
   onClear,
 }: {
   summary: ExpenseListSummary | null | undefined;
   viewMode: ExpenseViewMode;
-  onlyMine: boolean;
-  canClear: boolean;
   onClear: () => void;
 }) {
   const parts = summary ? summaryParts(summary, viewMode) : [];
   return (
     <div className="mb-3 flex items-center justify-between gap-2 rounded-lg bg-secondary px-3 py-2">
       <p className="min-w-0 text-xs text-muted-foreground">
-        {onlyMine && "只看我的 · "}
         符合 <span className="font-semibold num text-foreground">{summary?.matched ?? "…"}</span> 筆
         {parts.map((p) => (
           <span key={p.label}>
@@ -200,15 +195,13 @@ export function ExpenseFilterSummary({
           </span>
         ))}
       </p>
-      {canClear && (
-        <button
-          type="button"
-          onClick={onClear}
-          className="shrink-0 rounded-lg px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
-        >
-          清除篩選
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={onClear}
+        className="shrink-0 rounded-lg px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+      >
+        清除篩選
+      </button>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import type { MessageEntity } from "grammy/types";
 import { z } from "zod";
 
 import { BTN } from "./buttons";
+import { CURRENCY_SYMBOLS } from "./money";
 import { SUPPORTED_CURRENCIES } from "./zod";
 
 /**
@@ -59,6 +60,7 @@ const WIDTH_MAP: Record<string, string> = {
   "）": ")",
   "％": "%",
   "＄": "$",
+  "￥": "¥",
   "＠": "@",
   // Every flavour of space becomes a plain one — a pasted NBSP or a tab after
   // the amount must not make the whole command unreadable.
@@ -96,17 +98,18 @@ export function isSupportedCurrency(code: string): boolean {
   return KNOWN_CURRENCIES.has(code.toUpperCase());
 }
 
-/** Currency symbols written before the number. `null` = decoration only (use the group default). */
-const PREFIX_SYMBOLS: Array<[string, string | null]> = [
-  ["NT$", "TWD"],
-  ["US$", "USD"],
-  ["HK$", "HKD"],
-  ["¥", "JPY"],
-  ["€", "EUR"],
-  ["£", "GBP"],
-  ["₩", "KRW"],
-  ["$", null],
-];
+/**
+ * Currency symbols written before the number: every symbol the app shows amounts with
+ * (`CURRENCY_SYMBOLS`), so whatever a card or the App prints can be typed back in, plus a
+ * bare `$`, which is decoration only (`null`: use the group default). Longest first, so a
+ * symbol is never cut short by a shorter one that starts it.
+ */
+const PREFIX_SYMBOLS: Array<[string, string | null]> = (
+  [
+    ...Object.entries(CURRENCY_SYMBOLS).map(([code, sym]): [string, string | null] => [sym, code]),
+    ["$", null],
+  ] satisfies Array<[string, string | null]>
+).sort((a, b) => b[0].length - a[0].length);
 
 /** Currency words written after the number. `null` = decoration only. */
 const SUFFIX_SYMBOLS: Array<[string, string | null]> = [

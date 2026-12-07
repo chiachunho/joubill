@@ -240,7 +240,7 @@ test.describe("Refunds", () => {
     await authedPage.getByLabel("金額", { exact: true }).fill("30");
     await authedPage.getByRole("button", { name: "儲存", exact: true }).click();
     await expect(authedPage).toHaveURL(new RegExp(`${form}$`));
-    await expect(authedPage.getByText(/已退稅 30 TWD/)).toBeVisible();
+    await expect(authedPage.getByText(/已退稅 NT\$30/)).toBeVisible();
     // The expense itself was never edited, but its history is reachable for the refund.
     await expect(authedPage.getByRole("link", { name: /變更紀錄（含 1 筆退稅）/ })).toBeVisible();
 

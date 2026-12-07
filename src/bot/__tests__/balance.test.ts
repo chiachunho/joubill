@@ -65,10 +65,10 @@ describe("/balance in a group", () => {
   it("is unchanged under 合併換算", async () => {
     expect(await balanceReply("merged")).toBe(
       [
-        "💰 <b>東京　餘額</b>（TWD）",
-        "・小明 應收 <b>2,368</b>",
-        "・Jenny 應付 <b>368</b>",
-        "・阿華 應付 <b>2,000</b>",
+        "💰 <b>東京　餘額</b>",
+        "・小明 應收 <b>NT$2,368</b>",
+        "・Jenny 應付 <b>NT$368</b>",
+        "・阿華 應付 <b>NT$2,000</b>",
       ].join("\n"),
     );
   });
@@ -76,12 +76,12 @@ describe("/balance in a group", () => {
   it("lists each person's currencies on a line of its own under 保留各幣別", async () => {
     expect(await balanceReply("per_currency")).toBe(
       [
-        "💰 <b>東京　餘額</b>（TWD）",
-        "・小明 應收 <b>2,368</b>",
-        "　1,220 TWD + 5,500 JPY",
-        "・Jenny 應付 <b>368</b>",
-        "・阿華 應付 <b>2,000</b>",
-        "　852 TWD + 5,500 JPY",
+        "💰 <b>東京　餘額</b>",
+        "・小明 應收 <b>NT$2,368</b>",
+        "　NT$1,220 + ¥5,500",
+        "・Jenny 應付 <b>NT$368</b>",
+        "・阿華 應付 <b>NT$2,000</b>",
+        "　NT$852 + ¥5,500",
       ].join("\n"),
     );
   });
@@ -103,7 +103,7 @@ describe("byCurrencyText", () => {
         ]),
         "TWD",
       ),
-    ).toBe("　852 TWD + 5,500 JPY");
+    ).toBe("　NT$852 + ¥5,500");
   });
 
   it("marks only a part that pulls the other way", () => {
@@ -115,7 +115,7 @@ describe("byCurrencyText", () => {
         ]),
         "TWD",
       ),
-    ).toBe("　-1,000 TWD + 5,000 JPY");
+    ).toBe("　-NT$1,000 + ¥5,000");
     expect(
       byCurrencyText(
         b(-100, [
@@ -124,7 +124,7 @@ describe("byCurrencyText", () => {
         ]),
         "TWD",
       ),
-    ).toBe("　-1,000 TWD + 5,000 JPY");
+    ).toBe("　-NT$1,000 + ¥5,000");
   });
 
   it("is null for a balance only in the settlement currency", () => {
@@ -132,6 +132,6 @@ describe("byCurrencyText", () => {
   });
 
   it("is shown for a balance only in a foreign currency", () => {
-    expect(byCurrencyText(b(-1100, [["JPY", -5000]]), "TWD")).toBe("　5,000 JPY");
+    expect(byCurrencyText(b(-1100, [["JPY", -5000]]), "TWD")).toBe("　¥5,000");
   });
 });

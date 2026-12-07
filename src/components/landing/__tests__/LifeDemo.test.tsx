@@ -14,14 +14,14 @@ describe("LifeDemo", () => {
   it("starts on the freshly recorded card with its buttons", () => {
     render(<LifeDemo />);
     expect(screen.getByRole("tab", { name: "記下來" })).toHaveAttribute("aria-selected", "true");
-    expect(card()).toHaveTextContent("300 TWD");
+    expect(card()).toHaveTextContent("NT$300");
     expect(card()).toHaveTextContent(BTN.delete);
   });
 
   it("corrects the same card in place, then leaves a tombstone naming both people", () => {
     render(<LifeDemo />);
     fireEvent.click(screen.getByRole("tab", { name: "發現記錯" }));
-    expect(card()).toHaveTextContent("3,000 TWD");
+    expect(card()).toHaveTextContent("NT$3,000");
     expect(card()).toHaveTextContent("已編輯");
 
     fireEvent.click(screen.getByRole("tab", { name: "刪掉" }));

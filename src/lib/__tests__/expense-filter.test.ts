@@ -168,7 +168,7 @@ describe("summary parts", () => {
   const base = { matched: 2, currency: "TWD", ...none };
   const twd = (v: number) => ({ converted: v, byCurrency: [{ currency: "TWD", amount: v }] });
 
-  it("reads one foreign currency in that currency, converted after it", () => {
+  it("reads one foreign currency converted into the settlement currency", () => {
     expect(
       summaryParts(
         {
@@ -177,7 +177,7 @@ describe("summary parts", () => {
         },
         "total",
       ),
-    ).toEqual([{ label: "支出合計", amount: "1,000.00 JPY（≈ 213.40 TWD）" }]);
+    ).toEqual([{ label: "支出合計", amount: "NT$213.40" }]);
   });
 
   it("reads mixed currencies converted", () => {
@@ -195,31 +195,31 @@ describe("summary parts", () => {
         },
         "total",
       ),
-    ).toEqual([{ label: "支出合計", amount: "≈ 713.40 TWD" }]);
+    ).toEqual([{ label: "支出合計", amount: "NT$713.40" }]);
   });
 
   it("sums each kind apart under 總額, only the kinds that matched", () => {
     const s = { ...base, expenses: twd(4000), refunds: twd(300), settlements: twd(1000) };
     expect(summaryParts(s, "total")).toEqual([
-      { label: "支出合計", amount: "4,000.00 TWD" },
-      { label: "退稅合計", amount: "300.00 TWD" },
-      { label: "還款合計", amount: "1,000.00 TWD" },
+      { label: "支出合計", amount: "NT$4,000" },
+      { label: "退稅合計", amount: "NT$300" },
+      { label: "還款合計", amount: "NT$1,000" },
     ]);
     expect(summaryParts({ ...base, settlements: twd(1000) }, "total")).toEqual([
-      { label: "還款合計", amount: "1,000.00 TWD" },
+      { label: "還款合計", amount: "NT$1,000" },
     ]);
   });
 
   it("gives one signed 淨額合計 under 淨額", () => {
     const s = { ...base, expenses: twd(4000), net: twd(2175) };
     expect(summaryParts(s, "balance")).toEqual([
-      { label: "淨額合計", amount: "+2,175.00 TWD", tone: "positive" },
+      { label: "淨額合計", amount: "+NT$2,175", tone: "positive" },
     ]);
     expect(summaryParts({ ...s, net: twd(-225) }, "balance")).toEqual([
-      { label: "淨額合計", amount: "-225.00 TWD", tone: "negative" },
+      { label: "淨額合計", amount: "-NT$225", tone: "negative" },
     ]);
     expect(summaryParts({ ...s, net: { converted: 0, byCurrency: [] } }, "balance")).toEqual([
-      { label: "淨額合計", amount: "0.00 TWD", tone: undefined },
+      { label: "淨額合計", amount: "NT$0", tone: undefined },
     ]);
   });
 

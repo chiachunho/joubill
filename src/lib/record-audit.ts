@@ -1,6 +1,6 @@
 import { isDay, snapshotDay } from "@/lib/day";
 import { labelUser } from "@/lib/label";
-import { fmtGrouped } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import {
   type NoticeLeg,
   type NoticeRecord,
@@ -303,9 +303,21 @@ function distributionUnchanged(
   });
 }
 
-/** "Alice 600、Bob 400" — names alone cannot show a redistribution. */
-function legAmounts(legs: NoticeLeg[]): string {
-  return legs.map((l) => `${labelUser(l.user)} ${fmtGrouped(l.amount)}`).join("、");
+/** "Alice NT$600、Bob NT$400" — names alone cannot show a redistribution. */
+function legAmounts(legs: NoticeLeg[], currency: string): string {
+  return legs.map((l) => `${labelUser(l.user)} ${formatMoney(l.amount, currency)}`).join("、");
+}
+
+/**
+ * Whether each person's amount is the same number on both sides. A change of currency
+ * alone is the 金額 row; without this check the legs, written with symbols, would read as
+ * changed too ("Alice NT$1,200 → Alice ¥1,200"). The rows were compared as bare numbers
+ * before the symbols, so this keeps what gets a row exactly as it was.
+ */
+function sameLegAmounts(before: NoticeLeg[], after: NoticeLeg[]): boolean {
+  const cents = (legs: NoticeLeg[]) =>
+    legs.map((l) => `${labelUser(l.user)}:${Math.round(l.amount * 100)}`).join("、");
+  return cents(before) === cents(after);
 }
 
 function dateLabel(spentAt: string): string {
@@ -322,9 +334,10 @@ function fxLabel(rate: number | null, quote: string | null): string {
 /**
  * What changed between two snapshots, in display order.
  *
- * Amount and currency stay separate rows on purpose — collapsing them into one
- * "1,200 TWD → 1,200 JPY" line reads as if the number changed when only the
- * currency did. Each row states exactly one fact.
+ * Amount and currency are one row, written as each side's money ("NT$1,200 →
+ * ¥1,600"): when either changes, both sides show in full, so a currency change
+ * can't read as a bare number moving. The label names what actually changed
+ * (金額, 幣別, or 金額、幣別), so the heading says it too.
  *
  * An empty result means nothing a reader would care about moved, and the caller
  * should not write a log row at all: a PATCH that rewrites identical payers and
@@ -333,21 +346,14 @@ function fxLabel(rate: number | null, quote: string | null): string {
 export function diffRecords(before: RecordSnapshot, after: RecordSnapshot): ChangedField[] {
   const out: ChangedField[] = [];
 
-  if (before.amount !== after.amount) {
+  const amountChanged = before.amount !== after.amount;
+  const currencyChanged = before.currency !== after.currency;
+  if (amountChanged || currencyChanged) {
     out.push({
-      key: "amount",
-      label: "金額",
-      before: fmtGrouped(before.amount),
-      after: fmtGrouped(after.amount),
-    });
-  }
-
-  if (before.currency !== after.currency) {
-    out.push({
-      key: "currency",
-      label: "幣別",
-      before: before.currency,
-      after: after.currency,
+      key: amountChanged ? "amount" : "currency",
+      label: amountChanged && currencyChanged ? "金額、幣別" : amountChanged ? "金額" : "幣別",
+      before: formatMoney(before.amount, before.currency),
+      after: formatMoney(after.amount, after.currency),
     });
   }
 
@@ -378,27 +384,35 @@ export function diffRecords(before: RecordSnapshot, after: RecordSnapshot): Chan
     });
   }
 
-  if (!distributionUnchanged(before.payers, after.payers, before.amount, after.amount)) {
+  if (
+    !distributionUnchanged(before.payers, after.payers, before.amount, after.amount) &&
+    !sameLegAmounts(before.payers, after.payers)
+  ) {
     // Who paid, when the people changed; how much each paid, when they didn't.
     const detail = membershipDetail(before.payers, after.payers);
     out.push({
       key: "payers",
       // A refund's payers are the people it is shared back to.
       label: after.type === "refund" ? "分回" : "付款人",
-      before: detail ? legNames(before.payers).join("、") : legAmounts(before.payers),
-      after: detail ? legNames(after.payers).join("、") : legAmounts(after.payers),
+      before: detail
+        ? legNames(before.payers).join("、")
+        : legAmounts(before.payers, before.currency),
+      after: detail ? legNames(after.payers).join("、") : legAmounts(after.payers, after.currency),
       ...(detail ? { detail } : {}),
     });
   }
 
-  if (!distributionUnchanged(before.splits, after.splits, before.amount, after.amount)) {
+  if (
+    !distributionUnchanged(before.splits, after.splits, before.amount, after.amount) &&
+    !sameLegAmounts(before.splits, after.splits)
+  ) {
     const detail = membershipDetail(before.splits, after.splits);
     out.push({
       key: "splits",
       // A refund's sole split is the person it was paid out to.
       label: after.type === "refund" ? "收款人" : "分帳",
-      before: detail ? `${before.splits.length} 人` : legAmounts(before.splits),
-      after: detail ? `${after.splits.length} 人` : legAmounts(after.splits),
+      before: detail ? `${before.splits.length} 人` : legAmounts(before.splits, before.currency),
+      after: detail ? `${after.splits.length} 人` : legAmounts(after.splits, after.currency),
       ...(detail ? { detail } : {}),
     });
   }
@@ -591,7 +605,7 @@ export function pinsClearedLine(p: {
  * "created" lists what was entered, "deleted" what went.
  */
 export function summariseRecord(snapshot: RecordSnapshot): string {
-  const money = `${fmtGrouped(snapshot.amount)} ${snapshot.currency}`;
+  const money = formatMoney(snapshot.amount, snapshot.currency);
   if (snapshot.type === "settlement") {
     const from = snapshot.payers[0];
     const to = snapshot.splits[0];

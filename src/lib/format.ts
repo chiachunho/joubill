@@ -1,7 +1,3 @@
-export function fmt(amount: number): string {
-  return amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
 /** `2026/10` of a record's day (`YYYY-MM-DD`). */
 export function monthLabel(day: string): string {
   return `${day.slice(0, 4)}/${day.slice(5, 7)}`;
