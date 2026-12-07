@@ -175,12 +175,12 @@ describe("GroupsHome", () => {
     expect(within(await row(/週末旅行/)).getByText("應收")).toBeInTheDocument();
     await waitFor(() =>
       expect(
-        within(screen.getByRole("link", { name: /週末旅行/ })).getByText("1,250"),
+        within(screen.getByRole("link", { name: /週末旅行/ })).getByText("NT$1,250"),
       ).toBeVisible(),
     );
     expect(within(await row(/露營/)).getByText("已結清")).toBeInTheDocument();
     expect(within(await row(/北海道/)).getByText("應付")).toBeInTheDocument();
-    expect(within(await row(/北海道/)).getByText("18,300")).toBeInTheDocument();
+    expect(within(await row(/北海道/)).getByText("¥18,300")).toBeInTheDocument();
   });
 
   it("still lists the groups when the balances fail to load", async () => {

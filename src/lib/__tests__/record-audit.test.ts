@@ -84,19 +84,27 @@ describe("diffRecords", () => {
     expect(diffRecords(snapshot(), reordered)).toEqual([]);
   });
 
-  it("keeps amount and currency as separate rows", () => {
-    // Collapsed into one line, a pure currency change would read as if the
-    // number had moved too.
-    const changed = diffRecords(snapshot(), snapshot({ amount: 1600, currency: "JPY" }));
-    expect(changed.map((c) => c.key)).toEqual(["amount", "currency"]);
-    expect(changed[0]).toMatchObject({ label: "金額", before: "1,200", after: "1,600" });
-    expect(changed[1]).toMatchObject({ label: "幣別", before: "TWD", after: "JPY" });
+  it("shows amount and currency together when either changes", () => {
+    const both = diffRecords(snapshot(), snapshot({ amount: 1600, currency: "JPY" }));
+    expect(both).toHaveLength(1);
+    expect(both[0]).toMatchObject({
+      key: "amount",
+      label: "金額、幣別",
+      before: "NT$1,200",
+      after: "¥1,600",
+    });
+
+    const amount = diffRecords(snapshot(), snapshot({ amount: 1600 }));
+    expect(amount).toEqual([
+      { key: "amount", label: "金額", before: "NT$1,200", after: "NT$1,600" },
+    ]);
   });
 
-  it("reports a currency change on its own", () => {
+  it("reports a currency change on its own, with the amount beside it", () => {
     const changed = diffRecords(snapshot(), snapshot({ currency: "JPY" }));
-    expect(changed).toHaveLength(1);
-    expect(changed[0].key).toBe("currency");
+    expect(changed).toEqual([
+      { key: "currency", label: "幣別", before: "NT$1,200", after: "¥1,200" },
+    ]);
   });
 
   it("reports a rescaled total once, not once per leg", () => {
@@ -127,8 +135,8 @@ describe("diffRecords", () => {
     // Amounts, not "2 人 → 2 人", which would say nothing.
     expect(change).toMatchObject({
       key: "splits",
-      before: "Alice 600、Bob 600",
-      after: "Alice 900、Bob 300",
+      before: "Alice NT$600、Bob NT$600",
+      after: "Alice NT$900、Bob NT$300",
     });
   });
 
@@ -248,8 +256,8 @@ describe("diffRecords — the field shapes that had no coverage", () => {
     const [change] = diffRecords(before, after);
     expect(change).toMatchObject({
       key: "payers",
-      before: "Alice 1,200、Bob 0",
-      after: "Alice 200、Bob 1,000",
+      before: "Alice NT$1,200、Bob NT$0",
+      after: "Alice NT$200、Bob NT$1,000",
     });
     expect(change.detail).toBeUndefined();
   });
@@ -415,7 +423,7 @@ describe("rate_pins_cleared", () => {
 
 describe("summariseRecord", () => {
   it("describes an expense by its split size", () => {
-    expect(summariseRecord(snapshot())).toBe("1,200 TWD · 2 人分帳");
+    expect(summariseRecord(snapshot())).toBe("NT$1,200 · 2 人分帳");
   });
 
   it("describes a settlement by its direction", () => {
@@ -425,7 +433,7 @@ describe("summariseRecord", () => {
       payers: [{ user: alice, amount: 800 }],
       splits: [{ user: bob, amount: 800 }],
     });
-    expect(summariseRecord(stl)).toBe("1,200 TWD · Alice → Bob");
+    expect(summariseRecord(stl)).toBe("NT$1,200 · Alice → Bob");
   });
 });
 

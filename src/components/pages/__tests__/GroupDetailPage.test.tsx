@@ -130,8 +130,8 @@ describe("GroupDetailPage: 餘額", () => {
     const section = screen.getByRole("region", { name: "餘額" });
     expect(within(section).getByText("應收")).toBeInTheDocument();
     expect(within(section).getByText("應付")).toBeInTheDocument();
-    expect(within(section).getAllByText("TWD")).toHaveLength(2);
-    expect(within(section).queryByText(/[+-]\s*50/)).not.toBeInTheDocument();
+    expect(within(section).getAllByText("NT$50")).toHaveLength(2);
+    expect(within(section).queryByText(/[+-]\s*(NT\$)?50/)).not.toBeInTheDocument();
   });
 });
 
@@ -162,8 +162,8 @@ describe("GroupDetailPage: 保留各幣別", () => {
       fakePlatform("/app"),
       pageRequest({ "/api/groups/7/balance": withParts("per_currency") }),
     );
-    expect(screen.getByText("-1,220 TWD + 5,500 JPY")).toBeInTheDocument();
-    expect(screen.getByText("1,220 TWD - 5,500 JPY")).toBeInTheDocument();
+    expect(screen.getByText("-NT$1,220 + ¥5,500")).toBeInTheDocument();
+    expect(screen.getByText("NT$1,220 - ¥5,500")).toBeInTheDocument();
   });
 
   it("lists nothing under 合併換算", async () => {
@@ -566,7 +566,7 @@ describe("GroupDetailPage", () => {
         fakePlatform("/app"),
         pageRequest({ "/api/groups/7/expenses?currency=JPY&note=yes": FILTERED }),
       );
-      expect(screen.getByText(/符合/)).toHaveTextContent("符合 1 筆 · 支出合計 213.40 TWD");
+      expect(screen.getByText(/符合/)).toHaveTextContent("符合 1 筆 · 支出合計 NT$213.40");
       // The header still counts the whole group.
       expect(screen.getByText("紀錄 (5)")).toBeInTheDocument();
 
@@ -584,7 +584,7 @@ describe("GroupDetailPage", () => {
         fakePlatform("/app"),
         pageRequest({ "/api/groups/7/expenses?currency=JPY&note=yes": FILTERED }),
       );
-      expect(screen.getByText(/符合/)).toHaveTextContent("符合 1 筆 · 淨額合計 -53.35 TWD");
+      expect(screen.getByText(/符合/)).toHaveTextContent("符合 1 筆 · 淨額合計 -NT$53.35");
     });
 
     it("applies what the panel picked, counted with 只看我的", async () => {

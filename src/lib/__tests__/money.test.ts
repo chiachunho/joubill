@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { fmt, formatMoney, n, splitEqual } from "../money";
+import { CURRENCY_SYMBOLS, currencySymbol, fmtGrouped, formatMoney, n, splitEqual } from "../money";
+import { parseAddMessage } from "../parseAdd";
+import { SUPPORTED_CURRENCIES } from "../zod";
 
 describe("splitEqual", () => {
   it("divides evenly when it can", () => {
@@ -37,35 +39,64 @@ describe("splitEqual", () => {
   });
 });
 
-describe("fmt", () => {
-  it("omits decimals for integers", () => {
-    expect(fmt(300)).toBe("300");
-    expect(fmt(0)).toBe("0");
+describe("fmtGrouped", () => {
+  it("omits decimals for whole numbers and groups thousands", () => {
+    expect(fmtGrouped(300)).toBe("300");
+    expect(fmtGrouped(0)).toBe("0");
+    expect(fmtGrouped(5200)).toBe("5,200");
   });
 
-  it("shows 2 dp for non-integers", () => {
-    expect(fmt(33.33)).toBe("33.33");
-    expect(fmt(1.5)).toBe("1.50");
+  it("shows 2 dp otherwise", () => {
+    expect(fmtGrouped(33.33)).toBe("33.33");
+    expect(fmtGrouped(1800.5)).toBe("1,800.50");
+  });
+
+  it("rounds to cents before deciding, so float noise doesn't add .00", () => {
+    expect(fmtGrouped(0.1 + 0.2 + 1102.7)).toBe("1,103");
+    expect(fmtGrouped(-0.004)).toBe("0");
   });
 });
 
 describe("formatMoney", () => {
-  it("prefixes a + sign for positive amounts", () => {
-    expect(formatMoney(1234.5, "TWD")).toBe("+1,234.50 TWD");
+  it("puts the symbol before the amount", () => {
+    expect(formatMoney(1234.5, "TWD")).toBe("NT$1,234.50");
+    expect(formatMoney(3000, "JPY")).toBe("¥3,000");
+    expect(formatMoney(88, "CNY")).toBe("CN¥88");
   });
 
-  it("groups thousands, like every other amount in the app", () => {
-    expect(formatMoney(25942.31, "TWD")).toBe("+25,942.31 TWD");
-    expect(formatMoney(-1200, "TWD")).toBe("-1,200 TWD");
+  it("keeps the decimals of every currency the same way", () => {
+    // Shares are split in cents whatever the currency; ¥333 would not add up.
+    expect(formatMoney(333.34, "JPY")).toBe("¥333.34");
   });
 
-  it("omits decimals for integer amounts", () => {
-    expect(formatMoney(300, "TWD")).toBe("+300 TWD");
-    expect(formatMoney(-99, "USD")).toBe("-99 USD");
+  it("writes a minus before the symbol", () => {
+    expect(formatMoney(-33.5, "USD")).toBe("-US$33.50");
   });
 
-  it("always shows a sign (including zero)", () => {
-    expect(formatMoney(0, "JPY")).toBe("+0 JPY");
+  it("adds a + only when signed, and never signs zero", () => {
+    expect(formatMoney(1200, "TWD")).toBe("NT$1,200");
+    expect(formatMoney(1200, "TWD", { signed: true })).toBe("+NT$1,200");
+    expect(formatMoney(0, "JPY", { signed: true })).toBe("¥0");
+    expect(formatMoney(-0.001, "TWD")).toBe("NT$0");
+  });
+
+  it("writes an unknown code out in full", () => {
+    expect(currencySymbol("XYZ")).toBe("XYZ ");
+    expect(formatMoney(5, "XYZ")).toBe("XYZ 5");
+  });
+
+  it("has a distinct symbol for every supported currency", () => {
+    const symbols = SUPPORTED_CURRENCIES.map((c) => CURRENCY_SYMBOLS[c]);
+    expect(new Set(symbols).size).toBe(SUPPORTED_CURRENCIES.length);
+  });
+
+  it("prints amounts that /add reads back as the same currency and amount", () => {
+    for (const currency of SUPPORTED_CURRENCIES) {
+      for (const amount of [5, 1234.5, 12000]) {
+        const parsed = parseAddMessage(`/add ${formatMoney(amount, currency)} 晚餐`);
+        expect(parsed, `${currency} ${amount}`).toMatchObject({ amount, currency });
+      }
+    }
   });
 });
 

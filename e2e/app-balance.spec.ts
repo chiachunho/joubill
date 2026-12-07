@@ -8,7 +8,7 @@ async function expectBalances(page: Page, amount: string) {
   const section = page.getByRole("region", { name: "餘額" });
   await expect(section.getByText("應收", { exact: true })).toBeVisible();
   await expect(section.getByText("應付", { exact: true })).toBeVisible();
-  await expect(section.getByText(`${amount} TWD`, { exact: true })).toHaveCount(2);
+  await expect(section.getByText(`NT$${amount}`, { exact: true })).toHaveCount(2);
 }
 
 // The seeded expense is 300 paid by the user and split 150/150 with the partner,
@@ -19,7 +19,7 @@ test.describe("Balances and settle-up", () => {
     seeded,
   }) => {
     await authedPage.goto(`/app/groups/${seeded.groupId}`);
-    await expectBalances(authedPage, "150.00");
+    await expectBalances(authedPage, "150");
   });
 
   test("to-settle lists the partner paying the user", async ({ authedPage, seeded }) => {
@@ -67,7 +67,7 @@ test.describe("Balances and settle-up", () => {
     expect(res.ok()).toBeTruthy();
 
     await authedPage.goto(`/app/groups/${seeded.groupId}`);
-    await expectBalances(authedPage, "210.00");
+    await expectBalances(authedPage, "210");
   });
 
   test("an expense entered in the form is split equally among members by default", async ({
@@ -83,7 +83,7 @@ test.describe("Balances and settle-up", () => {
     await authedPage.getByRole("button", { name: "儲存", exact: true }).click();
 
     await expect(authedPage).toHaveURL(new RegExp(`/app/groups/${seeded.groupId}$`));
-    await expectBalances(authedPage, "195.00");
+    await expectBalances(authedPage, "195");
   });
 
   test("API rejects an expense that splits to a user outside the group", async ({

@@ -14,7 +14,7 @@
 import type { ExpenseListSummary, ExpenseSum } from "./api-types";
 import { addDays, isDay } from "./day";
 import type { ExpenseViewMode } from "./expense-view";
-import { fmt } from "./format";
+import { formatMoney } from "./money";
 import { SUPPORTED_CURRENCIES } from "./zod";
 
 export const RECORD_TYPES = ["expense", "settlement", "refund"] as const;
@@ -290,7 +290,7 @@ export type SummaryPart = { label: string; amount: string; tone?: "positive" | "
  * `signed` writes a + on a positive amount, for the viewer's net.
  */
 function sumText(sum: ExpenseSum, quote: string, signed: boolean): string {
-  return `${signed && sum.converted > 0 ? "+" : ""}${fmt(sum.converted)} ${quote}`;
+  return formatMoney(sum.converted, quote, { signed });
 }
 
 /**

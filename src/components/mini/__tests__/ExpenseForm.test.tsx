@@ -309,8 +309,8 @@ describe("ExpenseForm: editing", () => {
       },
       {},
     );
-    expect(screen.getByText("210.00 TWD")).toBeInTheDocument();
-    expect(screen.getByText("90.00 TWD")).toBeInTheDocument();
+    expect(screen.getByText("NT$210")).toBeInTheDocument();
+    expect(screen.getByText("NT$90")).toBeInTheDocument();
   });
 
   it("saves an untouched shares split as shares, with its weights", async () => {
@@ -461,7 +461,7 @@ describe("ExpenseForm: editing", () => {
       },
       { [RATE_PATH]: { rate: 0.2, source: "group" } },
     );
-    expect(await screen.findAllByText("50.00 JPY ≈ 10.00 TWD")).toHaveLength(2);
+    expect(await screen.findAllByText("¥50 ≈ NT$10")).toHaveLength(2);
   });
 
   it("shows no conversion under each person when the record is in the group's currency", () => {
@@ -511,7 +511,7 @@ describe("ExpenseForm: under 保留各幣別", () => {
       { settlementMode: "per_currency", initial: initial({ currency: "JPY" }) },
       { [RATE_PATH]: { rate: 0.2, source: "group", marketRate: 0.21 } },
     );
-    expect(await screen.findByText("≈ 60.00 TWD")).toBeInTheDocument();
+    expect(await screen.findByText("≈ NT$60")).toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/匯率/)).not.toBeInTheDocument();
     expect(screen.queryByText(/匯率（1 JPY/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "修改匯率" })).toHaveAttribute(
@@ -533,7 +533,7 @@ describe("ExpenseForm: under 保留各幣別", () => {
       },
     );
     // The pin is paused: the conversion uses the group's rate.
-    expect(await screen.findByText("≈ 60.00 TWD")).toBeInTheDocument();
+    expect(await screen.findByText("≈ NT$60")).toBeInTheDocument();
     await submit();
 
     await waitFor(() => expect(w.sent).toHaveLength(1));

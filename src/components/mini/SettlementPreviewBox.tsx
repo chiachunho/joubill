@@ -105,10 +105,12 @@ export function SettlementPreviewBox({
                 <li key={b.userId} className="flex items-center gap-2 text-sm">
                   <span className="min-w-0 flex-1 truncate">{names(b.userId)}</span>
                   <span className="text-xs num text-muted-foreground line-through">
-                    {formatMoney(b.before, preview.from.settlementCurrency)}
+                    {formatMoney(b.before, preview.from.settlementCurrency, { signed: true })}
                   </span>
                   <ArrowRight className="size-3 shrink-0 text-muted-foreground" />
-                  <span className="font-semibold num">{formatMoney(b.after, currency)}</span>
+                  <span className="font-semibold num">
+                    {formatMoney(b.after, currency, { signed: true })}
+                  </span>
                 </li>
               ))}
             </ul>

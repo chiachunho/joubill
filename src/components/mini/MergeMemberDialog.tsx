@@ -18,7 +18,7 @@ import {
 import { apiErrorText } from "@/lib/api-error";
 import type { Member } from "@/lib/api-types";
 import { labelUser } from "@/lib/label";
-import { fmtGrouped } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import { useGetMergePreviewQuery, useMergeMemberMutation } from "@/store/api";
 
 /**
@@ -138,8 +138,7 @@ export function MergeMemberDialog({
                   <div key={currency} className="flex justify-between gap-3">
                     <span className="text-muted-foreground">帶走的餘額</span>
                     <span className="font-semibold num">
-                      {amount > 0 ? "+" : ""}
-                      {fmtGrouped(amount)} {currency}
+                      {formatMoney(amount, currency, { signed: true })}
                     </span>
                   </div>
                 ))}

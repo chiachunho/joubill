@@ -22,7 +22,7 @@ test.describe("Group list and group page", () => {
     await authedPage.goto("/app");
     const row = authedPage.getByRole("link", { name: new RegExp(seeded.groupTitle) });
     await expect(row).toContainText("應收");
-    await expect(row).toContainText("150 TWD");
+    await expect(row).toContainText("NT$150");
   });
 
   test("group list sorts by last update, or by name once switched", async ({

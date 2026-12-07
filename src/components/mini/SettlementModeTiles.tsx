@@ -3,6 +3,7 @@
 import { Check } from "lucide-react";
 import { type KeyboardEvent, useRef } from "react";
 
+import { formatMoney } from "@/lib/money";
 import {
   exampleForeignCurrency,
   SETTLEMENT_MODE_LABEL,
@@ -101,11 +102,11 @@ export function SettlementModeTiles({
               <span className="pr-5 text-sm font-semibold">{SETTLEMENT_MODE_LABEL[mode]}</span>
               <span aria-hidden className="rounded-lg bg-secondary/60 px-2.5 py-1.5">
                 <span className="block text-sm font-semibold num text-emerald-500">
-                  +2,368 {currency}
+                  {formatMoney(2368, currency, { signed: true })}
                 </span>
                 {mode === "per_currency" && (
                   <span className="block text-2xs num whitespace-nowrap text-muted-foreground">
-                    1,220 {currency} + 5,500 {foreign}
+                    {formatMoney(1220, currency)} + {formatMoney(5500, foreign)}
                   </span>
                 )}
               </span>
