@@ -62,8 +62,6 @@ export const POST = withAuth(async (req: Request, { params }: Params) => {
         actor: { name: actorName, telegramId: auth.user.telegramId ?? null },
         name: archive.name,
         count: result.recordIds.length,
-        fromDay: archive.fromDay,
-        toDay: archive.toDay,
       }),
       result.recordIds,
       "openApp",

@@ -137,7 +137,8 @@ Wording shared between these is in `src/lib/archive-text.ts`.
   `TOAST.archived`. Renaming an archive refreshes the same newest cards.
 - **Notices.** Archiving and merging post one message each (`announceArchive`,
   `src/lib/archive-notice.ts`; text in the pure `archive-notice-text.ts`) through
-  `sendToGroupChat`, in `after()`. Archiving's (「已封存 N 筆紀錄：X」, the period and who) has
+  `sendToGroupChat`, in `after()`. Archiving's is one line, 「A 封存了 N 筆：X」 (no period, no explanation: the moved cards and
+  `/help/archives` say what archiving means), and has
   `BTN.openApp` (開啟揪帳) opening the archive page (`archiveLink`,
   `startapp=group_<chatId>_arc_<id>`, surfaced as `activeArchiveId`); merging's (「A 把「X」併進「Y」」
   and the size and period after) has no button.

@@ -4,19 +4,18 @@ import { formatArchivedNotice, formatArchivesMergedNotice } from "@/lib/archive-
 import { formatArchivedLine } from "@/lib/record-notice";
 
 describe("archive chat notices", () => {
-  it("says how many were archived, the period and who archived them", () => {
+  it("says in one line who archived how many, and the archive's name", () => {
     const text = formatArchivedNotice({
       actor: { name: "小明", telegramId: 42 },
       name: "東京 2026（03/01–03/12）",
       count: 48,
-      fromDay: "2026-03-01",
-      toDay: "2026-03-12",
     });
-    expect(text.split("\n")).toEqual([
-      "<b>已封存 48 筆紀錄</b>：東京 2026（03/01–03/12）",
-      '2026/03/01 – 03/12 · <a href="tg://user?id=42">小明</a> 封存',
-      "這些紀錄每人都已結清。封存的紀錄不能再修改，換算金額固定在封存當時的匯率。",
-    ]);
+    expect(text).toBe(
+      '<a href="tg://user?id=42">小明</a> 封存了 <b>48 筆</b>：東京 2026（03/01–03/12）',
+    );
+    expect(
+      formatArchivedNotice({ actor: { name: "<a>", telegramId: null }, name: "A&B", count: 1 }),
+    ).toBe("&lt;a&gt; 封存了 <b>1 筆</b>：A&amp;B");
   });
 
   it("says what was merged into what, and the size and period after", () => {
