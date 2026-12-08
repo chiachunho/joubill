@@ -145,18 +145,6 @@ A **group-level** role (Settle Up's read-only vs edit) is the sane way to add re
 
 **404 on delete is now an ordinary outcome**, not an anomaly — two people can have the same record open. `deleteErrorMessage` (`src/lib/api-error.ts`) maps a status to a message and must never tell the user to retry something that cannot succeed.
 
-#### Bot wording
-
-The owner's standing requirement (2026-11-09, the bot wording review that PR #166 applied): bot replies must be **clear, but not so wordy that they take over the chat**, since Telegram has no font sizes, only bold (「清楚明瞭的，但字不要太多佔版面，尤其 telegram 不支援 font-size 只有粗體」). The full explanation lives on the help site, one tap away. The rules from that review:
-
-1. **The first line is bold and says what this is and how much** (`<b>晚餐</b>　小明 付 <b>NT$600</b>`). Telegram has no font sizes, so bold is the heading.
-2. **The result first, then the next step, and only one path.** Alternatives go on the help site, not into the message.
-3. **What can be a button is not taught in text** (開啟揪帳, ⊕ 加到群組, 怎麼還).
-4. **A sentence that explains is italic**, apart from the record's own content.
-5. **Buttons use monochrome symbols, never colour emoji**; colour marks only the dangerous (red) and the main (blue) action (see `BTN` below).
-
-**Say nothing a reader can't act on.** Why something happens, what it means for the ledger, or a rule that already shows elsewhere (a moved card's 已封存…不能再修改, a help page) belongs in the commit body or `/help`, not in the chat; a notice nobody asked for (the archive notice, the settlement notice) is one or two lines. When a message is longer than it looks like it needs to be, cut it before adding to it.
-
 #### Shared bot pieces
 
 The inventory for the bot side of "What to share, and what to leave duplicated" above — each of these was collapsed because its duplicate failed silently, not loudly:
