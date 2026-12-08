@@ -10,21 +10,12 @@ import { escapeHtml, mention } from "@/lib/telegram-html";
 type Actor = { name: string; telegramId: number | null };
 
 /**
- * 「<b>已封存 48 筆紀錄</b>：東京 2026（03/01–03/12）」, then the period and who archived it,
- * then what that means for the records.
+ * 「小明 封存了 <b>48 筆</b>：東京 2026（03/01–03/12）」. One line on purpose: the period is on the
+ * archive page behind the button, and what archiving means (settled, read-only, frozen rates) is
+ * on each moved card and on /help/archives, not repeated in the chat.
  */
-export function formatArchivedNotice(input: {
-  actor: Actor;
-  name: string;
-  count: number;
-  fromDay: string;
-  toDay: string;
-}): string {
-  return [
-    `<b>已封存 ${input.count} 筆紀錄</b>：${escapeHtml(input.name)}`,
-    `${archivePeriodText(input.fromDay, input.toDay)} · ${mention(input.actor.name, input.actor.telegramId)} 封存`,
-    "這些紀錄每人都已結清。封存的紀錄不能再修改，換算金額固定在封存當時的匯率。",
-  ].join("\n");
+export function formatArchivedNotice(input: { actor: Actor; name: string; count: number }): string {
+  return `${mention(input.actor.name, input.actor.telegramId)} 封存了 <b>${input.count} 筆</b>：${escapeHtml(input.name)}`;
 }
 
 /** 「小美 把「東京 2026（03/13）」併進「東京 2026（03/01–03/12）」」 over the merged archive's size and period. */
