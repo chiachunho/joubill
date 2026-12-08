@@ -147,7 +147,7 @@ A **group-level** role (Settle Up's read-only vs edit) is the sane way to add re
 
 #### Bot wording
 
-Every message the bot sends is kept short; the full explanation lives on the help site, and each message is one tap from it. The rules, from the bot wording review that PR #166 applied:
+The owner's standing requirement (2026-11-09, the bot wording review that PR #166 applied): bot replies must be **clear, but not so wordy that they take over the chat**, since Telegram has no font sizes, only bold (「清楚明瞭的，但字不要太多佔版面，尤其 telegram 不支援 font-size 只有粗體」). The full explanation lives on the help site, one tap away. The rules from that review:
 
 1. **The first line is bold and says what this is and how much** (`<b>晚餐</b>　小明 付 <b>NT$600</b>`). Telegram has no font sizes, so bold is the heading.
 2. **The result first, then the next step, and only one path.** Alternatives go on the help site, not into the message.
