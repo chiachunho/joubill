@@ -1,6 +1,6 @@
 # Home screen and push (`public/sw.js`, `src/lib/pwa.ts`, `src/lib/push*.ts`, issue #67)
 
-Moved out of `CLAUDE.md`, which keeps a short list of the rules that are easiest to break and links here. When the behaviour changes, update both.
+The short list of rules that are easiest to break is in `.claude/rules/push-exports.md`, which links here. When the behaviour changes, update both.
 
 The Web App can be added to a phone's home screen and send push notifications. The Mini App does neither: Telegram's webview can't, and the chat already tells those users what changed, so every piece of UI here comes through a `Platform` slot that the Mini App fills with nothing (`DeviceSettings`, `GroupPrompt`, `GroupNotificationSetting`).
 
