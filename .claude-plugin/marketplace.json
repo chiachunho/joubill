@@ -7,8 +7,8 @@
     {
       "name": "joubill",
       "source": "./plugin",
-      "description": "Record and check shared expenses in Splitbill (揪帳) from Claude Code."
+      "description": "Record and check shared expenses in Joubill (揪帳) from Claude Code."
     }
   ],
-  "description": "Claude Code plugins for Splitbill (揪帳)"
+  "description": "Claude Code plugins for Joubill (揪帳)"
 }

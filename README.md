@@ -73,8 +73,8 @@ Both show the same data. The full user guide (in Traditional Chinese) is at
 ## Claude Code plugin
 
 Let Claude Code record and check expenses over MCP. Create a personal access token under
-Settings > Linked applications, then start Claude Code with `SPLITBILL_URL` (your deployment, no
-trailing slash) and `SPLITBILL_TOKEN` set, and run:
+Settings > Linked applications, then start Claude Code with `JOUBILL_URL` (your deployment, no
+trailing slash) and `JOUBILL_TOKEN` set, and run:
 
 ```
 /plugin marketplace add chiachunho/joubill

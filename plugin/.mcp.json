@@ -2,9 +2,9 @@
   "mcpServers": {
     "joubill": {
       "type": "http",
-      "url": "${SPLITBILL_URL}/api/mcp",
+      "url": "${JOUBILL_URL}/api/mcp",
       "headers": {
-        "Authorization": "Bearer ${SPLITBILL_TOKEN}"
+        "Authorization": "Bearer ${JOUBILL_TOKEN}"
       }
     }
   }

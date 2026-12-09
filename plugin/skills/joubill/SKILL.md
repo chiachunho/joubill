@@ -1,9 +1,9 @@
 ---
 name: joubill
-description: Record or look up shared expenses, settlements, balances and receipts in Splitbill (揪帳). Use when the user wants to log who paid for something, split a bill or a receipt, record a repayment, or ask who owes whom.
+description: Record or look up shared expenses, settlements, balances and receipts in Joubill (揪帳). Use when the user wants to log who paid for something, split a bill or a receipt, record a repayment, or ask who owes whom.
 ---
 
-# Splitbill
+# Joubill
 
 The `joubill` MCP server does the work; its own instructions describe the workflow and are sent to you
 on connect, so follow those rather than anything repeated here. This skill only says when to reach for it.
@@ -22,6 +22,6 @@ Use it when the user:
 Always preview a write with `dryRun: true` and wait for the user's yes before saving. If the preview
 lists `newRates`, tell the user the exchange rate the group will start using for that currency.
 
-If the tools are missing or answer 401, the connection is not set up: the user needs `SPLITBILL_URL`
-(their deployment's address, no trailing slash) and `SPLITBILL_TOKEN` (a personal access token from
+If the tools are missing or answer 401, the connection is not set up: the user needs `JOUBILL_URL`
+(their deployment's address, no trailing slash) and `JOUBILL_TOKEN` (a personal access token from
 Settings > Linked applications) in the environment Claude Code starts in.
