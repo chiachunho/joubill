@@ -91,7 +91,7 @@ pnpm test
 
 E2E 是對已部署的網站跑，不是本機伺服器（`pnpm e2e`，需要 `E2E_BASE_URL` 和
 `E2E_DATABASE_URL`）；CI 會在每個非草稿 PR 上，對本機 `next start` 與一次性的 Neon 分支跑。詳見
-[CLAUDE.md](../CLAUDE.md) 的 "Testing"。
+[`.claude/rules/testing.md`](../.claude/rules/testing.md)。
 
 ## 貢獻
 

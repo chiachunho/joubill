@@ -89,7 +89,8 @@ Neon Postgres database.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): local setup, scripts and tests
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): deploying to Vercel with a custom
   domain
-- [CLAUDE.md](CLAUDE.md) and [docs/architecture/](docs/architecture/): how the
+- [CLAUDE.md](CLAUDE.md), [.claude/rules/](.claude/rules/) and
+  [docs/architecture/](docs/architecture/): how the
   code is organised and why
 
 ## License

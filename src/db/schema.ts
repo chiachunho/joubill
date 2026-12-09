@@ -484,7 +484,7 @@ export const groupInvites = pgTable(
  * Who changed which record, when, and what it looked like before and after.
  *
  * This is the accounting that replaces the per-record owner lock: any group
- * member may edit any record (see CLAUDE.md, "Who may edit or delete a
+ * member may edit any record (see .claude/rules/records.md, "Who may edit or delete a
  * record"), so a change has to be attributable after the fact.
  *
  * **`recordId` deliberately has no foreign key.** `ON DELETE CASCADE` would

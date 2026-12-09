@@ -92,7 +92,7 @@ pnpm test
 
 E2E runs against a deployed site, not a local server (`pnpm e2e` with
 `E2E_BASE_URL` and `E2E_DATABASE_URL`); CI runs it on every non-draft pull request against a local `next start` and a throwaway Neon branch. See
-"Testing" in [CLAUDE.md](../CLAUDE.md).
+[`.claude/rules/testing.md`](../.claude/rules/testing.md).
 
 ## Contributing
 
