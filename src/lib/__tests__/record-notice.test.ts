@@ -100,9 +100,10 @@ describe("formatSettlementNotice", () => {
 });
 
 describe("formatSettlementNotice 備註", () => {
-  it("puts the note on its own line, escaped", () => {
-    const lines = formatSettlementNotice(settlement({ note: "末五碼 <12345>" })).split("\n");
-    expect(lines[2]).toBe("✎ 末五碼 &lt;12345&gt;");
+  it("marks the note with ✎ on the first line and never writes it out", () => {
+    const text = formatSettlementNotice(settlement({ note: "末五碼 <12345>" }));
+    expect(text.split("\n")[0]).toBe("💸 <b>還款　NT$1,200</b> ✎");
+    expect(text).not.toContain("12345");
   });
 });
 
