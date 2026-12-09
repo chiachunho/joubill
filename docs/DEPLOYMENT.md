@@ -75,7 +75,7 @@ both **Production** and **Preview**):
 Receipt photos live on Telegram's own servers; the bot needs a private channel
 as a store:
 
-1. In Telegram, create a **private channel** (any name, e.g. "SplitBill Storage").
+1. In Telegram, create a **private channel** (any name, e.g. "Joubill Storage").
 2. Add the bot to the channel as an **Admin**, with only the "Post Messages" permission.
 3. Get the channel `chat_id` (a large negative number like `-1001234567890`):
    - Send a message to the channel, then forward it to `@userinfobot`; it replies `Forwarded from chat #XXXXXXXXXX`.
@@ -241,7 +241,7 @@ Opening the Mini App inside a group uses the BotFather-registered direct-link
 **Mini App (inside Telegram)**
 
 - Check the `getWebhookInfo` printed in step 8: `url` is the custom domain, `last_error_message` should be empty.
-- Add the bot to a Telegram group → `/start` → tap "Open Splitbill" → the Mini App loads and shows data.
+- Add the bot to a Telegram group → `/start` → tap "開啟揪帳" → the Mini App loads and shows data.
 - Try `/add 100 lunch @someone` → the Mini App balance updates.
 - Try sending a photo with the caption `/add 50 receipt test` → the bot replies with the expense message.
 - Tap the "Upload receipt" button after `/add` → the bot sends a ForceReply → reply with a photo → the bot replies 👍.

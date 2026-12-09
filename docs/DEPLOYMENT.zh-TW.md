@@ -66,7 +66,7 @@ Project → **Settings → Environment Variables**,以下所有變數都加（En
 
 收據照片存在 Telegram 自己的伺服器,bot 需要一個私有頻道當倉庫:
 
-1. 在 Telegram 建立一個**私有頻道**（名稱隨意,例如「SplitBill Storage」）
+1. 在 Telegram 建立一個**私有頻道**（名稱隨意,例如「Joubill Storage」）
 2. 將 bot 加進頻道,設為 **Admin**,只需勾選 "Post Messages" 權限
 3. 取得頻道的 `chat_id`（大負數,格式如 `-1001234567890`）:
    - 傳一則訊息到頻道,然後 forward 給 `@userinfobot`,它會回覆 `Forwarded from chat #XXXXXXXXXX`
@@ -173,7 +173,7 @@ pnpm bot:set-webhook https://joubill.example.com
 **Mini App（Telegram 內）**
 
 - 終端機看步驟 8 印出的 `getWebhookInfo`:`url` 是自訂網域、`last_error_message` 應為空。
-- 把 bot 拉進一個 Telegram 群組 → `/start` → 點「開啟 Splitbill」→ Mini App 正常載入、看得到資料。
+- 把 bot 拉進一個 Telegram 群組 → `/start` → 點「開啟揪帳」→ Mini App 正常載入、看得到資料。
 - 試 `/add 100 午餐 @someone` → Mini App 餘額有更新。
 - 試傳一張照片並在 caption 輸入 `/add 50 收據測試` → bot 回覆支出訊息。
 - 點 `/add` 後的「上傳收據」按鈕 → bot 發 ForceReply → 回覆並附照片 → bot 回 👍。
