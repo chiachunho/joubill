@@ -1,6 +1,6 @@
 import { labelUser, type Profile } from "@/lib/label";
 import { fmtGrouped, formatMoney } from "@/lib/money";
-import { formatNoteLine } from "@/lib/record-notice";
+import { noteMark } from "@/lib/record-notice";
 import { escapeHtml, mention } from "@/lib/telegram-html";
 
 /**
@@ -8,10 +8,9 @@ import { escapeHtml, mention } from "@/lib/telegram-html";
  * is unit-tested and the same lines can be reused wherever an expense is summarised
  * (the card in the group, the private-chat confirmation).
  *
- *   <b>晚餐</b>　小明 付 <b>NT$600</b>
+ *   <b>晚餐</b> ✎　小明 付 <b>NT$600</b>    (✎ only when it has a 備註)
  *   ・小明 NT$200
  *   ・阿華 NT$200
- *   ✎ 小明點了兩杯          (only when it has a 備註)
  *
  * One person per line, because a long name squeezed into "A、B、C 各 NT$200" wraps into
  * something unreadable. With several payers each line says what that person paid and
@@ -22,7 +21,7 @@ export type CardPerson = Profile & { id: number; telegramId: number | null };
 
 export type ExpenseCardInput = {
   description: string | null;
-  /** 備註, shown on its own line under the people. */
+  /** 備註: only marked with ✎ after the description, never written out (see `noteMark`). */
   note?: string | null;
   amount: number;
   currency: string;
@@ -40,13 +39,14 @@ function weightOf(weight: number): string {
   return weight !== 1 ? ` ×${fmtGrouped(weight)}` : "";
 }
 
-/** `<b>晚餐</b>　小明 付 <b>NT$600</b>（≈ ¥2,800）` */
+/** `<b>晚餐</b> ✎　小明 付 <b>NT$600</b>（≈ ¥2,800）` */
 export function cardHeadline(e: ExpenseCardInput): string {
   const who = e.payers.length > 0 ? e.payers.map((p) => name(p.user)).join("、") : "?";
   const money = `<b>${formatMoney(e.amount, e.currency)}</b>`;
   const fx = e.converted ? `（≈ ${formatMoney(e.converted.amount, e.converted.currency)}）` : "";
-  const desc = e.description ? `<b>${escapeHtml(e.description)}</b>　` : "";
-  return `${desc}${who} 付 ${money}${fx}`;
+  const mark = noteMark(e.note);
+  const desc = e.description ? `<b>${escapeHtml(e.description)}</b>${mark}　` : "";
+  return `${desc}${who} 付 ${money}${fx}${e.description ? "" : mark}`;
 }
 
 /** The per-person lines under the headline. */
@@ -77,6 +77,5 @@ export function cardPeopleLines(e: ExpenseCardInput): string[] {
 }
 
 export function cardBody(e: ExpenseCardInput): string[] {
-  const note = formatNoteLine(e.note);
-  return [cardHeadline(e), ...cardPeopleLines(e), ...(note ? [note] : [])];
+  return [cardHeadline(e), ...cardPeopleLines(e)];
 }

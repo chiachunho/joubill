@@ -80,9 +80,14 @@ export function formatMcpLine(creator: Profile | null, via: string): string {
   return `✦ ${by}${escapeHtml(viaText(via))} 記錄`;
 }
 
-/** `✎ 小明點了兩杯`: a record's 備註 under its card or notice, or null when it has none. */
-export function formatNoteLine(note: string | null | undefined): string | null {
-  return note ? `✎ ${escapeHtml(note)}` : null;
+/**
+ * The mark a record's card or notice carries when it has a 備註: a bare ✎ right after the
+ * description (or at the end of the first line when there is none), like the list row's
+ * pencil in the App. The note itself is never written into the chat, by decision: it can be
+ * 1,000 characters, and a card is meant to stay a few lines. It is read in the App.
+ */
+export function noteMark(note: string | null | undefined): string {
+  return note ? " ✎" : "";
 }
 
 /**
@@ -100,10 +105,8 @@ export function formatSettlementNotice(
 ): string {
   const from = record.payers[0]?.user;
   const to = record.splits[0]?.user;
-  const lines = [`💸 <b>還款　${money(record)}</b>`];
+  const lines = [`💸 <b>還款　${money(record)}</b>${noteMark(record.note)}`];
   if (from && to) lines.push(`${nameOf(from)} → ${nameOf(to)}`);
-  const note = formatNoteLine(record.note);
-  if (note) lines.push(note);
   if (mcp) lines.push(formatMcpLine(mcp.creator, mcp.via));
   return lines.join("\n");
 }
@@ -122,13 +125,12 @@ export function formatRefundNotice(
   mcp?: { creator: Profile | null; via: string } | null,
 ): string {
   const to = record.splits[0]?.user;
-  const desc = record.description ? `<b>${escapeHtml(record.description)}</b>　` : "";
+  const mark = noteMark(record.note);
+  const desc = record.description ? `<b>${escapeHtml(record.description)}</b>${mark}　` : "";
   const who = to ? `${nameOf(to)} 收到 ` : "";
-  const lines = [`${desc}${who}<b>${money(record)}</b>`];
+  const lines = [`${desc}${who}<b>${money(record)}</b>${record.description ? "" : mark}`];
   for (const p of record.payers)
     lines.push(`・${nameOf(p.user)} ${formatMoney(p.amount, record.currency)}`);
-  const note = formatNoteLine(record.note);
-  if (note) lines.push(note);
   if (mcp) lines.push(formatMcpLine(mcp.creator, mcp.via));
   return lines.join("\n");
 }

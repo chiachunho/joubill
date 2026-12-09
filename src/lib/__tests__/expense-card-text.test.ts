@@ -41,10 +41,18 @@ describe("cardBody", () => {
     ]);
   });
 
-  it("ends with the 備註 when there is one, escaped", () => {
+  it("marks a 備註 with ✎ after the description and never writes the note out", () => {
     const lines = cardBody(expense({ note: "小明 <兩杯>" }));
-    expect(lines.at(-1)).toBe("✎ 小明 &lt;兩杯&gt;");
-    expect(cardBody(expense({ note: null })).at(-1)).toBe("・Amy NT$200");
+    expect(lines[0]).toBe("<b>晚餐</b> ✎　小明 付 <b>NT$600</b>");
+    expect(lines.join("\n")).not.toContain("兩杯");
+    expect(lines).toHaveLength(4);
+    expect(cardBody(expense({ note: null }))[0]).toBe("<b>晚餐</b>　小明 付 <b>NT$600</b>");
+  });
+
+  it("puts the ✎ at the end of the headline when there is no description", () => {
+    expect(cardBody(expense({ description: null, note: "兩杯" }))[0]).toBe(
+      "小明 付 <b>NT$600</b> ✎",
+    );
   });
 
   it("leaves the description out when there is none", () => {
