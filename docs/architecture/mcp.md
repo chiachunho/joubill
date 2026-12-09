@@ -238,7 +238,7 @@ Records entered before the feature, or by a person, show nothing.
 ## Claude Code plugin (issue #153)
 
 `plugin/` is a one-plugin marketplace entry (`.claude-plugin/marketplace.json` at the repo root points
-at it): an `.mcp.json` with an http server at `${SPLITBILL_URL}/api/mcp` and `Bearer ${SPLITBILL_TOKEN}`,
+at it): an `.mcp.json` with an http server at `${JOUBILL_URL}/api/mcp` and `Bearer ${JOUBILL_TOKEN}`,
 and one thin skill. The address and token come from the environment, so nothing deployment-specific is
 committed. The skill says only _when_ to use the server; the working method is `MCP_INSTRUCTIONS`, which
 every client already receives, and a copy here would drift. `claude-plugin.test.ts` pins the shape;

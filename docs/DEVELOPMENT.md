@@ -27,7 +27,7 @@ The package manager is **pnpm**; Node is pinned to 24.x (`.nvmrc`).
 2. Register a direct-link Mini App (so it opens inside groups too):
    ```
    @BotFather → /newapp → pick your bot
-     - Title: Splitbill
+     - Title: Joubill
      - Description: Group expense splitting
      - Photo: any 640x360
      - Web App URL: https://<your-public-url>/mini

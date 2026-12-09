@@ -26,8 +26,8 @@ describe("Claude Code plugin", () => {
   it("points an http server at the MCP path, with the address and token from the environment", () => {
     const server = json(path.join(entry.source, ".mcp.json")).mcpServers.joubill;
     expect(server.type).toBe("http");
-    expect(server.url).toBe(`\${SPLITBILL_URL}${MCP_PATH}`);
-    expect(server.headers.Authorization).toBe("Bearer ${SPLITBILL_TOKEN}");
+    expect(server.url).toBe(`\${JOUBILL_URL}${MCP_PATH}`);
+    expect(server.headers.Authorization).toBe("Bearer ${JOUBILL_TOKEN}");
     // A literal token or host would be committed with the repo.
     expect(JSON.stringify(server)).not.toMatch(/sbk_|https?:\/\//);
   });

@@ -27,7 +27,7 @@ Mini App（`/mini`）、瀏覽器網頁版（`/app`）、REST API（`/api`）和
 2. 註冊 direct-link Mini App（讓群組裡也能開啟）：
    ```
    @BotFather → /newapp → 選你的 bot
-     - Title: Splitbill
+     - Title: Joubill
      - Description: 群組分帳
      - Photo: 任意 640x360
      - Web App URL: https://<你的對外網址>/mini
