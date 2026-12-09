@@ -1,6 +1,6 @@
 # CSV and beancount exports
 
-Moved out of `CLAUDE.md`, which keeps a short list of the rules that are easiest to break and links here. When the behaviour changes, update both.
+The short list of rules that are easiest to break is in `.claude/rules/push-exports.md`, which links here. When the behaviour changes, update both.
 
 ## CSV 匯出 (`src/lib/csv.ts` + `src/lib/export.ts`)
 

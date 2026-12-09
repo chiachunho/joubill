@@ -1,6 +1,6 @@
 # Web auth: linking, display names, avatars and account merging
 
-Moved out of `CLAUDE.md`, which keeps a short list of the rules that are easiest to break and links here. When the behaviour changes, update both.
+The short list of rules that are easiest to break is in `.claude/rules/auth.md`, which links here. When the behaviour changes, update both.
 
 **Email auto-linking is on for GitHub and Google only, and deliberately off for LINE.** LINE's email is a separate permission the user may refuse and LINE does not promise it is verified, so matching on it would let anyone take over an account by registering its address. Telegram has no email at all, so a Telegram user who signs in with Google/LINE gets a **new, empty user** unless they link first. A person who already did that has two real accounts, which only an account merge (below) can join.
 

@@ -1,8 +1,8 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for Claude Code in this repository. This file holds what every session needs. Rules for one area live in `.claude/rules/*.md` and load when you read or edit a file in that area (see "Area rules" at the end). Long design write-ups live in `docs/architecture/*.md`.
 
-> **Maintenance rule:** When implementing a feature that changes architecture, env vars, DB schema, or testing conventions, update this file in the same PR/commit. Feature design that is too detailed for this file lives in `docs/architecture/*.md`; when a change touches one of those features, update that file too and keep the short rule list here in step. Also check whether the public help site (`src/app/help/**`, see "Help site" below) needs updating — it describes user-visible behaviour, so a changed bot reply, button label, form field, or permission goes stale there silently if not updated in the same commit.
+> **Maintenance rule:** a change to architecture, env vars, DB schema or testing conventions updates the matching rule file in the same PR (this file only when the rule is cross-cutting), and `docs/architecture/*.md` too when it covers that feature. A change to anything a user sees (bot reply, button label, form field, permission) also updates the help site, `src/app/help/**`, which otherwise goes stale silently.
 
 ## Commands
 
@@ -10,684 +10,119 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 pnpm dev            # Next.js dev server on http://localhost:3000
 pnpm build          # Production build
 pnpm typecheck      # tsc --noEmit
-pnpm lint           # ESLint (flat config, eslint.config.mjs); also import order (simple-import-sort; `--fix` sorts), type-aware promise rules and `import-x/no-cycle`
+pnpm lint           # ESLint: also import order (`--fix` sorts), promise rules, import-x/no-cycle, design/tokens
 pnpm format         # Prettier (writes)
-pnpm format:check   # Prettier (read-only; what PR check runs — keep the tree formatted)
+pnpm format:check   # Prettier (read-only; what the PR check runs)
 
-pnpm test           # Run all tests once (vitest)
-pnpm test:watch     # Vitest watch mode
-pnpm e2e            # Playwright E2E against $E2E_BASE_URL (see Testing)
-# Run a single test file:
-pnpm vitest run src/lib/__tests__/settlement.test.ts
+pnpm test           # Vitest, all tests once
+pnpm vitest run src/lib/__tests__/settlement.test.ts   # one file
+pnpm e2e            # Playwright against $E2E_BASE_URL (.claude/rules/testing.md)
 
-pnpm db:migrate     # Apply pending data migrations from migrations/ (recorded in schema_migrations)
-pnpm db:push        # Sync Drizzle schema to Neon (no migration files)
-pnpm db:generate    # Generate migration SQL (not normally needed)
-pnpm db:studio      # Drizzle Studio GUI
-pnpm bot:set-webhook    # tsx scripts/set-webhook.ts <https-domain>
-pnpm bot:set-commands   # tsx scripts/set-commands.ts (register the bot's slash-command menu)
-pnpm check:page-pairs   # warn when a diff edits one Mini App / Web App page copy and not the other (advisory; vs origin/dev by default)
-
-# One-time data migrations:
-pnpm tsx scripts/migrate-payers.ts       # (run BEFORE db:push) populate expense_payers from expenses.payer_id
-pnpm tsx scripts/migrate-settlements.ts  # (run BEFORE db:push) fold settlements into expenses(type='settlement'), then db:push drops the table
-pnpm db:migrate-identities               # (run AFTER db:push) backfill auth_identities from users.telegramId
+pnpm db:migrate     # Apply pending migrations/ files (recorded in schema_migrations)
+pnpm db:push        # Sync the Drizzle schema to Neon
+pnpm db:studio      # Drizzle Studio
+pnpm check:page-pairs   # Warn when a diff edits one Mini App / Web App page copy and not the other
 ```
 
-Package manager is **pnpm**. Do not use npm or yarn.
+The package manager is **pnpm**; never npm or yarn. `db:migrate`, `db:push` and the bot's webhook and command menu run in the Vercel build, not by hand.
 
 ## Architecture
 
-A single Next.js 15 (App Router) app serves six concerns simultaneously:
+One Next.js 15 (App Router) app serves six things:
 
-1. **Telegram Bot** — grammY webhook at `POST /api/telegram`
-2. **Mini App frontend** — React pages at `/mini/**` (Telegram-embedded, `initData` auth)
-3. **Web App frontend** — React pages at `/app/**` (standalone browser, Auth.js session-cookie auth) + `/login`
-4. **REST API** — Next.js route handlers at `/api/**` (shared by both frontends)
-5. **Help site** — public MDX pages at `/help/**` (no auth)
-6. **MCP server** — `POST /api/mcp` for AI assistants (bearer-token auth; see "MCP server" below)
+1. **Telegram bot**: grammY webhook at `POST /api/telegram` (`src/bot/`).
+2. **Mini App**: `/mini/**`, inside Telegram, `initData` auth.
+3. **Web App**: `/app/**` and `/login`, in a browser, Auth.js session cookie.
+4. **REST API**: `/api/**`, shared by both front ends.
+5. **Help site**: public MDX at `/help/**`.
+6. **MCP server**: `POST /api/mcp` for AI assistants, bearer tokens.
 
-The Mini App and Web App share the same **lower-level building blocks** — `src/components/**`, `src/lib/**`, and the `/api/**` route handlers — and differ only in how auth/context is supplied (see API Auth and Web Auth below). **The top-level page bodies are shared too**, in `src/components/pages/**`. Each route's `src/app/mini/**/page.tsx` and `src/app/app/**/page.tsx` is a thin wrapper that passes in a `Platform`. The type is `src/components/pages/platform.ts`; each app implements it in its own module (`platform.mini.tsx`, `platform.web.tsx`), and a wrapper imports only its own, so a route's bundle never carries the other app's fetchers or Telegram code. The `Platform` holds everything that legitimately differs between the apps: the base path for links, the authenticated raw request, the viewer's self-photo hook, and the platform's chrome (header leading control, back navigation, the group-list header, the help row, the sign-out section, and where an unauthenticated viewer is sent, which a body acts on through `useLoginRedirect`: a 401 sends the web to `/login?next=…` and shows the Mini App its error; what counts as a 401 and where it leads live once in `src/lib/auth-redirect.ts`, used by both `useLoginRedirect` and the Web App's store-wide 401 handler). Platform differences belong in that object, so a change to a shared body reaches both apps by construction. `pnpm check:page-pairs` flags a diff that touched one copy and not the other; the `page-pairs` job in `pr-check.yml` posts the same result as an advisory PR comment (it never fails the check, since some one-sided edits are intentional). The pairs are derived from the path, so a new page needs no entry anywhere. Shared, testable logic should live in `src/lib/**` and be imported by both (see `src/lib/expense-view.ts`).
+**The two front ends share their page bodies** (`src/components/pages/**`). Each `src/app/mini/**/page.tsx` and `src/app/app/**/page.tsx` is a thin wrapper that passes a `Platform` (`src/components/pages/platform.ts`, implemented in `platform.mini.tsx` / `platform.web.tsx`). Everything that legitimately differs between the apps (base path, raw request, chrome, where a signed-out viewer goes) belongs in that object, so a change to a body reaches both apps. A UI change is never made in only one of them; `pnpm check:page-pairs` and the advisory `page-pairs` PR comment flag one-sided edits of the files that are still per-app (`layout.tsx`, `loading.tsx`).
+
+Stack: Drizzle on Neon Postgres, RTK Query on the client (`src/store/api.ts` is the only client data layer), Tailwind v4 + shadcn/ui, Vitest and Playwright, Node 24.x, deployed on Vercel.
 
 ### What to share, and what to leave duplicated
 
-**The test is not "is this written twice" — it is "when the copies drift, does anything fail loudly?"** Duplication that breaks a build or a test can wait; duplication that quietly produces a wrong result is what earns a shared module. Everything currently shared was collapsed for that reason, and each case names its own silent failure:
+**The test is not "is this written twice" but "when the copies drift, does anything fail loudly?"** Duplication that breaks a build or a test can wait; duplication that quietly produces a wrong result gets a shared module:
 
-- **Both ends of a wire contract belong in the same file.** `src/lib/deep-link.ts` builds _and_ parses the `startapp` payload. When it was six builders and one parser, a mismatch didn't throw — the deep link just landed on the group list and nobody noticed for weeks. Anything with a producer and a consumer that must agree (a URL payload, a `callback_data` shape, a stored format) goes in one module, round-trip tested against itself rather than against hand-written strings.
-- **A query shape whose omission degrades output instead of erroring.** `USER_COLUMNS` (`src/bot/profiles.ts`) exists because a select that forgets `telegramId` still succeeds — it just renders every mention as plain text.
-- **One thing rendered by two renderers.** An expense card and a settlement notice draw the same App 編輯 / ⊗ 刪除 buttons, so `BTN` (`src/lib/buttons.ts`) owns the wording. Prose that _names_ a button interpolates the same constant, so `/help` can't start describing a button that was renamed.
+- **Both ends of a wire contract live in one file** and are round-trip tested against each other: a URL payload, a `callback_data` shape, a stored format (`src/lib/deep-link.ts`, `src/lib/expense-filter.ts`). Six builders and one parser once sent deep links to the group list for weeks without an error.
+- **A query shape whose omission degrades output instead of failing** (`USER_COLUMNS`, `src/bot/profiles.ts`).
+- **One thing drawn by two renderers** (button labels in `BTN`, `src/lib/buttons.ts`; prose that names a button interpolates it).
 
-**Leave it duplicated when sharing would cost more than the drift.** Three standing examples:
+Leave it duplicated when sharing costs more than drift: the per-app `layout.tsx` / `loading.tsx`, a toast with a single caller (kept next to its condition), and code that only looks alike today. Shared code goes in `src/lib/**` when the bot and the API or a front end both need it (keep it pure and unit-tested), in `src/bot/**` when only the bot does. `src/lib` may import a dependency-free leaf from `src/bot`, never anything that forms a cycle (`import-x/no-cycle` fails lint).
 
-- The per-app files that are not page wrappers: the two `layout.tsx` files and the per-route `loading.tsx` skeletons. The layouts mount different providers (the Mini App loads the Telegram script and `TelegramApp`; the Web App mounts `AuthProvider mode="web"` with `WebStoreProvider`), so they cannot be one file. Each `loading.tsx` is a one-line render of a skeleton that already lives in `src/components/mini/skeletons.tsx`. The route-to-skeleton mapping is per-route content, and Next.js needs one `loading.tsx` per route segment, so sharing would remove no files. Drift there shows as a briefly wrong placeholder, not a wrong result. A change to one of these goes into both copies, and `pnpm check:page-pairs` warns when only one side changes.
-- A callback toast with a **single** caller stays inline next to the condition it describes. `TOAST` in `src/lib/buttons.ts` only holds the ones with two or more callers; a message you have to open another file to read is worse than a repeated one.
-- Not every repeated block is the same idea. Two functions that happen to look alike today, for unrelated reasons, will need to diverge tomorrow — and un-sharing is harder than sharing.
+## Rules that cut across areas
 
-**Where it goes:** `src/lib/**` when the bot _and_ the API or a frontend both need it (that also keeps it pure and unit-testable — see `src/lib/expense-view.ts`, `src/lib/record-notice.ts`); `src/bot/**` when only the bot does. `src/lib` may import a leaf module from `src/bot` (`notify.ts` renders the expense card), but keep those leaves dependency-free so it never becomes a cycle.
+Each of these fails silently when broken. Details are in the rule file named.
 
-**Route ids go through `requireId`** (`src/lib/route-params.ts`): a route segment or query id is read with `requireId(raw, "group id")`, which throws a `BadRequestError` (`src/lib/auth/errors.ts`) that `withAuth` answers as `400 invalid <label>`. It accepts only plain positive int4 digits; the `Number(x)` + `Number.isFinite` it replaced let `""`, `"1.5"` and ids past int4 through to Postgres. A new route that takes an id uses it instead of parsing by hand.
+- **Permission is group membership, nothing else.** Any member may edit or delete any record; `assertGroupMember` is the whole check, and there is no admin role. Attribution, the chat tombstone and the audit log replace an owner lock. Don't add one back (`records.md`).
+- **Settlements and refunds are `expenses` rows** (`type = 'settlement' | 'refund'`), so balance, FX and settle-up need no branches. Kind wording comes from `recordKind`, never `type === "settlement" ? … : 支出` (`database.md`, `records.md`).
+- **Record writes go through `src/lib/records/`**, and every create, edit or delete goes through `logCreated` / `logUpdated` / `logDeleted`, which write the audit log, keep the record's one chat message in sync and send push. Never split those apart (`records.md`).
+- **A group's chat is read only through `src/lib/chat.ts`**, never `chat_type` / `chat_id` directly; **queries of `expenses` by group go through `src/lib/ledger.ts`**; **sends into a group chat go through `sendToGroupChat`** (`database.md`, `chat-notices.md`).
+- **Names go through `displayName()`, amounts through `formatMoney`** (symbol + amount, never `1,200 TWD`), and both are checked by tests (`auth.md`, `bot.md`).
+- **A record's date is a `YYYY-MM-DD` string with no zone.** Never derive one with `toISOString().slice(0, 10)`; helpers are in `src/lib/day.ts` (`database.md`).
+- **Every conversion goes through `resolveRate` with a `GroupRateContext`**, and every path that can bring a new currency into a group calls `ensureGroupRate` (`money.md`).
+- **Route handlers** wrap in `withAuth`, read ids with `requireId` (`src/lib/route-params.ts`, never `Number(x)`), check membership before any query, and export `runtime = "nodejs"` and `dynamic = "force-dynamic"`. `route-guards.test.ts` checks the last two points across the tree.
+- **A new column referencing `users.id`** is moved in `mergeAccounts`, or in `repointUserReferences` when it doesn't cascade (`auth.md`).
+- **Migrations run while the previous release still serves traffic**: each is idempotent and works with old and new code; add in one release, drop in a later one (`database.md`).
+- **Renames:** fields of the public REST API and MCP keep the old name alongside the new one for three months (as `legacy-currency.ts` does). Internal names (code identifiers, the repo, the plugin) can be renamed outright, since there are few users.
+- **Don't guard against what nobody does** (for example, someone running `db:push` by hand against production).
 
-### Bot (`src/bot/`)
+## How the owner wants work done
 
-`src/bot/index.ts` exports a lazy singleton `getBot()` — the bot instance is not created until the first webhook hit, so `TELEGRAM_BOT_TOKEN` doesn't need to exist at build time. Middleware runs in registration order: `chatMigration` → `registerUser` → `trackMembership` → commands.
+These come from the owner's own words across past sessions.
 
-Two middleware layers auto-populate the DB:
+**Talking to the owner**
 
-- `registerUser` — upserts the `users` row for any message sender
-- `trackMembership` — upserts the `group_members` row
+- Reply in Traditional Chinese. Back facts with a source (`file:line` or a link). Say 不知道 when you don't know. No flattery.
+- Explain decisions plainly. When something can't be done, say so in one line; don't re-explain a limit the owner already knows.
+- When asked for an opinion, give advice and don't change anything.
 
-#### Membership tracking is event-sourced, and cannot be backfilled
+**Before writing code**
 
-The Bot API has **no "list chat members" endpoint** (only `getChatMemberCount`, `getChatAdministrators`, and `getChatMember` for an id you already have), so `group_members` is assembled from whatever events happen to arrive. Four sources, in the order a person is most likely to hit them:
+- For an issue, first give an implementation plan (with a mockup for any UI change, `ui.md`) and say what you will do. Answer the owner's open questions before implementing. When the plan changes, write it back into the issue.
+- Before settling a product rule, check how established apps handle it (Splitwise, Settle Up); the permission model came from that.
+- A new kind of record or record feature works on all three surfaces (bot, App, MCP) and is in the audit log.
+- Work is split by scope: out-of-scope findings become a new issue or sub-issue; each agreed follow-up gets its own PR.
 
-1. `registerUser` — the sender of any group message or callback query the bot actually receives, which under **privacy mode** (BotFather's default) is only slash commands, @mentions of the bot, and replies to the bot's own messages. So this is "anyone who has used the bot", _not_ "anyone who has talked in the group" — turning privacy mode off widens it to every message at the cost of the bot reading all group chat. Explicitly **not** `chat_member` updates: there `ctx.from` is whoever caused a status change, so seating them would add a lurker the moment they leave, or an admin for kicking someone. A spurious `group_members` row silently enlarges every equal split.
-2. `trackMembership` on `new_chat_members` — the service message for someone added after the bot joined.
-3. `trackMembership` on `chat_member` — every member status change, including invite-link joins; registers the _target_, and only on an absent → present transition. **Not delivered by default**: requires `chat_member` in `setWebhook`'s `allowed_updates` (`scripts/set-webhook.ts`) _and_ the bot being a group administrator.
-4. `/join` (`src/bot/commands/join.ts`) and `forwardJoin` — manual, for people none of the above caught. **`/join` means "reply to their message, then type `/join`"** — that is the only form the help text, the usage message and the command menu mention. One person per reply, and privacy mode means it must be the `/join` command carrying the reply; a bare reply to another user never reaches the bot.
+**Before opening a PR**
 
-Two limits worth knowing before trying to "just add everyone":
+- Branch from `dev`; PRs target `dev`. After rebasing onto `dev`, check for design conflicts with what changed there, not only git conflicts, and say what you changed.
+- Run `/code-review high --fix`. Fix every finding, minor ones included; list anything skipped with the reason.
+- `pnpm typecheck`, `lint`, `format:check` and `test` pass, and their results are reported truthfully. Lint has zero warnings: never silence a rule with `warn` or `off`, fix the code. A design rule that can be a lint rule becomes one. After changing dependencies or overrides, run `pnpm lint` and `pnpm audit` again; fix CodeQL alerts. A big lint upgrade is two commits in one PR: upgrade with temporary `warn`, then fix and restore `error`.
+- No one-off investigation scripts in the codebase; delete dead code instead of keeping it.
+- Before saying it is done, check that everything you said you would do is done.
 
-- **Group creation emits no roster.** MTProto's `messageActionChatCreate` carries the initial participant list, but the Bot API flattens it to `Message.group_chat_created = true` and drops the users. Adding the bot while creating the group registers only the creator.
-- **Mentioning can't identify anyone who has a username.** The two mention entity kinds are not equivalent: `text_mention` carries the full `User` object, while `mention` is the bare text `@handle` and there is no username → id lookup. Which one you get is not your choice — Telegram rewrites an @-list pick into a plain `@username` for any account that has one, leaving `text_mention` for the handle-less few. `src/lib/parseMentions.ts` splits them; `/join` still accepts `text_mention` because it costs nothing, but **does not advertise it**, since instructing users to "pick from the @ list" mostly sends them down a path that silently produces the unusable kind.
+**The PR**
 
-**`/join` deliberately does not resolve a typed-out `@handle` at all.** The only available guess is a match against `users.username`, which is neither unique nor live — it refreshes only when its owner next touches the bot — so a handle that has changed hands quietly seats the wrong person, and `getChatMember` can't catch it because the stale account is usually still in the chat. `parseMentions` still returns the handles, but purely so `/join` can tell the sender they did nothing and point at the reply form. Everything `/join` _does_ resolve goes through `getChatMember` before being seated, so it can't put a non-member into balances.
+- Title and commits follow Conventional Commits, in English: `type(scope): imperative description`, lowercase after the colon, no trailing period, ≤72 chars. Types: `feat`, `fix`, `chore`, `ci`, `docs`, `refactor`; the scope names an area (`bot`, `mini`, `deps`). The body carries the why.
+- The description names its issue on its own line: `Closes #N`, `Part of #N` or `No-issue`. Keep the description up to date as the code changes; a UI change includes screenshots of every affected screen.
+- When the PR has merged, don't push to its branch again: start a new branch and PR from the latest `dev`. While a PR is open, fixes for it go on the same branch.
 
-`/add` is a separate case and still accepts `@handle` (`src/lib/parseAdd.ts` → `resolveParticipants` in `src/bot/commands/add.ts`): its lookup is scoped to the group's **existing members** rather than all users, and a miss is a visible error rather than a silent wrong-person insert.
+**Production and releases**
 
-**Anything that seats someone in `group_members` from message content goes through `verifyInChat` (`src/bot/membership.ts`) first** — that's `/join`, and `/add`'s `text_mention` auto-registration. A `text_mention` entity survives copy/paste and forwarding, so it can name a person who was never in the chat, and only `getChatMember` can tell. Presence is three-valued: a transient API failure is indistinguishable from "never a member", so `unknown` does **not** seat.
+- Production is read-only for Claude. Never print or store `DATABASE_URL`; stop and report before any write; before any destructive step, confirm a backup exists and get the owner's go-ahead.
+- Before a change that moves existing balances ships, measure its effect on production: write the query prompt, and the owner runs it in a read-only production session.
+- `dev` → `main` happens only through the release workflow (`.github/workflows/merge-dev-to-main.yml`), which the owner triggers when a stretch of work is done. The semver bump is a manual input; the version lives only in `package.json`.
 
-**`getChatMember` is only trustworthy about other people when the bot is an administrator.** The Bot API guarantees it "for other users if the bot is an administrator in the chat"; a non-admin bot doesn't fail loudly, it can answer `left` for someone who really is a member — a confident wrong answer the call site can't detect. Since admin rights are optional for this bot (see `docs/DEPLOYMENT.md`), **any code that would refuse an action on a negative result must gate on `canVerifyMembership` first**. Both callers do, and both resolve the same way when the answer is untrustworthy: seat the person and rely on the user's intent. `/join`'s sender deliberately replied to someone and typed the command, and `/add`'s job is to record the expense — either signal beats an answer known to be unreliable. The spurious-member risk this guards against needs a copy-pasted or forwarded `text_mention`, which is far rarer than a group that never promoted the bot.
+**The help site** stays simple: when a feature changes, reread every related help page and cut explanations that grew too complex (`help-site.md`).
 
-The reply form is the escape hatch from both limits, and its guards live in `replyTargetUser` (`src/lib/parseMentions.ts`): messages posted on behalf of a chat (anonymous admin, channel) have no personal account behind them and resolve to nothing, while a reply to a forwarded message resolves to the member who posted it here, not the original author.
+## Area rules (`.claude/rules/`)
 
-`src/bot/handlers/chatMigration.ts` follows the chat-id rewrite when a basic group is upgraded to a supergroup (`migrate_to_chat_id` / `migrate_from_chat_id`), repointing `groups.(chat_type, chat_id)` so the existing members and expenses aren't orphaned under the dead id. It **must stay registered before `registerUser`**, which would otherwise upsert an empty duplicate group row under the new id first. When a duplicate does exist, whichever side has no expenses is folded into the other (`absorbGroup` carries over members and rates rather than letting the cascade drop them); if both hold expenses it logs and bails, since merging two real ledgers can't be done safely without a human.
+| File              | Loaded for                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------ |
+| `bot.md`          | `src/bot/**`, `/add` parsing, buttons, deep links, bot wording                                   |
+| `ui.md`           | `src/components/**`, `/mini` and `/app` pages, design system, the owner's UI rules, list filters |
+| `client-data.md`  | `src/store/**`, RTK Query                                                                        |
+| `records.md`      | record writes, permissions, refunds, 備註, archives, audit log                                   |
+| `money.md`        | 結算貨幣, 結算方式, time zone, FX, settle-up, stats                                              |
+| `chat-notices.md` | a record's chat message, 記帳通知發送位置, receipt photos                                        |
+| `database.md`     | `src/db/**`, `migrations/**`, groups, invites, placeholders                                      |
+| `auth.md`         | Mini App and web auth, identities, merging                                                       |
+| `mcp.md`          | MCP server, OAuth, plugin                                                                        |
+| `help-site.md`    | help site, SEO, landing page                                                                     |
+| `push-exports.md` | push notifications, CSV and Beancount exports                                                    |
+| `deployment.md`   | env vars, Vercel, scripts, CI                                                                    |
+| `testing.md`      | unit, component, bot and E2E tests                                                               |
 
-#### `/add` and the expense card
-
-**The text grammar is one line and that's on purpose: `/add <金額> [幣別] [說明] [@人 …]`.** Anything that would need memorising — who splits, per-person shares, changing the currency — is a _button_ on the expense card, not syntax. Don't grow the grammar; add a button.
-
-- `src/lib/parseAdd.ts` — pure, unit-tested. Its job is **forgiveness**, not expressiveness: full-width characters, thousands separators (`1,200`), currency decorations (`$300`, `300元`, `€50`), `k`/`千`/`萬` multipliers and arithmetic (`150+200`, `(300+150)/3`) all parse. The arithmetic evaluator is a hand-written recursive-descent parser — **never `eval`**. Currency codes match `SUPPORTED_CURRENCIES` from `src/lib/zod.ts` and **nothing wider** — the bot must not create a record the Mini App form can't render or save (its `currency` is a `z.enum` over that same constant), and an unknown code makes `getRate` throw, which takes `/balance` and `/settle` down for the whole group. Amounts must end on whitespace, so `3杯咖啡` is rejected rather than read as 3. Error strings are plain text (no HTML) so the bot can echo user input without escaping.
-- `src/bot/expenseCard.ts` — renders the card (text + keyboard) for any `CardMode` (`default` / `adjust` / `who` / `shares` / `currency` / `payer`) and owns split writing. The text itself is the pure `src/lib/expense-card-text.ts` (unit-tested): a headline `<b>說明</b>　誰 付 <b>金額</b>`, then **one person per line** (a long name in "A、B、C 各 200" wraps into something unreadable); with several payers each line reads `・小明 付 NT$3,000，分 NT$1,250`; every amount on the card carries the currency symbol. Panel hints are italic. The headline's `≈` amount converts through `resolveRate` (`cardConverted`), so it is the rate the balance uses: the record's own pin under 合併換算, the group rate under 保留各幣別. 份數 is a ⊖ / ⊕ pair per person (`exp:shrd` / `exp:shri`; the old cycling `exp:shrc` is kept for cards already in chats), because Telegram splits a row evenly and has no button width. `writeSplits` stores `share_type='equal'` when every weight is 1 and `share_type='shares'` + `split_value` otherwise, so the Mini App form round-trips the same input.
-- `src/bot/commands/expensePanel.ts` — the ☰ 調整 callbacks. **The panel keeps no state of its own** — every tap re-reads the expense from the DB and re-renders, so old cards keep working and concurrent taps converge. **Every callback that names an expense id must check it belongs to `ctx.dbGroup`** (`guard()`, plus `del_exp`, `upload_receipt` and the ForceReply replies): callback data is just a string the client sends, so an id on its own would reach across groups. That check is the bot-side counterpart of the REST layer's `assertGroupMember` — it is _not_ an ownership check, see below. `editMessageText` is `.catch()`-ed because re-selecting the current value renders identical output, which Telegram rejects.
-- **`selective` targets nobody on a prompt that replies to the bot's own message** (Telegram only targets @mentioned users and the sender of the replied-to message), so every prompt raised from a callback mentions the requester in its text instead of setting `reply_to_message_id`.
-- 誰分 / 份數 recompute every share from weights, so they are only offered when `panelEditable` — i.e. every split is `equal` or `shares`.
-- 誰付 (`payer` mode, `exp:pay` / `exp:payt`) replaces the sole payer, so it is only offered when `payerEditable` — exactly one `expense_payers` row. Multi-payer expenses keep their per-person contributions and are edited in the App. A Mini-App `exact`/`percent`/`adjustment` split carries per-person intent the panel can't express, so the buttons are hidden and ± 金額 rescales those amounts proportionally rather than flattening them.
-- **A double tap delivers the callback twice.** A button that creates or sends something (a private pick) first claims its message — `deleteMessage` / `editMessageText` succeeding — and stops when that fails, or it runs twice.
-- **grammY's `command()` also matches photo captions**, and `receiptUpload` runs before `addCommand` without calling `next()`, so a captioned `/add` only reaches `receiptUpload`; anything it returns early on is never answered.
-- `src/bot/commands/add.ts` — the command, expense creation (`handleAddParsed`, also used by the photo-caption path in `receiptUpload.ts` and by a private-chat `/add`) and the ForceReply replies. Parse failures reply _with_ a ForceReply prompt so a mistake is one tap from a retry; so does a rejected ± 金額 / 其他… reply.
-
-#### Commands in a private chat
-
-`/add`, `/balance`, `/settle`, `/list`, `/export` and `/app` also work in a private chat with the bot; `/join`, `/link`, `/topic`, `/unlink` and `/timezone` answer `GROUP_ONLY` there (they need the chat itself, or a change there would be invisible to the group). Rules:
-
-- A private chat belongs to no group, so `pickGroup` (`src/bot/groupPicker.ts`) settles which: one group → that group; several → buttons `pick:<kind>:<group id>` (built and parsed in that file), handled in `commands/privatePick.ts`; none → `replyNoGroups` with ⊕ 加到群組. The group queries live in `src/bot/myGroups.ts` so tests can stand them in.
-- **Every button that names a group goes through `groupForButton`**: in a group's chat it must be that chat's group, in a private chat the presser must be a member. That covers the pick buttons, 怎麼還 (`settle:<id>`), ⊗ 刪除 and the forwarded-message join (`fwd_join`), which previously checked nothing about the presser.
-- A private `/add` is parsed before asking, and the picker replies to the command so the pick reads the text back off `reply_to_message` (nothing is stored). The record is created with `logCreated(ctx.api, …)`, so its card goes to the group's chat like an App-made record; the private chat gets "✓ 已記到「X」" plus the card text, with App 編輯 and ⊗ 刪除 but no ☰ 調整 (the panel works out its group from the chat). A delete from there uses `logDeleted(ctx.api, …)` so the group's card becomes the tombstone.
-- A private `/balance` lists the person's own balance in each group (`myBalancesView`), each in that group's currency, never summed, and without the per-currency make-up (by decision; the group's button opens `balanceView`, which has it, and a person in only one group gets that group's `balanceView` straight away). A group's `/balance` under 保留各幣別 puts each person's make-up on a line of its own under them (`byCurrencyText`, read in the direction of 應收 / 應付); under 合併換算 it is unchanged. A private `/export` sends the CSV to the person, not the group.
-- `/list`, `/balance` and `/settle` render through `src/bot/groupViews.ts` for both places, so the two can't drift. `/list` shows repayments as `💸 A → B` (it used to list them as unlabelled expenses).
-
-#### Who may edit or delete a record
-
-**Group membership is the only gate — there is no per-record owner lock, and adding one back is a decision to re-open, not a cleanup.** Any member can edit or delete any expense or settlement in a group they belong to; `assertGroupMember` is the whole check.
-
-The case that decides it is "A recorded 800 as 300 and B is standing right there": with an owner lock B can only ask A to fix it, and A may be asleep, driving, or already out of the group. [Splitwise has taken the same position for over a decade](https://kb.splitwise.com/groups/can-i-prevent-group-members-from-changing-expenses-or-set-permissions) — _anyone involved should be able to correct mistakes and fix errors_ — against steady requests for permissions.
-
-What replaces the lock is **attribution**:
-
-- `expenses.createdBy` is returned by the expense and settlement endpoints — **including the `[expenseId]` / `[settlementId]` detail ones, which is where the edit forms actually read it from** — and the shared `ExpenseForm` / `SettlementForm` render 由 X 記錄 next to the destructive actions. `Initial.createdBy` is deliberately required rather than optional: it shipped optional once and the whole feature silently rendered nothing because only the list endpoints had been updated.
-- Deleting someone else's record names them in the confirm dialog; the bot's ⊗ 刪除 leaves a message saying what went, who recorded it and who removed it, so the chat itself is the audit trail.
-
-- **Every change is logged** (`record_audit_log`), which is what makes "anyone may edit" answerable after the fact rather than just permissive. See "Audit log" below.
-
-A **group-level** role (Settle Up's read-only vs edit) is the sane way to add restriction later if it's ever wanted — permission belonging to a person's standing in the group, not to who typed a given row. Don't reintroduce `createdBy` gating for it.
-
-`group_members.status` (`active` / `inactive`) is unrelated: that controls _who is counted in a split_, not who may change records.
-
-**404 on delete is now an ordinary outcome**, not an anomaly — two people can have the same record open. `deleteErrorMessage` (`src/lib/api-error.ts`) maps a status to a message and must never tell the user to retry something that cannot succeed.
-
-#### Shared bot pieces
-
-The inventory for the bot side of "What to share, and what to leave duplicated" above — each of these was collapsed because its duplicate failed silently, not loudly:
-
-- `src/lib/deep-link.ts` — the `startapp` payload, **built and parsed here**.
-  `groupLink` / `expenseLink` / `settlementLink` produce `group_<chatId>`,
-  `…_exp_<id>` and `…_stl_<id>`; `parseStartParam` reads them back in
-  `src/lib/auth/index.ts`. A builder that drifts from the parser doesn't throw —
-  the link just lands on the group list and nobody notices. Round-trip tested.
-- `src/lib/buttons.ts` — `BTN` (every inline-keyboard label), the button colours,
-  and `TOAST` (only the callback answers with more than one caller). Prose that
-  _names_ a button interpolates `BTN` too, so `/help` can't start describing a
-  button that was renamed. Single-caller toasts stay inline next to their condition.
-  Labels use **monochrome symbols, never colour emoji** (☰ ⊕ ⊗ ± ← ↺ ✓ ✗ □; ☑ carries
-  U+FE0E so it stays monochrome). Build a button with `button(key)` (label + colour)
-  and a picker option with `choice(label, selected, "multi" | "single")`, never a bare
-  label, so a colour can't be forgotten at one call site. Colours (Bot API `style`):
-  red `danger` only for what deletes or detaches (⊗ 刪除, ✗ 解除綁定, ✓ 同意刪除),
-  blue `primary` for 開啟揪帳 / ⊕ 加到群組 and the current choice in a picker; green is
-  never used. `GROUP_ONLY` is the one reply to a group-only command in a private chat.
-- `src/lib/money.ts` — `formatMoney` and `CURRENCY_SYMBOLS` (issue #217): every
-  amount a person reads, in the App, the bot, a push or the audit log, is written
-  as symbol + amount (`NT$1,200`, `¥333.34`, `-US$33.50`), never `1,200 TWD` and
-  never through `toFixed` / `toLocaleString` at the call site. `parseAdd.ts` builds
-  its prefix symbols from the same table, so whatever is shown can be typed back
-  into `/add`; `money.test.ts` round-trips every currency. Machine-readable output
-  (CSV, beancount, MCP, DB writes) keeps codes and plain numbers, and text that
-  names a currency rather than an amount (pickers, 「1 JPY =」) keeps the code.
-- `src/lib/group-delete-notice.ts` — the group-deletion request message, its
-  outcomes and its callback data, shared by `DELETE /api/groups/[id]`, the
-  `delete-request` route and the bot's buttons (the route used to keep its own copy
-  of the wording).
-- `src/bot/profiles.ts` — `USER_COLUMNS` (the select shape every bot query
-  needs, so one can't forget `telegramId` and silently degrade its mentions to
-  plain text) and `loadMentionMap`, shared by `/balance` and `/settle`.
-- `src/bot/awaiting.ts` — the 24 h expiry shared by `add_awaiting` and
-  `receipt_awaiting`.
-
-### Mini App (`src/app/mini/`)
-
-Telegram Mini App accessed via the bot's `web_app` button. All pages are client components that call the REST API through the RTK Query store (see "Client data layer" below), whose requests go through `tmaRawFetch` (`src/lib/tma-fetch.ts`), which attaches `Authorization: tma <initData>`.
-
-**Styling is Tailwind CSS v4 + shadcn/ui** (Radix primitives in `src/components/ui/`). There is no `tailwind.config.ts`: the tokens are the `@theme inline` block in `src/app/globals.css`, and `postcss.config.mjs` loads `@tailwindcss/postcss`; animations come from `tw-animate-css`, and `tailwind-merge` is v3. That `@theme` resets the radius and colour namespaces to `initial`, so a radius or colour outside the design system generates no CSS, and the ESLint rule `design/tokens` (`scripts/eslint-design-tokens.mjs`, reading the same block) fails `pnpm lint` on it and on arbitrary radii, font sizes and literal colours. It checks class contexts (`className`, `cn`/`cva`/`clsx`, names containing "class") and any string whose every word reads like a utility, so a palette like `COLORS` in `Avatar.tsx` is covered too. A new token is added to `@theme`, not worked around with `[…]`. `space-y-*` is redefined there to v3's margin-top rule, because v4's margin-bottom version is ignored by an inline child and every label sat flush on its input; a child of `space-y-*` can't use its own `mb-*`. Prettier sorts classes from that stylesheet (`tailwindStylesheet` in `.prettierrc`), inside `cn` / `cva` / `clsx` calls too. v4 needs Safari 16.4+, Chrome 111+ and Firefox 128+; older Telegram webviews (iOS 15's WKWebView, for one) get broken rather than unstyled pages: without `color-mix()` a translucent theme colour such as `bg-primary/10` falls back to the solid colour, and `bg-black/80` to none.
-
-**Before changing any Mini App UI, read [`docs/design-system.md`](docs/design-system.md).** It defines the design tokens and patterns — most importantly: radius has only two tiers (`rounded-2xl` containers / `rounded-lg` controls, both driven by `--radius`; never `rounded-xl` or arbitrary `rounded-[Npx]`), colors must go through the shadcn CSS vars (Telegram themes override them at runtime), financial figures use the `.num` utility, section headers use `.sect`, nothing is smaller than `text-2xs` and no size is written as `text-[Npx]` (pills are `Pill`, pick-one toggles are `SegmentedControl`; the shared building blocks it lists, such as `Section`/`Panel`, `PageHeader`, `ErrorNote`, `EmptyState` and `Button loading`, are used rather than their classes copied), and loading states use the page-shaped skeletons in `components/mini/skeletons.tsx` (not spinners).
-
-### Group list (`GroupsHome`, `src/lib/group-list.ts`, issue #179)
-
-The home page lists each group with its last update and the viewer's balance, sorted by 最近更新 (default) or 名稱, remembered per device (`GROUP_SORT_KEY` via `useLocalPref`). Rules:
-
-- `lastActivityAt` comes with `GET /api/me/groups`: the newest record write in `record_audit_log` (deletes count, anyone's change counts), else the newest `expenses.updated_at` for records older than the log, else the group's creation. Sorting is client-side (`sortGroups`, zh-Hant collation, ties by the other key then id).
-- Balances come from a separate `GET /api/me/groups/balances`, so the list never waits for every group's FX conversion. Only the `MY_BALANCES_LIMIT` (10) most recently updated groups get one (ordered by the shared `lastActivityAt` SQL in `src/lib/group-activity.ts`); the bot's private `/balance` stops at the same constant. `getMyBalances` provides every group's `Balance` tag plus `Me`, and `ledgerTags` includes `Me`, so a record change refreshes both the order and the numbers.
-- **The Mini App asks for balances only once it knows it is staying**: a `startapp` deep link redirects straight off the home page, so with `Platform.deepLinks` the query is skipped until `/api/me/groups` answers and no redirect is pending (the web, which never redirects, asks for both at once).
-- 應收 / 應付 / 已結清 is `standingOf` + `STANDING_LABEL`, shared with the bot's private `/balance` (`myBalancesView`).
-
-### Group card (`GroupCard`, issue #195)
-
-The top of 群組設定 shows the group's picture and name, laid out like the 個人設定 card. Rules:
-
-- **A web group's are its own; a Telegram group's are the chat's.** `GET /api/groups/[id]` returns `hasTelegramChat`; with a chat the card shows no pencils and `PATCH /api/groups/[id]` (rename) and `POST /api/groups/[id]/photo` answer 409, because the bot overwrites the name from the chat title and the photo comes from `getChat`.
-- The picture is stored like a receipt: the route uploads it itself through `uploadReceiptPhoto` (never a `file_id` from the client, which could name someone else's photo), checks the bytes with `sniffImage`, and keeps only `groups.photo_file_id`. It is shown through `storedGroupPhotoUrl` (`src/lib/group-photo.ts`), used by both `…/avatars` and `/api/me/groups/photos`; neither caches it (only a chat's photo is cached), so a change shows at once.
-- Each of the two saves on its own and logs a group event (`group_renamed`, `group_photo_changed`). The name follows `groupTitleSchema` / `GROUP_TITLE_MAX` (`src/lib/zod.ts`), shared with 建立群組.
-
-### Client data layer (`src/store/`)
-
-All client reads and writes of `/api/**` go through **RTK Query** (`@reduxjs/toolkit` + `react-redux`); there is no other client-side store. `src/store/api.ts` is the one `createApi` for both apps, and **every endpoint is defined there** — a page never builds a URL or calls `fetch` for data the cache could hold.
-
-- **Two stores, one api.** `makeStore(rawRequest, options)` (`src/store/store.ts`) is built per app: `StoreProvider` (`src/app/mini/`) with `tmaRawFetch`, `WebStoreProvider` (`src/app/app/`) with `webRawFetch` plus `onUnauthorized` (the 401 → `/login?next=…` redirect). The request reaches `apiBaseQuery` (`base-query.ts`) through the thunk `extra`, so the endpoint definitions are shared while a route's bundle carries only its own platform's fetcher. Don't import `tmaRawFetch` / `webRawFetch` from a shared component for data; the exception is what the cache has no use for (the receipt upload, the CSV download).
-- **Errors** are `ApiError` (`src/lib/api-error.ts`): `{ status, data, message }`, where `message` is `${status} ${url}: ${body}` — the shape `isUnauthorizedError` has always read the status from, so a 401 is recognised whichever layer produced it. `status` is `0` when no response came. Use `apiErrorText` for the server's `{ error }` text, `apiErrorStatus` for a branch on status, `describeError` for the "無法載入" detail line; never `String(error)`, which prints `[object Object]`.
-- **Cache invalidation is declared on the endpoint, not at the call site.** Tag types are listed at the top of `api.ts`; `ledgerTags(groupId)` is what any expense or settlement create/edit/delete touches (lists, balance, stats, activity) and `derivedFromRatesTags(groupId)` is what a rate or settlement-currency change touches (the same plus every record's detail, since converted amounts move). A new mutation names its tags there. Forms and pages must **not** keep their own list of keys to refresh: that list used to be copied into three components, and a key missing from one copy meant a page quietly showing numbers from before the edit. Group-scoped tags carry the group id as a _string_ (`String(groupId)`, since a page holds it as a string param and a form as a number); `Expense` / `Settlement` also use `<groupId>:<recordId>` for one record's detail.
-- **A delete does not invalidate the record's own detail tag.** Its page is still mounted while the form navigates away, and refetching a record that no longer exists would flash a 404 on the way out.
-- **The member status toggle refetches the members once saved** (`updateMemberStatus`). A members refetch already in flight (after adding, renaming, or a refused removal) would otherwise land after the optimistic edit and undo it on screen with nothing to correct it. A refused removal (409) refetches nothing, since nothing changed.
-- **Optimistic edits and cache writes** live in the second `injectEndpoints` block (so they can reach `baseApi.util` without the api naming its own type): the member status toggle and the settlement currency roll back on failure, the beancount PUT writes its response straight into the cache (the settings form's 已儲存 baseline is the server's copy), and `resetInvite` writes the new code into `getInvite` from its own response, since the old code is revoked the moment the server answers and must not stay copyable while the refetch runs (or after it fails).
-- **Freshness** matches what the app had before RTK Query: `refetchOnMountOrArgChange: 5` shows the cached value and refetches behind it when it is more than 5 s old, and `keepUnusedDataFor: 300` keeps a left page's data for five minutes. `data` from a hook keeps the previous argument's result while a new one loads (the old `keepPreviousData`); use `currentData` when a decision must wait for the _current_ argument (`CustomRatesSection` does for the affected-record counts). **A read whose data barely changes may use `withSlowRefetch`** (`src/store/slow-refetch.ts`, 10 minutes; `useGetAvatarsQuery` and `useGetPushSubscriptionsQuery` do), because RTK Query takes `refetchOnMountOrArgChange` only on `createApi` and on the hook. Only for data that an edit made here already invalidates and that does no harm stale for a few minutes: not the members list or the group's settings, where a stale copy could leave a new member out of a split or show the wrong settlement currency.
-- **The activity feed and the expense list** are `infiniteQuery` endpoints (`getActivity`, `getExpenses`) with the previous page's `nextCursor` as the page param. Invalidating their tag refetches every loaded page, so an edit to a row on page 2 shows without the list resetting. See "Expense list pagination".
-- Response types are shared in `src/lib/api-types.ts` (types only); pages used to each declare their own `MeResponse` / `MembersResponse` / `AvatarsResponse`, and the copies had drifted.
-- **Testing**: `src/store/test-utils.tsx` has `fakeRequest(routes)` (a path → JSON map; an unlisted path answers 500 so a test can't pass on a request it never allowed; `Failure(status)` for errors) and `StoreWrapper`. Page tests render inside a `StoreWrapper` and `await` the data — it arrives asynchronously, unlike the old synchronous fallback. Cache behaviour (what a mutation refetches, rollbacks) is tested against the store directly in `src/store/__tests__/api.test.ts`.
-
-### MCP server (`src/app/api/mcp/`, `src/lib/mcp/`, issues #147/#149)
-
-Stateless Streamable HTTP over `@modelcontextprotocol/sdk`, authenticated by personal `sbk_…` tokens (or OAuth `sbo_…` access tokens, below) kept as a sha256 in `mcp_connections` / `oauth_tokens`. Full design in [`docs/architecture/mcp.md`](docs/architecture/mcp.md). The rules that are easy to break:
-
-- **Naming** (issue #147's 用詞 table): people see **連結的應用程式** (settings page, `LinkedAppsPage`, `/settings/apps`); in code a connection is always `mcp`, never `app_*`, because `'app'` already means the Mini App / Web App: tables `mcp_connections` / `mcp_idempotency`, column `mcp_connection_id`, `getMcpAuth`, `/api/me/mcp-connections`, audit `source = 'mcp'`. "MCP" also names the protocol and server (`/api/mcp`, `src/lib/mcp/`, `mcp-*.ts`). "agent" only means a real AI agent, such as the tool descriptions written for one. `migrations/0005` and `0006` are the renames that got here.
-- **`getAuth` must keep refusing `sbk_` tokens and OAuth access tokens (`sbo_`)**, and `getMcpAuth` must keep refusing everything else; REST and MCP are separate doors.
-- **OAuth** (issue #152, [`docs/architecture/mcp.md`](docs/architecture/mcp.md)): PKCE `S256` only; an invalid `client_id` / `redirect_uri` is never redirected to; registration is open but grants nothing, access exists only after the consent page (`/app/oauth/consent`, Web App only — `/mini/oauth/consent` just says it is unsupported); the connection is created when the code is exchanged, not when it is approved; a client's name is attacker-controlled and goes through `sanitizeClientName`.
-- **Agent-facing text** (issue #151): server `instructions` in `src/lib/mcp/instructions.ts`; every tool description says when to use it and its defaults; every write tool has `dryRun`; an error's `message` names the candidates and the next step, because the agent may see only the message.
-- **Archives** (issue #210) are read-only here: `list_archives`, `list_records` with `archiveId` (else the current ledger), `get_record`'s `archive`.
-- **Every tool goes through `openGroup`** (rate limit → `assertGroupMember` → `assertGrant`), checked on every call. A new tool never reads a group before it.
-- Writes go through `src/lib/records/` with `actor: { source: "mcp", mcpConnectionId }`; never insert expense rows from a tool.
-- **Results carry the data as `structuredContent` and as one JSON text block in `content`** (some clients show a model only `content`). The first text block is a fixed sentence of ids and numbers; user-controlled text (descriptions, names) appears only as string values inside the JSON, never in prose.
-- People are matched exactly within the group and never guessed (`mcp-names.ts`).
-- A new column referencing `users.id` on connection tables is moved in `mergeAccounts` (`mcp_connections` is).
-- The settings UI is `LinkedAppsPage` (`src/components/pages/`, routes `/{mini,app}/settings/apps`, row in 個人設定 via `LinkedAppsSection`). One connection is its own page, `McpConnectionPage` (`…/apps/[id]`), not a modal; only the confirmations and the create-token dialog stay dialogs. The forms start on the narrowest grant (唯讀, no group, no "all groups"); the token lives in `CreateAppTokenDialog` state only; `PATCH` changes permission and scope, never name or expiry; wording and scope text come from `src/lib/app-ui.ts`.
-- **Where a linked application's record says so** (issue #150): the source is read from the audit log, not a column on `expenses` — `loadCreatedVia` (`src/lib/record-via.ts`) joins the `created` row to `mcp_connections`. `LoadedNotice.createdVia` feeds the settlement notice and the tombstone, `loadCard` feeds `renderCard` (the "✦ 小明 透過 Claude 記錄" line, kept in every `CardMode`), the record GET endpoints return `createdVia` / `lastActivity.via` (required on the forms' `Initial`), and `queueRecordPush` adds the connection name to the actor. The group feed filters on it server-side (`?source=all|manual|mcp`, `src/lib/activity-source.ts`, since a client-side filter would empty whole pages of a cursor-paged list) and marks those rows' avatars. The how-to is the help page `/help/mcp` (`MCP_HELP_PATH`), linked from the settings page. Wording is `viaText` / `formatMcpLine`; a connection is revoked, never deleted, so its name outlives it.
-- **Receipts** (issue #153): `add_expense` (`images`) and `attach_receipt` share `receipt-images.ts`; images are validated on `dryRun` and uploaded only after the idempotency and duplicate checks, before the record exists. Uploads go through `uploadReceiptPhoto` (`src/lib/receipt-upload.ts`), the same function as `/api/tg-upload`; never a second `sendPhoto`. Image bytes are identified by `sniffImage`, not a client content type. A URL is an SSRF door: it goes through `fetchReceiptImage` (`receipt-fetch.ts`), which checks the address in the lookup the socket connects with. Appending goes through `addReceipts` (`records/receipts.ts`), never `updateExpense`. **A photo a chat can't send** (issue #163): `add_expense`, `attach_receipt` and `get_record` (expenses) return `uploadUrl` (`receipt-links.ts`: the Web App edit form with `?focus=receipts`, built and read in `src/lib/record-path.ts`; plus `telegramUrl` for a Telegram group), never a one-time upload link, which would be a credential in a chat transcript. The photo is saved with the form. **By default an agent sends no photo**: it records the expense and hands over `uploadUrl` (instructions, tool descriptions, `split_receipt`, plugin skill); `images` / `attach_receipt` are for clients that have the original file. The 10 MB base64 cap stays; an image under `LOW_RES_LONG_EDGE` px on the long edge (`receipt-images.ts`, size read by `src/lib/image-size.ts`) is stored but flagged `warnings: low_resolution`. `get_record` returns the same links for an expense, since `attach_receipt` needs at least one image.
-- **結算方式** (issue #201): `list_groups` / `get_group` / `get_balance` return `settlementMode`; under 保留各幣別 `get_group` adds `groupRates` and `get_balance` each balance's `byCurrency`. A write in a currency that brings a group rate reports it as `newRates` (`src/lib/mcp/new-rates.ts`): the dry run from `plannedGroupRate` (which throws on a database error rather than list nothing), the write from the `newRate` the records functions return (both in `src/lib/group-rate-auto.ts`, one check). A new write tool that can bring a currency does the same; never re-derive the rule. The key is left out when there is nothing, so 合併換算 results stay as they were.
-- **Every tool call is logged in one place**, `logCalls` in `src/lib/mcp/server.ts` (→ `mcp_call_log`, the 使用紀錄 page): tool, group id, outcome, record id, duration, never arguments or text. A new `ToolErrorCode` needs a label in `outcomeInfo`.
-- **The Claude Code plugin** (`plugin/`, `.claude-plugin/marketplace.json`) holds no deployment values; its skill names real tools, and `claude-plugin.test.ts` fails if one is renamed.
-
-### Help site (`src/app/help/`)
-
-Public Traditional-Chinese documentation, rendered from `.mdx` page files via
-`@next/mdx` (`pageExtensions` + `withMDX` in `next.config.mjs`; `remark-gfm` for
-tables, `rehype-slug` for heading anchors). Every MDX element is mapped to a
-design-system-styled React component in the **root-level** `mdx-components.tsx`.
-Tailwind v4 finds its classes by scanning the project itself (there is no `content`
-list any more); keep that file outside anything `.gitignore`d, which the scan skips.
-
-The remark/rehype plugins are passed to `createMDX` **by package name**
-(`"remark-gfm"`, `"rehype-slug"`), not as imported functions: `pnpm dev`
-(Turbopack) serialises the loader options and fails on a function. Keep
-`@next/mdx` on the same major as `next` (both 15.x) — a mismatch fails Turbopack's
-config validation.
-
-The privacy policy and terms of service are help pages too (`/help/privacy`,
-`/help/terms`, the URLs given to Google's OAuth consent screen). They describe what
-the code actually collects and who sees it, so a change to stored personal data, a
-new third-party service or a new login provider updates `privacy/page.mdx` in the
-same commit. The contact address comes from `CONTACT_EMAIL` through
-`<ContactEmail />` (`src/components/help/ContactEmail.tsx`), never a literal.
-
-`src/lib/help-pages.ts` (`HELP_GROUPS`) is the one list of help pages: it drives the sidebar
-(`src/app/help/layout.tsx`), the sitemap and each page's `<title>` / description (titled
-groups 開始使用, 記帳與還款, 看帳, 群組, 更多, 說明). **Adding a page means adding
-`src/app/help/<slug>/page.mdx` and an entry in `HELP_GROUPS`**, and the page starts with
-`export const metadata = helpMetadata("<slug>")` (imported from `@/lib/seo`); `help-pages.test.ts`
-fails when the folders, the list or the `metadata` export disagree. Pages are split by
-topic, not by surface: 成員 (`members`) and 群組設定 (`group-settings`) cover
-Telegram and web groups alike, and 登入與帳號 (`account`) covers both front ends.
-**Renaming or merging a page adds a redirect in `next.config.mjs`** (old slugs
-`group-management`, `invite-members`, `web-app` already have one), since old
-links live on in chat history. Each topic has one full explanation; other pages
-link to it with a heading anchor (`rehype-slug` ids, e.g.
-`/help/members#誰會自動加入帳本`) rather than repeating it.
-
-Entry points into the site are deliberately spread across every surface, since
-documentation nobody can find is worthless: the bot's `/help` reply and both
-`/start` welcomes carry a URL button, and 個人設定 → 關於 has 使用說明,
-隱私權政策 and 服務條款 rows in the Mini App and Web App (`Platform.HelpAction`
-takes the path); `/login` links the latter two under its buttons. All of them resolve the URL through
-`src/lib/help-url.ts`, which derives it from `NEXT_PUBLIC_MINI_APP_URL`'s origin
-rather than adding a second env var the two could disagree about. The Mini App
-row calls `WebApp.openLink` instead of using an `<a>`, because navigating the
-Mini App's own webview to `/help` would replace the app and strip its back button.
-
-**The docs describe user-visible behaviour, so they go stale silently.** When a
-change alters bot copy, a button label, a form field, or who is allowed to do
-something, update `src/app/help/**` in the same commit.
-
-### SEO (`src/lib/seo.ts`, `src/app/{robots,sitemap}.ts`)
-
-Only `/` and `/help/**` are for search engines. Rules:
-
-- The site origin comes from `NEXT_PUBLIC_MINI_APP_URL` through `siteOrigin()` (read from `process.env`, so a build without it still works); the root layout's `metadataBase`, `robots.ts` and `sitemap.ts` all use it. The root `title` has a `%s｜揪帳` template, so a page that wants a bare title uses `{ absolute }`.
-- **`/app`, `/mini`, `/login` and `/join/<code>` carry `NO_INDEX`** (`robots: { index: false }`) and are also disallowed in `robots.ts`; a new page behind a login does the same. An invite link is a credential.
-- Help pages get title, description, canonical and Open Graph from `helpMetadata(slug)` (descriptions live in `help-pages.ts`); the landing page carries `SoftwareApplication` JSON-LD (`softwareApplicationJsonLd`, serialised by `jsonLdString`, which escapes `<`). The landing copy, `SITE_DESCRIPTION` and the manifest description change together (the slogan 就這樣，記帳分帳就是這麼簡單 leads all three). The English name is `SITE_NAME_EN` (Joubill), shown beside 揪帳 in the title, landing nav and footer and as JSON-LD `alternateName`; the repo, package and plugin are all named `joubill` (the beancount metadata keys are `joubill_id` / `joubill_correction`; ledgers exported before the rename still carry `splitbill_id`).
-- The social card is a static `src/app/opengraph-image.png` (copied to `twitter-image.png`); `ImageResponse` has no CJK font, so it is rendered from HTML once rather than generated at build.
-
-### Landing page (`src/app/page.tsx` + `src/components/landing/`)
-
-The public `/` page: product introduction and portfolio piece. Rules:
-
-- `page.tsx` is a server component with `revalidate = 3600`. It asks Telegram for the bot's username (for `addToGroupLink`) through a **bare grammY `Api`**, never `getBot()`, which would pull in `@/db` and need every server env var at build time; with no token or no answer the button points at `HELP_PATH`. The GitHub star count comes from `fetchRepoStars` (`src/lib/github-repo.ts`, 2 s timeout, null hides the number).
-- Repository and author links live only in `src/lib/github-repo.ts`.
-- `LifeDemo` pictures a real expense card (recorded → edited in place → tombstone), so its button labels come from `BTN` and the tombstone keeps the real `X 記錄 · Y 刪除` wording; prose naming a button interpolates `BTN` too.
-- Statements about other tools stay general and carry the date they were checked; a change of a competitor's plan, or of a figure derived from code (the currency count reads `SUPPORTED_CURRENCIES`), updates the page.
-
-### API Auth (`src/lib/auth/`)
-
-Every API route handler wraps with `withAuth` (`src/lib/auth/route.ts`), which turns any thrown `HttpError` (`AuthError`, `BadRequestError`) into its status; the handler calls `getAuth(req)`. `getAuth` accepts **two** auth sources and returns the same `Auth { user, groupFromParam? }` shape regardless:
-
-1. **Mini App** — `Authorization: tma <raw>` header → HMAC-verify the Telegram `initData` string (`src/lib/auth/initData.ts`) → upsert user + resolve `start_param` → group (`groupFromParam` set).
-2. **Web App** — `session` cookie → look up a non-expired row in `sessions` → user (`groupFromParam` is `null`; the web frontend picks the group itself).
-
-Group membership is enforced separately via `assertGroupMember`.
-
-### Web Auth (`src/auth.ts`, `src/lib/auth/`)
-
-Standalone web login runs on **Auth.js (NextAuth v5)** with a Drizzle adapter (`src/lib/auth/nextAuthAdapter.ts`). Providers: **Telegram** (custom OAuth2 + PKCE — see [`docs/telegram-oauth-spec.md`](docs/telegram-oauth-spec.md) for the protocol quirks), plus optional **GitHub** / **Google** / **LINE** (enabled only when their env vars are set; the flags live in `src/lib/auth/providers.ts`, which route handlers can import without pulling in NextAuth). Handler routes live at `/api/auth/[...nextauth]` and `/api/auth/logout`.
-
-Identity is **multi-provider**: one `users` row can have many `auth_identities` (`provider`, `providerUid`). Both the Mini App (`initData`) and Telegram web login key on the **numeric Telegram user id** (not the OIDC `sub`), so the same person resolves to one user across both paths. The bot's user-upsert path goes through `src/lib/auth/upsertTelegramUser.ts`.
-
-Linking, display names, avatars and account merging are described in full in [`docs/architecture/auth.md`](docs/architecture/auth.md). The rules that are easy to break:
-
-- **Email auto-linking is on for GitHub and Google only, deliberately off for LINE**: LINE doesn't promise the email is verified, so matching on it would allow account takeover. Telegram has no email, so a Telegram user who signs in with Google/LINE without linking first gets a new, empty user.
-- **Two users are only ever merged by the explicit, confirmed merge flow** (`src/lib/account-merge.ts` + `account-merge-db.ts`). Signing in with an identity that belongs to another user, while signed in, turns into a merge offer (`mergeRedirect`); the ticket id travels only in the httpOnly `merge_ticket` cookie, never a URL. Linking and merging are web-only (`Platform.linkIdentity` / `openInBrowser`), since OAuth can't run in Telegram's webview.
-- **A new column referencing `users.id` must be moved in `mergeAccounts`**; a non-cascading one goes in `repointUserReferences` (`member-merge-db.ts`), which claiming a placeholder shares.
-- **Telegram is linkable from the web too**: the adapter's `linkAccount` sets `users.telegram_id` (what the bot and Mini App key on) in the same transaction as the identity insert, and becomes a merge offer when another account already owns that id.
-- Unlink only through `DELETE /api/me/identities/[provider]` (409s on the last method, `canUnlink`). **Never call the adapter's `unlinkAccount`**, which has no guard. Telegram can't be unlinked.
-- **Names**: `first_name` / `last_name` are the provider's and `upsertTelegramUser` overwrites them on every update; `display_name` is the person's own choice and only `PATCH /api/me/profile` writes it. **Every rendered name goes through `displayName()`** (usually via `labelUser` / `labelMember`); `display-name-coverage.test.ts` fails any file that selects `users.firstName` without `users.displayName`. Names aren't unique; `memberLabels` disambiguates them.
-- **Avatars** are resolved per request by `pickAvatar` / `resolveAvatars` (`src/lib/avatars.ts`) from `users.avatar_source` (null = automatic) and each login's `auth_identities.picture_url`. `upsertTelegramUser` writes `avatar_url` only when Telegram sent a photo.
-- Google answers `403 disallowed_useragent` inside LINE's / Telegram's in-app browser, so `/login` disables the button there (`isInAppBrowser`).
-
-Requests: the Mini App's store uses `tmaRawFetch` (`src/lib/tma-fetch.ts`, attaches the `tma` header); the Web App's uses `webRawFetch` (`src/lib/web-fetch.ts`, `credentials: "include"`, cookie-based).
-
-### Database (`src/db/`)
-
-Drizzle ORM + Neon Serverless Postgres. Tables defined in `src/db/schema.ts`:
-`users` (`display_name` / `avatar_source`: see [`docs/architecture/auth.md`](docs/architecture/auth.md)) → `groups` (identified by `(chat_type, chat_id)`, see below; `notice_thread_id` / `notice_thread_name` = 記帳通知發送位置; `photo_file_id` = a web group's own picture, see "Group card" above; `settlement_currency` = 結算貨幣, `settlement_mode` = 結算方式, see below) → `group_members` (join) → `expenses` → `expense_payers` + `expense_splits` + `expense_receipts` → `exchange_rates` + `group_exchange_rates` + `auth_identities` + `sessions` + `account_merge_tickets` + `receipt_awaiting` + `add_awaiting` + `group_delete_requests` + `group_invites` + `record_audit_log` + `user_beancount_configs` (per-user, per-group beancount export: three accounts and the `last_exported_at` watermark; `UNIQUE(user_id, group_id)`; `corrections_since` = when the last file was built) + `push_subscriptions` (one row per device receiving push; see "Home screen and push") + `rate_limit_hits` (attempt counters, `(key, window_start)`; see the invite rules below; also the MCP per-connection limits) + `mcp_connections` (MCP tokens and OAuth grants, see "MCP server") + `mcp_call_log` (the 使用紀錄 page) + `mcp_idempotency` + `oauth_clients` / `oauth_codes` / `oauth_tokens` (OAuth for connectors) + `ledger_archives` (封存的帳; `expenses.archive_id` / `archived_rate`, see 封存的帳). `group_members.push_muted` is the per-group push switch (with `push_follows_default`, see "Home screen and push").
-
-**A group's chat is `(chat_type, chat_id)`**, not a Telegram-only column: `chat_type` is `'telegram'` today (room for other platforms), `chat_id` is text, both NULL together (`groups_chat_pair` CHECK) and `UNIQUE(chat_type, chat_id)`. **Never read or query these two columns directly — go through `src/lib/chat.ts`** (`telegramChatId(group)`, `requireTelegramChatId(group)`, `whereTelegramChat(id)`, `telegramChatColumns(id)`). A query that forgets `chat_type` doesn't error; it silently matches the wrong group once another platform issues the same id. `chatMigration` rewrites both columns when a chat is upgraded to a supergroup.
-
-Web groups, `/link`, invites, placeholder members, claiming and one-person groups are described in full in [`docs/architecture/groups-and-members.md`](docs/architecture/groups-and-members.md). The rules that are easy to break:
-
-- **Groups created on the web have no chat** (both columns NULL). Anything that talks to Telegram uses `telegramChatId(group)` and skips quietly on null; `requireTelegramChatId` is only for bot code running inside a chat. A web group binds a chat later with `/link <邀請碼>` (decision: the pure `planLink`, `src/lib/link-plan.ts`). **Unlinking is `unlinkChat` (`src/lib/group-chat.ts`), shared by `DELETE /api/groups/[id]/chat` and the bot's `/unlink`**: it nulls the pair via `noChatColumns()` _and_ every record's `notice_message_id` in one transaction (those ids belong to the old chat), logs `chat_unlinked`, then `leaveUnlinkedChat` says goodbye and **leaves the chat** (best effort, never undoes the unlink). Any member may, whatever the group's origin (`planUnlink`); `/unlink` only posts a confirmation prompt and its button does the work.
-- **Invite codes are 10 Crockford base32 characters (~50 bits); don't shorten them.** Every unusable code (and `/link` from a sender who isn't a member) gets the same 404 / `INVITE_NOT_FOUND`, so no response says which codes exist.
-- **Every lookup of an invite code is rate limited, before the lookup** (issue #121): `GET /api/invites/[code]` and `…/accept` call `enforceInviteRateLimit` right after `getAuth` (one shared bucket per user, a looser one per IP), and `/link` counts per sender and per chat. Limits live only in `src/lib/rate-limits.ts` (pure, with `decide`); counting is one upsert into `rate_limit_hits` (`src/lib/rate-limit.ts`), fixed windows, failing open, old rows swept on use. A refusal is `429` + `RATE_LIMITED` — never `INVITE_NOT_FOUND` — and **never tells a person how long to wait**: `Retry-After` is always the full window (600), not the time left, and the bot replies only to the first refusal in a window. IPs are stored only as an HMAC. A new route that resolves a code calls `enforceInviteRateLimit` too; `invite-rate-limit-coverage.test.ts` fails one that doesn't. A group has at most one live code (`rotateInvite` + partial unique index). `invite.ts` builds and parses the `/join/<code>` link. Invites work for Telegram groups too.
-- **Placeholder members** (no account) are `users` rows with `placeholder_group_id` set, cascading with the group; the Auth.js adapter filters them out. Names are unique per group, under an advisory lock (`src/lib/member-name-lock.ts`).
-- **Delete a group only through `deleteGroup` (`src/lib/group-delete.ts`)**, never a bare `DELETE FROM groups`: placeholders' non-cascading payer/debtor foreign keys would fail it.
-- **Claiming a placeholder** (`mergeUserInto`, `src/lib/member-merge-db.ts`; decisions in the pure `member-merge.ts`) must combine split rows itself: they have no unique key, so a skipped combine leaves two rows for one person without an error. Any member may merge, with no consent and no undo, by decision (`MergeMemberDialog` shows what moves before confirming). It writes in bulk, logs `member_claimed` after commit, and refreshes only the newest chat cards (`refreshClaimedNotices`).
-- **Adding people has one entry, `AddMemberDialog`** (placeholder or invite code), used by 群組設定 and the one-person group card.
-
-**Multi-payer model**: An expense has one or more payers in `expense_payers` (who paid, how much each) and one or more debtors in `expense_splits` (who owes, how much each). Both tables reference `expenses.id` with `ON DELETE CASCADE`. `expense_payers` has a `UNIQUE(expense_id, payer_id)` constraint. Both sides must sum to `expenses.amount`.
-
-**Settlements are expenses**: A repayment ("A 還 B $X") is just a degenerate expense — A is the sole payer, B the sole debtor — with identical balance impact. It is stored in `expenses` with `type='settlement'` (vs `type='expense'`), one `expense_payers` row (= sender) and one `expense_splits` row (= receiver, `share_type='exact'`). There is **no** separate `settlements` table. The `type` column is the only discriminator: balance/FX/rate-lock treat both kinds the same (no branching), while the expense list/detail and stats filter `type='expense'` and the merged group list renders `type='settlement'` rows as `from → to`. The `/api/groups/[id]/settlements` routes are a from/to-shaped façade over `type='settlement'` expenses for the forms: `POST` creates and `[settlementId]` reads, edits and deletes one. There is no list `GET` — settlements appear inline in the main list at `GET …/expenses`.
-
-**Refunds are expenses too (issue #178).** Money that came back on an expense (a tax refund, 退稅) is a `type='refund'` row with `refund_of_expense_id` pointing at its expense (`type='expense'`, same group). Its payers are the people it is shared back to (what each gets back) and its one split is the person who received it, so balance / FX / settle-up need nothing new. Rules that are easy to break:
-
-- **Writes go through `src/lib/records/refund.ts`** (`createRefund` / `updateRefund`, delete via `deleteRecord(…, "refund")`). Pure math is `src/lib/refund.ts` (`ratioShares`: whole cents, largest remainder, ties by user id).
-- `refund_split` `'ratio'` (default) is shared back in the expense's split proportions and **recomputed whenever that split changes**: `syncRefundsOf` runs after `updateExpense` and after the bot's `writeSplits` / `setExpenseAmount`. A new path that changes an expense's splits calls it too. `'custom'` is left alone.
-- **`refund_of_expense_id` has no cascade, by decision.** Deleting an expense runs `deleteRefundsOf` first (in `deleteRecord` and the bot's `del_exp`), so each refund gets its own audit row (`cause: "parent_deleted"`) and tombstone; a path that forgets fails on the key instead of erasing them silently. Deleting a whole group in one statement is fine.
-- An expense's own history (`loadRecordHistory`) includes its refunds' rows, found by `refundOf` in their snapshots (so a deleted refund still shows); `ActivityList` marks them and links them to the refund's history (`currentRecordId`). An expense never edited but with refunds shows a grey 變更紀錄（含 N 筆退稅） link where 最後由…修改 would be.
-- A cascade write is logged with a cause (`logUpdated` / `logDeleted` `opts.cause`, stored on the snapshot as `cause`), which the history shows as 隨支出的分攤重算 / 隨支出一起刪除.
-- FX: a refund follows the same rules as any record (typed pin, else group rate, else the market rate on its own day; a pin paused under 保留各幣別 kept on edit through `resolveUpdateFx`). It is **not** tied to its expense's rate, by decision. Rate locks and their counts treat refunds like expenses.
-- Deleting an expense locks it and re-checks inside its delete transaction (`assertNoRefundsLeft`), and `createRefund` locks the expense before inserting, so a refund recorded mid-delete answers 409 (bot: an alert to press again) instead of failing on the key.
-- Kind wording comes from `RECORD_KIND_LABEL` / `recordKind` (`src/lib/record-notice.ts`); never `type === "settlement" ? … : 支出`, which reads a refund as an expense. The group notice is `formatRefundNotice` (no emoji), deep link `…_rfd_<id>` (`refundLink`).
-- Stats count a refund against the group total and against each member's share (their payer leg); the 誰付得最多 ranking ignores refunds. Beancount: `recordPostings` has its own refund branch (Expenses down, Cash in for the recipient).
-- UI: the expense form's quiet green 「＋ 記一筆退稅」 under 參與者 (not next to the grey 最後由…修改 › link) and an 已退稅 card per refund; `RefundForm` (`/{mini,app}/groups/[id]/expenses/[expenseId]/refunds/new`, `/{mini,app}/groups/[id]/refunds/[refundId]`); the list row marks it with `RefundIcon`. The receipt field is the shared `ReceiptPhotos`. Bot: `⊕ 退稅` in the ☰ 調整 panel (`exp:rfd`), a ForceReply for the amount; MCP: `add_refund`, and `update_record` takes `receivedBy` / `refundSplit` / `shares` for a refund. A new refund lands with the expense's payer (largest share) unless told otherwise, on every surface.
-
-**A record's date is a day, not an instant (issue #144).** `expenses.spent_date` is a Postgres `date`; in code, in the API (`spentAt` / `settledAt`) and in `RecordSnapshot` it is a `YYYY-MM-DD` string, and Drizzle's `expenses.spentAt` maps to that column in string mode. It has no time and no zone, so nothing converts it: the forms send the day the person picked (`localDateToDay`), a rate lookup uses it as its key, and every comparison is a string comparison. Pure helpers live in `src/lib/day.ts` (`isDay`, `todayIn`, `dayInZone`, `addDays`, `snapshotDay`); **never derive a day with `toISOString().slice(0, 10)`** or read it back out of a UTC-noon timestamp. The old `spent_at timestamptz` column is deprecated and still present for one release (schema.ts `spentAtLegacy`; the previous release reads and writes it while a deploy is in flight). `migrations/0004-spent-date.ts` adds `spent_date`, backfills it in the group's zone (`(spent_at AT TIME ZONE g.timezone)::date`, so an old bot record keeps the day its rate always came from and `/balance` does not move) and installs the `expenses_sync_spent` trigger that keeps the two columns equal in both directions; **the next release drops `spent_at`, its two old indexes and the trigger.** Audit snapshots logged before the change hold an ISO instant in `spentAt`: read them only through `snapshotDay`, which gives the day in the default zone (the zone every group was in then).
-
-**結算貨幣 (`groups.settlement_currency`, issue #201)** is the currency every balance, settle-up, stat and export is converted into; it was called 預設貨幣 / `default_currency` / `defaultCurrency` until then, and code, UI, bot, MCP descriptions and help pages all say 結算貨幣 / `settlementCurrency` now:
-
-- **The column.** `migrations/0009-settlement-currency.ts` added `settlement_currency` with a two-way sync trigger for the deploy window, and `0010-drop-default-currency.ts` (the next release) dropped `default_currency` and the trigger. `0008` predates both and reads whichever of the two columns the database has, because `e2e/migration-reversed-rates.spec.ts` reruns it on a current database.
-- **The wire name.** REST responses that carry it (`/api/me/groups`, `…/settings`, `…/rates`, `/api/oauth/consent`) and MCP `list_groups` / `get_group` return both `settlementCurrency` and a deprecated `defaultCurrency`; `PATCH …/settings` and `POST /api/groups` accept either (the new name wins). All of it goes through `src/lib/legacy-currency.ts` (`withLegacyCurrency`, `requestedSettlementCurrency`), and is removed three months after the release (a separate issue); the MCP descriptions say so. Clients read and send only `settlementCurrency`.
-
-**結算方式 (`groups.settlement_mode`, issue #201)** is `'merged'` (合併換算, the default: what every existing group and every group the bot creates is on) or `'per_currency'` (保留各幣別). The type, labels and pure rules are `src/lib/settlement-mode.ts`; the FX side is under "FX" below. Rules that are easy to break:
-
-- **Every path that can bring a currency into a group calls `ensureGroupRate(groupId, currency, actor)`** (`src/lib/group-rate-auto.ts`): the record creates and currency-changing updates in `src/lib/records/` (expense, settlement, refund), and the three bot paths that write `expenses` themselves (`/add`'s insert, `setExpenseCurrency` for the ☰ 調整 幣別 buttons and the ForceReply 其他幣別). A new such path calls it too; forgetting it doesn't fail, the currency just converts at each day's market rate. It is a no-op under 合併換算 or for the settlement currency, inserts today's market rate with `ON CONFLICT DO NOTHING` (unique `group_exchange_rates_group_pair`, so two members recording a new currency at once create one row) and logs `group_rate_created` (a group event; no push). It never throws: when the market rate can't be fetched the record is kept and that currency falls through to per-day market rates until a later write succeeds.
-- **Changing the mode or the settlement currency goes through `planSettlementChange` / `applySettlementChange`** (`src/lib/group-settlement-settings.ts`, pure parts in `settlement-plan.ts`), shared by `PATCH /api/groups/[id]/settings` (`settlementMode`, `rates`) and `POST …/settings/preview`; the preview's "after" is `computeGroupBalances` with the rate context the save would leave (`opts.rateCtx`), so it equals the real balance after saving. The 自訂匯率 list's own puts and deletions, which the page sends after the PATCH, go to the preview as `rateEdits` (applied on top of the plan's rates by `applyRateEdits`, never part of the plan or the PATCH); without them a switch back to 合併換算 that also deletes rates previewed the old rates. Switching to 保留各幣別 keeps the group's rates and adds today's market rate for each currency in use without one (`rates` in the body win); switching back to 合併換算 deletes every group rate in the same transaction and writes only the ones in `rates` (the page keeps the list as it was and sends every row not struck, `keptRates`). What each currency's old records then use is the body's `oldRecords` (`[{ base, followers, pinned }]`, 「舊紀錄要用哪個匯率」, see FX below; refused unless the save is under 合併換算 with the 結算貨幣 unchanged): `followers: "keep"` pins the records without their own rate at the rate they used under 保留各幣別 (nothing to do when that rate is kept as it is; logged as `rate_locked` with that rate, not the new one), `"change"` lets them follow the kept rate or each day's market rate; `pinned: "keep"` replaces the paused own rates with that rate (or clears them when the rate is kept as it is), logged as `rate_pins_cleared` with cause `settlement_mode_changed` and only there, so the feed counts each record once, `"change"` gives them back. Planned before the transaction (`planOldRecords`, a 502 when a market rate can't be fetched) and written after the mode, so the locks see 合併換算. A currency not listed changes both (the behaviour before `oldRecords`). A new settlement currency also clears every record's own pin (`fx_rate` / `fx_quote`), in either mode (under 保留各幣別 they are paused, and would otherwise come back on a switch to 合併換算 quoted in the old currency), in the same transaction and logs `rate_pins_cleared` (cause `settlement_currency_changed`); there are no dormant pins any more (issue #208). Under 保留各幣別 a new settlement currency resets every foreign currency in use to today's market rate in the same transaction. A mode change logs `settlement_mode_changed` (`{kind:'settlementModeChanged', from, to, rates}`); a 結算貨幣 change logs `settlement_currency_changed` (`{kind:'settlementCurrencyChanged', from, to, rates}`, the reset rates, empty when the same save also changed the mode, whose event lists them); no-op changes log nothing.
-- Under 保留各幣別, `PUT …/rates` and `DELETE …` with anything but `followers: "change"` and `pinned: "keep"` (or the older `existing` other than `auto`, `lockExisting` / `lock=1`) answer 400 (a rate always applies to every record), and `DELETE` of a currency the group has records in answers 409. `GET …/rates` returns `settlementMode`, `recordCounts` and each rate's `recordCount`. `GET …/balance` returns each person's `byCurrency` (original-currency sums, settlement currency first) in both modes.
-- **A rate sent under 保留各幣別 is ignored, never refused** (a page left open from before the switch, an MCP client echoing `get_record`): `resolveRecordFx` stores no pin on a new record, and `updateFxColumns` (`src/lib/records/shared.ts`) keeps a paused pin on an edit that keeps the currency, whatever rate came with it (a new currency drops it). The forms send no `fxRate` at all there.
-- **App** (`GroupRatesPage`, `CustomRatesSection`, `GroupCreatePage`): 結算方式 is `SettlementModeTiles` (two tiles, `role=radiogroup`, never `RadioCard`; side by side only when a container query says each fits its example on one line, stacked below 22rem), with a `?` (`InfoPopover`, linking `/help/multi-currency#結算方式` through `Platform.HelpAction` with `newTab`, so the web keeps the unsaved form). Picking the other mode is part of the page's one draft: `SettlementPreviewBox` (儲存後，餘額會這樣變, from `getSettlementPreview`, 儲存 waits for it; shown whenever the save would move a balance: another 結算方式 or 結算貨幣, or a changed rate list; every list change goes in `rateEdits` and 「舊紀錄要用哪個匯率」 in `oldRecords`, whose kept groups (固定在 / 保留) the preview converts with today's context (`GroupRateContext.frozen`); with neither setting changing the preview adds no market-rate fills, as no PATCH is sent) and, for 保留各幣別, an `auto` row per `newRates` currency (`autoRows`; left empty it is not sent, the server fills today's rate; `switchRates` decides what goes in the PATCH's `rates`). Under 保留各幣別 (saved or drafted) no old-records box is shown, nothing is locked, and a currency with records shows 「N 筆」 in place of 刪除 (a row struck before the switch comes back, since its DELETE would 409). A failed preview doesn't block the save. Wording is `SETTLEMENT_MODE_TILE` / `SETTLEMENT_MODE_HELP` in `settlement-mode.ts`. `GroupDetailPage` lists each balance's `byCurrency` under it (`byCurrencyLine`); the group list does not, by decision. The record forms take `settlementMode` (from `/api/me/groups`) and show `GroupRateLine` (≈ amount + 修改匯率) instead of the 匯率 field.
-
-**A group's time zone** (`groups.timezone`, IANA name, `NOT NULL DEFAULT 'Asia/Taipei'`) has exactly two jobs: deciding which calendar day _now_ is (the bot's `/add` with no date records `spentAtForNow(group.timezone)`; a settlement posted without a date, the stats presets, export filenames and "today" for a market-rate lookup use `todayIn(group.timezone)`), and nothing else. It never moves a record that already has a date. Any member may change it (like the settlement currency); every change goes through `changeGroupTimezone` (`src/lib/group-timezone.ts`), shared by `PATCH /api/groups/[id]/settings` and the bot's `/timezone` buttons, which validates with `isValidTimeZone` (`Intl.supportedValuesOf("timeZone")`; an arbitrary string is refused on both paths) and logs `timezone_changed` (a group event, `{kind:'timezoneChanged', from, to}`; a no-op change logs nothing). **Rate lookups take a `GroupRateContext`** (`{ overrides, timeZone, mode }` from `loadGroupRateContext`), not a bare overrides map, so a caller cannot pass the custom rates and forget the zone or the 結算方式. `FX_TIME_ZONE` is only the default for a new group. Surfaces: 群組設定 → 貨幣與匯率 (`TimeZoneSelect`, saved with the page's one 儲存, no dialog), 建立群組 (defaults to the device zone), the `TimezonePrompt` on 群組頁 (asks only when the device's _current UTC offset_ differs from the group's; 不用 is remembered in `localStorage` per group and device zone, `timezonePromptKey`), and `/timezone` (`src/bot/commands/timezone.ts`, buttons for `COMMON_TIME_ZONES`; its callback data is built and parsed in that file). The purpose text (`TIMEZONE_PURPOSE`) is worded once in `src/lib/timezone.ts`.
-
-**記帳通知發送位置** (`groups.notice_thread_id` / `notice_thread_name`) is the forum topic of the chat that messages with **no conversation to answer** go to: cards and notices for records made in the App, Web App or MCP, a CSV sent from the App, the group-deletion notices, the unlink farewell. A command typed in the chat is still answered where it was typed (grammY's `ctx.reply` keeps the topic), by decision. Rules:
-
-- **Every send into a group's chat that isn't a `ctx.reply` goes through `sendToGroupChat` (`src/lib/notice-thread.ts`)** with a `ChatTarget` from `chatTargetOf(group)`. A send that forgets it doesn't fail, it lands in General. When Telegram says the topic is gone (`isThreadGoneError`: deleted, closed, topics off), it clears the setting only if it is still that topic, tells General once (`threadGoneNotice`) and sends there; no audit row, since there is no actor. Edits and deletes use `message_id` only, so an old card stays where it was.
-- Changing it goes through `changeNoticeThread` (`src/lib/group-notice-thread.ts`), shared by the bot's `/topic` buttons and `DELETE /api/groups/[id]/chat/topic`; it logs `notice_thread_changed` (`{kind:'noticeThreadChanged', from, to}`, topic names, null = General) and logs nothing for a no-op. It lives apart from `notice-thread.ts` because `notify.ts` imports that module and `record-mutation.ts` imports `notify.ts`.
-- The Bot API can't list a chat's topics, so a topic is **chosen only in Telegram**: `/topic` typed inside it (`src/bot/commands/topic.ts`) shows a panel, and its button reads the topic and name from the message it sits on (`topicOf`: the name comes from the topic's creation message, which every topic message replies to). The App can only show it and put it back to General. A `forum_topic_edited` service message keeps the stored name in step.
-- The setting belongs to the chat: `noChatColumns()` and `telegramChatColumns()` reset it, so unlinking, `/link` and a supergroup migration never carry a thread id into another chat (`/link` then copies over the topic the chat's own row had, since that is the same chat). Don't spread `telegramChatColumns` into an upsert that only touches an existing group.
-- Wording that appears in both the bot and the App (`NOTICE_THREAD_PURPOSE`, `topicName`, `threadGoneNotice`) is in the pure `src/lib/topic-text.ts`, which the client can import.
-- The App side is the Telegram 群組 page (`GroupTelegramPage` + `TelegramChatSettings`, `/{mini,app}/groups/[id]/settings/telegram`), the single entry in 群組設定 for binding, unlinking and this setting. `GET /api/groups/[id]/chat` asks Telegram for `is_forum` on every read (topics can be switched on any time); the section shows when the chat is a forum or a topic is still set.
-
-**備註** (`expenses.note`, nullable text, ≤ `NOTE_MAX` = 1000) is optional free text on both expenses and settlements, beside the one-line `description`. In the forms it is folded behind a ＋ 備註 link in the 說明 (expense) or 日期 (settlement) label row and opens by itself when the record has one; folding keeps the text (`src/components/mini/NoteField.tsx`, shared by both forms). In a request body it goes through `noteSchema` (`src/lib/zod.ts`): **absent means keep the stored note**, `null` or blank clears it, and it is trimmed, so the column never holds `""`. That "absent = keep" rule is what lets the bot's panel, older clients and MCP edits that don't mention it leave it alone; don't make the field required or default it to null on update. The card and the settlement / refund notice only **mark** it with a ✎ after the description, like the App list's pencil, and never write the text out (`noteMark`, `src/lib/record-notice.ts`), by decision: a 1,000-character note made a card long. It is marked in the group list, diffed in the audit log (`key: "note"`; snapshots from before it have no key and read as none), searched by MCP `list_records`' keyword, written as the CSV's last column and as beancount `note` metadata. `/add` has no syntax for it, by the one-line-grammar rule above.
-
-`expenses.notice_message_id` holds the `message_id` of that record's message in the group chat — the expense card for an expense, the notice for a settlement (see Group notifications below). `NULL` for records predating the feature or when the send failed.
-
-`receipt_awaiting` stores in-flight "waiting for receipt photo" state for the ForceReply bot flow (only triggered after text-only `/add`; not shown when photo is already attached via caption). `add_awaiting` stores in-flight ForceReply prompts: with `expense_id`/`field` NULL it's a bare `/add` waiting for expense text, otherwise the reply sets one field (`amount` / `currency`) of an existing expense and `panel_message_id` says which card to refresh.
-
-Schema is pushed with `db:push` in the Vercel build, after the data migrations below. `numeric` columns come back as strings from Drizzle; use `n()` from `src/lib/money.ts` to parse them to numbers.
-
-**Data migrations run in the Vercel build** (`scripts/vercel-build.sh`: `db:migrate` → `db:push` → `next build`, on production and the `dev` preview, the only branches Vercel builds (`vercel.json`); the E2E workflow runs the same two commands itself on its own Neon branch, so a branch that adds a column doesn't fail every case; only production and the `dev` preview also set the bot's commands and webhook, which are global to the one bot). `scripts/migrate.ts` applies each unrecorded file in `migrations/NNNN-name.ts` (`export default async function up(sql)`) and records it in `schema_migrations` (also declared in `schema.ts`, otherwise `db:push --force` drops it); a throwing migration fails the build, so the release never ships. Two rules, both because the previous release is still serving traffic while the build runs: a migration must be **idempotent** (there is no lock), and it must work against **both old and new code** — add, backfill and relax in one release, drop in a later one. `pendingMigrations` (`src/lib/migration-plan.ts`) is the pure, tested part. The one-off `scripts/migrate-*.ts` below predate the runner and were run by hand.
-
-**Schema upgrade procedure** (when adding tables or dropping columns): if the change requires a data migration, add `migrations/NNNN-name.ts` — it runs in the next build, before `db:push`. Because `db:push --force` runs in that same build with the old release still live, **never remove a column or constraint the old code reads in the same release as the migration**: keep it in `schema.ts` (nullable, marked deprecated) and drop it in the next release. `migrations/0001-group-chat.ts` is the worked example, including a trigger that keeps rows the old code inserts mid-deploy in sync. **A drop and an add in the same table need a migration too**: drizzle-kit then asks whether each is a rename, a prompt it can't show without a TTY, so drop the old columns in `migrations/` first and leave `db:push` only additions (`migrations/0003-drop-beancount-receivable-columns.ts`). `scripts/vercel-build.sh` fails the build when `db:push` prints an `Error` line, because drizzle-kit can exit 0 after one, and a build that carried on would ship against an unsynced schema (on a preview that shows up as every E2E case failing on a missing column). The older `scripts/migrate-payers.ts` is the pre-runner style.
-
-### Settlement logic
-
-Split across two files deliberately:
-
-- `src/lib/settlement-core.ts` — pure min-transfer algorithm, no DB, fully testable (see below)
-- `src/lib/settlement.ts` — DB queries that build `NetBalance[]`, then delegates to core
-
-`minimizeTransfers` (issue #170) gives the **minimum** number of transfers: k people who are not square need `k − g`, where g is the most groups that sum to 0 among themselves. A subset DP over bitmasks finds g (exact up to `MAX_EXACT_PEOPLE` = 20 people), and each group is settled greedily, which is exactly `size − 1` there. Above 20 it falls back to plain greedy (at most k − 1, not always minimal). Rules that are easy to break:
-
-- **It works in integer cents.** The float nets rarely sum to exactly 0 after FX, so `toBalancedCents` moves the rounding residual one cent at a time onto the largest balances (never across zero); without it no subset could sum to 0.
-- **Balances of `DUST_CENTS` (2) or fewer are treated as settled.** The residual can leave someone 1–2 cents off, and paying the suggestion exactly must not make the next `/settle` ask for a 0.01 transfer back. Don't lower it without re-running the "asks for nothing more once paid" test.
-- Output is deterministic (ties broken by user id) and sorted largest first, so the same ledger reads the same each time. The interface is unchanged; callers need nothing.
-
-`computeGroupBalances` joins through `expense_payers` (not `expenses`) to credit payers, and through `expense_splits` to debit debtors. Both sides are FX-normalised to the group's `settlementCurrency` (結算貨幣) using historical rates. Settlements need no special handling: stored as `type='settlement'` expenses, their sender/receiver flow through the same payer/split legs.
-
-### FX (`src/lib/fx.ts`)
-
-Rate resolution priority, highest first (an archived record skips all of it and uses its frozen `archived_rate`, see 封存的帳):
-
-1. **Per-record pinned rate** — `fx_rate` + `fx_quote` on `expenses` (both `type='expense'` and `type='settlement'` rows; set via the form's 匯率 field when the record currency differs from the group's settlement currency, or written by the rate-lock flow). **Skipped entirely under 保留各幣別** (`GroupRateContext.mode === 'per_currency'`, issue #201): the pin stays in the row; a switch back to 合併換算 restores it only when 「舊紀錄要用哪個匯率」 says 恢復紀錄上的匯率 (`oldRecords` `pinned: "change"`), and by default (固定在 / 繼續用) replaces it with the rate the record used under 保留各幣別, or clears it when that rate is kept. Applies only while `fx_quote` matches the group's current settlement currency; changing the settlement currency clears every pin (issue #208, logged as `rate_pins_cleared`), and the dormant ones left from before are cleared by `migrations/0012-clear-dormant-pins.ts` (shipped a release after the one that adds `rate_pins_cleared`: run in the same build, its rows would have reached the previous release's feed, which can't read them). `resolveRate` still ignores a pin whose `fx_quote` isn't the settlement currency, as a guard. `fx_quote` is stamped server-side by `resolveRecordFx` / `fxColumnsFor`. All balance/stats conversions go through `resolveRate` in `src/lib/fx.ts`, the single place that encodes this priority order.
-2. **Group custom rate** — `group_exchange_rates` rows (managed in group settings via `GET/PUT/DELETE /api/groups/[id]/rates`). One agreed rate per `(group, base, quote)` that applies to **all** of the group's expenses in that currency, past and future — a deliberate departure from the historical-rate principle. Inverse pairs are derived automatically (`buildOverrideMap`); upserting a pair replaces any explicit inverse row so the two directions can't drift apart. Loaded once per request by `loadGroupRateContext`, which also carries the group's zone and 結算方式 (`{ overrides, timeZone, mode }`), and passed to `getRate` / `resolveRate`. Under 保留各幣別 this is the only rate a record in that currency uses (created on first use by `ensureGroupRate`).
-3. **Market rate** — cached per `(base, quote, date)` in the `exchange_rates` table (global, shared across groups; group overrides are never written into it). Historical expenses always use the rate as of their `spent_date`, so balances don't silently shift when rates move. The cache holds exactly one row per `(base, quote, day)`: `getRate` looks up that day only, and on a miss fetches that day from the API and stores it under the **requested** day (a weekend is answered with the previous business day's rate, still stored under the weekend day; a day that hasn't happened yet is not cached). Historical rates don't change and rows are cheap, so there is deliberately no "nearest earlier row within N days" fallback: with one, a record's converted amount moved whenever another record populated a closer day, and the first rate ever cached for a pair matched every later date. A record's day is already a `YYYY-MM-DD` string, so `getRate(base, quote, day, ctx)` uses it as the key as it is; the group's zone (`ctx.timeZone`) decides only what day _today_ is (a day that hasn't happened yet isn't cached, and today asks the API for `latest`). Nothing derives a day with `toISOString().slice(0, 10)`; the bot's `/add` records `spentAtForNow(group.timezone)`. The rate field's placeholder reads `<rate>（當日市場匯率）` or `<rate>（群組自訂匯率）` (`rateSourceLabel`), a skeleton sits in the empty field and the ≈ line while `isFetching` (the query keeps the previous date's `data` meanwhile) and the field stays editable; there is deliberately no separate "rate date" input: the rate follows the record's date, and a different rate is a typed per-record one.
-
-`GET /api/groups/[id]/rates/effective?base=X` returns the effective rate (group override or market) and the market reference (`marketRate`, always the market's own rate, computed without the group's overrides); `&quote=Y` converts into Y instead of the group's settlement currency (the settings page passes the one it is about to save); with `&counts=1` it also returns `affectedExpenses`/`affectedSettlements` (existing records in `base` without an applicable pin, split by `type='expense'`/`'settlement'`) and `pinnedRecords` (records in `base` with their own pin quoted in the settlement currency), counted the same way in both modes (under 保留各幣別 the pins are paused, and a switch back asks about them). The forms use it without counts for the rate prefill; the settings page uses it with counts and keeps 儲存 disabled until they load.
-
-**貨幣與匯率 is one form with one 儲存** (issues #195/#196, `GroupRatesPage` + `CustomRatesSection`, pure state in `src/lib/rate-draft.ts`): 結算貨幣, 時區 and the 自訂匯率 list are edited as a draft and sent together, with **no confirmation dialog** (what a change does is written next to it); 儲存 is disabled while nothing changed, and leaving the page drops the draft. A save that went through `router.replace`s to the group page (the new balances are the confirmation, and 返回 there doesn't lead back to the form); one that fails stays, draft and error on screen, for a retry. Rules that are easy to break:
-
-- The list shows only the rates quoted in the (draft) settlement currency, one line each (「1 JPY =」, field, 刪除), titled 自訂匯率（換成 X）. An emptied field shows today's market rate as its placeholder and is filled back with it on blur, which is a change like any other. 刪除 strikes a saved row's field through (kept, disabled) and swaps the trash icon for a 復原 icon (`Undo2`); a row added on the page just goes. `planRateChanges` decides what is sent; a saved row whose number didn't move sends nothing.
-- When a change touches existing records, the box 舊紀錄要用哪個匯率 asks, per currency (an `OldRateQuestion`: `from` the rate its records use now, `to` the one they would follow, null = market), up to two questions, each a `fieldset` of two `RadioCard`s, both defaulting to the first option, which keeps what the records use now, so no balance moves unless picked (issue #208; the options never say 不變, by decision): 跟著群組匯率的 N 筆 (用市場匯率的 when `from` is null; `followers`: 固定在 X pins them at `from`, 改用 Y lets them follow) and 自己填過匯率的 N 筆 (`pinned`: 保留紀錄上的匯率 leaves their rate, 改用 Y clears it, logged as `rate_pins_cleared`). A group with no records, or followers whose rate stays the same, isn't asked (`askedGroups`). The heading writes both rates (`questionLegend`: 「JPY 0.21 → 0.22」). Under 合併換算 the questions come from the changed rows (`questionsForChanges`) and go out as `followers` / `pinned` on `PUT` / `DELETE …/rates` (the older `existing` and `lockExisting` / `lock=1` still work, mapped by `choicesFromExisting`; the new pair `followers: "keep"` + `pinned: "change"` clears first, then locks); on a switch back from 保留各幣別 there is one per foreign currency with records (`questionsForSwitchBack`), the pinned group reads （保留各幣別時暫停）, its options are 繼續用 X (rate kept) or 固定在 X (rate deleted or changed) and 恢復紀錄上的匯率, and they go out as the PATCH's `oldRecords`. `oldRecordsToSend` narrows a pick to what it does, and a currency nobody is asked about is left out. Wording is `oldRecordOptionText` / `groupTitle` in `rate-draft.ts`.
-- **Saving a new settlement currency deletes every group rate not quoted in it** (`PATCH …/settings`, in the same transaction as the currency), instead of keeping them dormant; under 合併換算 every per-record pin is cleared in the same transaction (see 結算方式 above), and `settlementCurrencyChangeHint` says how many. On the page, picking another one switches the list to the rates quoted in it (usually none; rates for the new currency can be added and are saved after the PATCH, unlocked, since everything is re-converted anyway) and a grey line (`settlementCurrencyChangeHint`) says what saving will do. Under the select on both 建立群組 and this page, `SETTLEMENT_CURRENCY_PURPOSE` advises picking the currency the group will settle up in, so it never needs changing. If a later step of that save fails, the retry still counts as part of the switch (`switchedTo`): nothing is locked, though the refetched settings no longer say the currency is changing. A rate stored the other way round (`base` = the settlement currency) can't be shown in this list; `migrations/0008-drop-reversed-group-rates.ts` deleted the existing ones (by decision, not flipped: same as what a currency change does to rates in another direction), and the page only ever writes `quote` = the settlement currency.
-
-`PUT /api/groups/[id]/rates` with `followers: "keep"` (and `DELETE …?followers=keep`; the older `existing: "keep"`, `lockExisting: true` and `?lock=1` mean the same; `pinned: "change"` clears pins, cleared before the lock) first pins every affected expense **and settlement** at its **current** effective rate (old group rate or per-day market rate, resolved by `planRateLock` in `src/lib/rate-lock.ts` before the write transaction; `applyRateLock` then locks the group row and re-reads the records inside it, writing only what still applies, so two saves can't lock at each other's rate; both kinds are `expenses` rows, told apart by `type`) so the change only applies to future records — this is how "each trip has its own agreed rate" is supported.
-
-### Stats (`src/lib/stats-core.ts` + `GET /api/groups/[id]/stats`)
-
-Personalised (`userId`, defaults to the caller) and range-scoped (`3m` / `6m` / `1y` / `all` / `custom`), with the same pure/DB split as settlement logic. Full design in [`docs/architecture/stats.md`](docs/architecture/stats.md). The rules that are easy to break:
-
-- A `userId` other than the caller **must pass `assertGroupMember`** (no extra permission beyond that, since there's no per-record privacy).
-- `custom` takes `from` / `to` as **`YYYY-MM-DD` days, inclusive** (`customRangeToQuery` just passes the picked days through; a record's date has no time and no zone, so there is nothing to translate). Presets count back from the group's today (`todayIn(group.timezone)`), clamping the day-of-month (`monthsAgo`). The picker uses `dayToLocalDate` / `localDateToDay` (`src/lib/day.ts`), never `new Date(str)`.
-- `netTrend` (a day-count window that carries the earlier total in) and `monthly` / `byPayer` (the last N calendar months, `recentMonthKeys`) use **different windows on purpose**; `monthly` and `byPayer` must always share one.
-- `byPayer` reads `expense_payers` (who paid); `monthly`'s member line reads `expense_splits` (their share). Don't conflate them.
-
-### Receipt photos (`src/app/api/tg-photo/` and `src/app/api/tg-upload/`)
-
-Receipts are stored on Telegram's servers — only the permanent `file_id` is persisted. An expense can have **up to 5 receipt photos**, stored as rows in `expense_receipts` (`position` sets display order). The legacy single-photo column `expenses.receipt_file_id` still exists and is written by the bot's `/add`; the expenses API merges it with `expense_receipts` rows. Serving goes through the `/api/tg-photo` proxy (accepts `?fileId=` or `?path=`) so the bot token never appears in client URLs. **Every proxy link is signed** (`src/lib/tg-photo-sign.ts`: HMAC keyed off the bot token over the file id or path, built and verified in one file): `<img>` can't send the Mini App's `Authorization` header, so the proxy can't ask for a login, and the signature is what stops a leaked `fileId` or a guessed `photos/file_N.jpg` path from reading receipts. Authenticated routes mint the links (`receiptUrls` on the expense detail response, `url` from `/api/tg-upload`, avatar and group-photo URLs); a new place that shows a Telegram photo must use `receiptPhotoUrl` / `pathPhotoUrl`, never build `/api/tg-photo?…` by hand. The proxy rejects `..` in paths, forces an image content type, sets `nosniff` and caches `private`.
-
-Upload flow (Mini App): `POST /api/tg-upload` (auth-protected) → `sendPhoto` to the private storage channel → returns `file_id` → saved with the expense.
-
-Upload flow (bot): photo sent as a caption `/add …` stores `file_id` directly — the caption path goes through the same `handleAddParsed` as a text `/add`, so mentions and the ☰ 調整 panel work identically (only multi-photo albums are refused). The "⊕ 收據" inline button on the card triggers a ForceReply prompt; the reply photo is matched via `receipt_awaiting`.
-
-Upload flow (MCP): `add_expense` `images` or `attach_receipt` → the same `uploadReceiptPhoto` → `addReceipts`; see "MCP server".
-
-### Group messages for records (`src/lib/notify.ts` + `src/lib/record-notice.ts`)
-
-Every record — **expense and settlement alike** — owns exactly **one** message in the Telegram group chat for its whole life, tracked by `expenses.notice_message_id`. A new one is posted in the group's 記帳通知發送位置 topic through `sendToGroupChat` (see the Database section):
-
-- **created** → send it, remember the `message_id`
-- **edited** → `editMessageText` that same message in place (never a second message)
-- **deleted** → the message is **kept** and edited into the struck-through `🗑 <s>晚餐　600 TWD</s>` / `X 記錄 · Y 刪除` tombstone, with its inline keyboard dropped
-
-This is what connects the two front ends to the chat: editing an expense in the Mini App refreshes the **same card** `/add` posted, and deleting it from either side leaves the same tombstone.
-
-**There is exactly one renderer per message, and that matters more than it looks.** An expense renders as the expense card (`renderCard`, `src/bot/expenseCard.ts`) — the same text and buttons `/add` posts. A second, simpler renderer for "the notification" would silently downgrade a card into a plain line (losing ☰ 調整, the `≈` conversion line and the `×n` weights) the first time someone edited from the app. So `renderCard` takes a `CardOrigin` (`{ botUsername, chatId }`) rather than a `BotContext`, which is what lets an API route handler render the identical card without an update to hang off. `src/lib/record-notice.ts` holds only what the card doesn't cover: `formatSettlementNotice` (settlements have no card) and `formatDeletedNotice` (shared by both kinds); both are pure and unit-tested.
-
-`/add` binds its own card with `rememberNoticeMessage` right after `ctx.reply`, so a bot-created expense never gets a duplicate — and since `receiptUpload.ts`'s photo-caption path delegates to `handleAddParsed`, that one call site covers every bot-created expense. Everything created from the Mini App / Web App is sent by the API route handler.
-
-`src/lib/notify.ts` does the delivery: `loadNoticeRecord` / `sendRecordNotice` / `updateRecordNotice` / `markNoticeDeleted`, all of which swallow their errors — a kicked bot or a manually deleted message must never fail the API request. An edit falls back to posting a fresh message (and re-remembering it) when there is nothing editable; Telegram's `message is not modified` rejection is treated as success, not a reason to re-post. An edited card re-renders in `default` mode, so a card left open on the ☰ panel collapses back to the summary — the panel mode is UI state, not part of the record.
-
-Three things to keep in mind when touching this:
-
-- **Deletes must snapshot first.** Call `loadNoticeRecord` _before_ deleting the row — the record, its creator and its `notice_message_id` are gone afterwards. Both the bot's `del_exp` callback and the API's `DELETE` do this.
-- **The tombstone's attribution is load-bearing.** `formatDeletedNotice` names what went, who recorded it and who removed it. That is what stands in for the per-record owner lock this app deliberately doesn't have (see "Who may edit or delete a record") — don't quietly reduce it to "已刪除".
-- **Silence is inherited.** Messages are silent because `silenceSends` (`src/bot/api.ts`) stamps `disable_notification: true` on every `send*` call, both on the bot's own api and on `getBotApi()` (the handler-free api the records layer sends through, kept in a leaf module so the records layer never imports the bot's commands; `import-x/no-cycle` in `pnpm lint` fails a loop). Nothing in `notify.ts` sets it explicitly, so removing that transformer would un-silence every one of them.
-
-Deep links: the card's App 編輯 uses `?startapp=group_<chatId>_exp_<id>`, a settlement notice `_stl_<id>` — both parsed in `src/lib/auth/index.ts`, surfaced as `activeExpenseId` / `activeSettlementId` by `/api/me/groups`, and redirected in `GroupsHome` (`src/components/pages/GroupsHome.tsx`, shared by `/mini` and `/app`). A `startapp=join_<code>` link (`joinLink` in `deep-link.ts`) is the third payload: `parseStartParam` returns a `kind: "join"` result, `getAuth` carries only the normalised code as `inviteFromParam` (surfaced as `activeInviteCode`) and **never joins at auth time**, and `GroupsHome` sends the viewer to `<basePath>/join/<code>` so they see the preview and confirm. The ⊗ 刪除 button on both is the same `del_exp:<id>` callback, group-scoped and (per the policy above) not owner-gated.
-
-### 封存的帳 (`src/lib/ledger.ts`, `src/lib/archives.ts`, `src/lib/archive-plan.ts`, issue #210)
-
-Records that net to zero for everyone can be moved out of the group's current ledger into an archive (`ledger_archives`, `expenses.archive_id`), frozen at that day's rates (`expenses.archived_rate`). Full design in [`docs/architecture/archives.md`](docs/architecture/archives.md). The rules that are easy to break:
-
-- **No query filters `expenses` by group itself**: it picks `currentLedger` / `archiveLedger` / `ledgerOf` / `anyLedger` from `src/lib/ledger.ts` (`ledger-coverage.test.ts`). Balances, stats, rate locks, pin clearing, record counts and the list mean the current ledger; a lookup by id, deleting a group, merging people and the member-removal check mean any.
-- **An archived record is read-only on every surface through one check**: `lockUnarchived`, called by `logUpdated` / `logDeleted` after the row lock, and `createRefund`'s `lockParent`. A new write path to an existing record goes through those, as it already must for the audit log. The error is `ArchivedRecordError` (409); the bot answers `TOAST.archived`, MCP the `archived` code.
-- `resolveRate` returns `archived_rate` first when it is set; read an archive's amounts in its own `settlement_currency`, never the group's current one.
-- A selection must balance within `DUST_CENTS` and keep each refund with its expense (`selectionProblem`), checked again after the locks in `createArchive`. There is no un-archive, by decision; `mergeArchives` (same settlement currency only) is the remedy for archiving twice.
-- `ledger_archives.created_by` is moved in `repointUserReferences`.
-- **App**: the group page asks to archive once everyone is settled (`ArchivePrompt`, 不用 kept per group and record count); 已封存的帳 / 封存紀錄 / one archive are `ArchiveListPage` / `ArchiveSelectPage` / `ArchiveDetailPage`, sharing `ArchiveDialog`. The archive page reuses the group page's list through `RecordList.tsx` (`useRecordList({ groupId, archiveId })` + `RecordListSection`), never a copy of it. A record's form is read-only when its detail's `archive` (required on `Initial`) is set: fields in a disabled `fieldset`, no 儲存 / 刪除 / 記一筆退稅 / rate field. 統計 and the CSV take one ledger through `LedgerSelect` (`archive=<id>`); Beancount always includes archived records. Wording is `src/lib/archive-text.ts`. No bot `/archive` command, by decision.
-- **Chat and MCP**: an archived record's card and notice keep only `BTN.appView` plus `formatArchivedLine`; archiving and merging post a notice through `announceArchive` (`src/lib/archive-notice.ts`; archiving's carries `BTN.openApp` with deep link `archiveLink`, `…_arc_<id>`, merging's no button) and refresh only the newest `CLAIM_NOTICE_LIMIT` cards. MCP reads only (`list_archives`, `list_records` `archiveId`, `get_record` `archive`).
-
-### Expense list pagination and filters (`src/lib/expense-cursor.ts`, `src/lib/expense-filter.ts`, `getExpenses` in `src/store/api.ts`)
-
-`GET /api/groups/[id]/expenses?cursor=` returns `{ expenses, nextCursor, total }`, `EXPENSES_PAGE_SIZE = 30` per page, ordered `(spent_date DESC, id DESC)`. The date is user-editable and not unique, so the cursor is the pair `YYYY-MM-DD_<id>`, built and parsed in `expense-cursor.ts`; within one day the order is `id DESC` (entry order), since a date has no time to break the tie. A malformed cursor — wrong shape (including the old microsecond-text form), an impossible date such as Feb 31, or an id beyond int4 — is a 400, not a Postgres error. `expenses_group_list_date_idx` (`group_id, spent_date DESC, id DESC`) matches that order and the row-value cursor comparison, so a deep page seeks instead of sorting the group. `total` (every record in the group, settlements included, whatever the filter) is counted on the first page only and feeds the list header.
-
-**Filters (`src/lib/expense-filter.ts` + `expense-filter-db.ts`).** The list takes 日期 (`date=this_month|last_month` or `from`/`to`), 誰付的 (`payer=`), 誰有分到 (`sharer=`), 幣別 (`currency=`), 類型 (`type=`), 備註 (`note=yes|no`) and 只看我的 (`involves=me`) as query parameters, **applied by the server** (a client-side filter over a paged list could only give a lower bound). Rules that are easy to break:
-
-- One query string is both what the page stores and the API's request, built and parsed in `expense-filter.ts` (`filterQueryString` / `parseFilterParams`; the page reads its stored copy with `parseStoredFilter`, which drops a bad parameter instead of failing). The route answers a malformed one with 400.
-- **The filter lives in sessionStorage, one per group** (`expenseFilterKey`, `useSessionPref` in `src/lib/use-local-pref.ts`), not in the URL and not in localStorage, by decision: it survives opening a record and coming back by any route (Telegram back, a card's deep link, a save), and is gone when the tab or Mini App is closed, so a group opened another day isn't silently still filtered. 只看我的 is a standing setting and stays in localStorage.
-- OR within a dimension, AND across them. 只看我的 is its own switch (still `EXPENSE_ONLY_MINE_KEY` in localStorage, never in the URL), AND-ed with the panel, not counted on 篩選 and not cleared by 清除篩選; it keeps the meaning of `isRelatedToUser` (paid or owes, a 0 row counts as neither), as do 誰付的 / 誰有分到.
-- 本月 / 上個月 resolve in the group's zone (`dateFilterRange` with `todayIn(group.timezone)`) and cover the whole month.
-- With a panel filter (只看我的 alone gets none, and the page shows no line for it), the first page adds `summary` (`loadExpenseSummary`): matched count, each kind summed apart (`expenses` / `refunds` / `settlements`, positive) and the viewer's `net` (paid − owed over what matched, what 淨額 shows per row), each converted through `resolveRate` like the balance and per original currency; a rate that can't be fetched leaves only the count. `summaryParts` words it after the list's 總額 / 淨額 switch, every amount in the settlement currency (`converted`; the per-currency sums are not shown): 支出合計 / 退稅合計 / 還款合計 (only the kinds that matched) or one signed 淨額合計, by decision (netting kinds into one 合計 hid what matched). No filter, no summary, and no extra queries.
-- `GET …/expenses/facets` (same parameters) gives the panel's counts: each option counted with its own dimension left out (`filterConditions(…, omit)`), plus `matched` for 顯示 N 筆 and `currenciesUsed` (幣別 shows only for two or more). The panel edits a draft and applies it on 顯示, so a tap refetches only the counts.
-- Sections are months; a month in which any day has more than `DAY_SECTION_THRESHOLD` (5) loaded records is split, as a whole, into day sections (`recordSections`, `src/lib/record-sections.ts`, pure). A month row shows its day under the amount (`N 日`, no weekday); a day section's rows don't. The count is of loaded records, so a month can switch to days as later pages arrive. A date column on the left (#218) was dropped because it cost every row 48px of description on a phone.
-
-Both the list page and the activity feed load further pages through `useAutoLoadMore` (`IntersectionObserver` on a sentinel, capped at 5 consecutive loads so a "只看我的" filter matching nothing can't drain a big group; the cap resets when the sentinel leaves view) and render `LoadMoreFooter`. Its 載入更多 button appears only as the fallback: no observer, a failed page, or the cap. A tap on the button re-arms auto-loading. A failed page or a failed refresh keeps the loaded list on screen and shows the button as a retry (it refetches when there is no next page).
-
-### Record writes (`src/lib/records/`, issue #148)
-
-Creating, editing and deleting an expense or settlement lives in one place: `createExpense` / `updateExpense` / `createSettlement` / `updateSettlement` / `deleteRecord`. Each takes already-validated input (`expenseInputSchema` / `settlementInputSchema`) and a `RecordContext` (`{ actor, api? }`), and does the membership check on the people involved, the FX pin (`resolveRecordFx`, `resolveUpdateFx` with its dormant-pin rule), the transaction and the `logCreated` / `logUpdated` / `logDeleted` call. The REST route handlers only do auth, `requireId`, `safeParse` and one call; the MCP server (issue #147) is a second caller. Two copies of this logic would drift without an error (payer/split sums, `SUPPORTED_CURRENCIES`, pinned rates, the date and the group's zone), which is the sharing rule's test. The functions throw `HttpError`s (`BadRequestError`, `NotFoundError`) that `withAuth` already answers, and keep the order the routes always had: body 400, record 404, from≠to 400, users-not-in-group 400. `api` defaults to the bot's; `null` means the caller renders the group message itself. The bot's panel edits stay in `src/bot/expenseEdits.ts`, since they render the card in modes this layer must not flatten.
-
-### Audit log (`src/lib/record-mutation.ts` + `record-audit.ts` + `record-history.ts`)
-
-Every create, edit and delete of a record is logged to `record_audit_log` with
-who did it, from which surface (`bot` / `app` / `mcp`; an `mcp` write also carries `mcp_connection_id`, `ON DELETE SET NULL`), and a full before/after snapshot. This is the
-accounting half of "any member may edit anything" — without it, relaxing the
-owner lock would mean changes are both unrestricted _and_ untraceable.
-
-**Audit, the group message and push are one layer, on purpose. Do not split them.**
-`logCreated` / `logUpdated` / `logDeleted` write the log _and_ drive
-`src/lib/notify.ts`. The mutation sites are spread across many route
-handlers and bot callbacks; a standalone `logAudit()` next to each would
-eventually be forgotten somewhere, and a missing audit row is invisible.
-Fusing it to the one thing those sites already cannot skip — keeping the
-Telegram message in sync — means forgetting shows up the same day, as a message
-that stops matching the record. `actor` is a required argument for the same
-reason: the compiler asks "who did this?" at every call site. Push notifications
-(`queueRecordPush`, see "Home screen and push") ride on the same three calls, so a
-mutation site can't forget them either.
-
-Passing `api: null` says the caller owns the group message and will render it
-itself (the bot's panel buttons, which re-render the card in a mode this layer
-must not flatten; and `/add`, which posts the card it just built). **The log is
-written either way** — there is no call shape that logs nothing.
-
-Other things to know:
-
-- **`record_id` has no foreign key, deliberately.** `ON DELETE CASCADE` would
-  erase "who deleted this" at the exact moment that row becomes the only
-  evidence. `group_id` _does_ cascade — deleting the group should take its log.
-- **`src/bot/expenseEdits.ts` exists because of an import cycle.** `notify.ts`
-  imports `expenseCard.ts` to render a card from a route handler, so that module
-  has to stay a dependency-free leaf. Every bot write to an existing expense
-  therefore lives in `expenseEdits.ts`, which may import `record-mutation.ts`.
-- **Group-level membership events** use `recordType: 'group'` with no record id: `timezone_changed` (`{kind:'timezoneChanged', from, to}`), `group_renamed` (`{kind:'groupRenamed', from, to}`) and `group_photo_changed` (`{kind:'groupPhotoChanged'}`, web groups only), `member_joined` (payload `{kind:'memberJoined', inviterId, inviterName}`, name captured as it was then), `invite_reset` and `member_claimed` (`memberClaimed`: the placeholder's name, claimer, and the rewritten `recordIds`, so `loadRecordHistory` can show it on each of those records via a `@>` check, like rate locks; the feed reads "X 認領了 Y", or "把 Y 合併到 Z" when the merger isn't the claimer). `GroupEventPayload` has its own guard (`isGroupEventPayload`); `record-history.ts` must branch on it before `summariseRecord`, which would otherwise read the payload as an expense snapshot.
-- **A rate lock is logged once for the group, not once per rewritten record**
-  (`recordType: 'group'`, `record_id: NULL`) — fanning fifty rows out would bury
-  the day's real edits. The affected ids ride in the JSONB payload so a single
-  record's history can still explain why its converted amount moved;
-  `loadRecordHistory` matches them with a `@>` containment check. Clearing records'
-  own pins (`rate_pins_cleared`, `RatePinsClearedPayload`: cause, the cleared
-  rates and ids) is logged the same way. `record_audit_log.actor_id` is nullable
-  for the one writer with no person behind it (`migrations/0011` relaxes it;
-  `migrations/0012` writes it); the feed shows 系統. **A new payload kind
-  reaches the previous release's feed during the deploy**, so a migration that writes
-  one waits a release.
-- **A new action goes in `AUDIT_ACTIONS`** (`record-audit.ts`), and must fit
-  `record_audit_log.action` (`varchar(32)`; `record-audit.test.ts` checks): `writeLog`
-  swallows a failed insert, so a too-long action is an event that is never written.
-- **An empty diff writes no row.** The expense PATCH replaces payers and splits
-  wholesale on every save, so `diffRecords` (pure, unit-tested) decides whether
-  anything a reader cares about actually moved.
-- Snapshots reuse `NoticeRecord` plus a few columns, so the log can't drift into
-  describing records differently from the chat message. Names are captured as
-  they were then — that is the point of a log.
-- Retention is unbounded. At this app's scale that's fine; if it ever isn't, null
-  out `before`/`after` on old rows rather than deleting them, since the row
-  itself is the evidence.
-
-Surfaces: both record forms show 由 X 於 T 記錄 and, once edited, a tappable
-最後由 Y 於 T 修改; `/{mini,app}/groups/[id]/activity` is the group feed, and the
-same page with `?record=<id>` is one record's history. Rows there (including a deleted record's) link to that history through `recordHistoryHref` (`src/lib/activity-link.ts`), which also carries a `from` page, so 返回 goes back to the edit form or the feed that opened it; the same file parses `from` and accepts only a page inside the same group and front end (anything else falls back to the group home). A row shows its time top-right and `›` bottom-right in a column of fixed width, so rows without a link keep their time aligned.
-
-### Home screen and push (`public/sw.js`, `src/lib/pwa.ts`, `src/lib/push*.ts`, issue #67)
-
-Web App only; the Mini App fills these `Platform` slots with nothing. Full design in [`docs/architecture/push.md`](docs/architecture/push.md). The rules that are easy to break:
-
-- The interface says **加到主畫面, never 安裝 App**.
-- `public/sw.js` is hand-written and push-only: no fetch handler, no offline cache, no build plugin (keeps `next dev --turbopack` working). `AuthProvider mode="web"` registers it.
-- The manifest's `scope` is `/`, not `/app`, so `/login`, the OAuth callbacks and `/join/<code>` stay inside the home-screen app. `LAUNCH_SCRIPT` (`src/lib/pwa.ts`) is a **string, not a function**, because the bundler rewrites function bodies; `pwa.test.ts` runs that string.
-- Recipients come from the pure `pushRecipients` (`src/lib/push-plan.ts`) and **never include the actor**. Pushes ride on `logCreated` / `logUpdated` / `logDeleted` and are delivered in `after()`, swallowing errors; a 404/410 from the push service deletes that subscription.
-- **What a person is pushed about is theirs to set** (個人設定 → 通知, one page `/app/settings/notifications`): four kinds of change (`pushKind`, `users.push_on_*`, default on) and 預設設定 for groups with a Telegram chat (`users.push_telegram_default`, default off). A group's mute is `group_members.push_muted` only once `push_follows_default` is FALSE; read it through `isGroupMuted` / `loadMyGroupNotifications`, and write it only through `src/lib/push-settings.ts` so the flag flips. Details in [`docs/architecture/push.md`](docs/architecture/push.md).
-- **Signing out deletes and unsubscribes this browser's subscription first** (`useForgetPushDevice`), so a signed-out device stops receiving the account's records.
-- `requestPermission()` is the first call in the tap handler, before any `await` (iOS refuses it otherwise). Subscription endpoints must pass `isPushServiceUrl`, because the server POSTs to them.
-- Optional: without all three VAPID variables nothing is sent and the UI hides itself. Headless Chromium has no push service, so delivery isn't E2E-tested.
-
-### CSV 匯出 (`src/lib/csv.ts` + `src/lib/export.ts`)
-
-Three entry points share `buildGroupExport`: the bot's `/export`, `GET /api/groups/[id]/export?format=csv` (Web App download) and `POST /api/groups/[id]/export/send` (the bot posts the file to the group chat). Details in [`docs/architecture/exports.md`](docs/architecture/exports.md).
-
-- The Mini App can't download directly (Telegram fetches the URL itself, without the `tma` header), so it posts to the chat instead.
-- 換算金額 stays at 4 dp (`FX_DP`) through `resolveRate`, so the column sums to `/balance`.
-- Text starting with `= + - @` gets a `'` prefix (formula injection).
-
-### Beancount 匯出 (`src/lib/beancount.ts` + `beancount-export.ts`, issue #117)
-
-A member's personal export, from their own ledger's point of view; it never goes to the group chat. Three accounts: Expenses, Cash, and **one** event account per group whose balance equals the member's `/balance`. Details in [`docs/architecture/exports.md`](docs/architecture/exports.md).
-
-- One event account instead of one receivable per person, on purpose: min-transfer settle-ups would leave per-person receivables that never return to zero.
-- `recordPostings` / `recordToBeancount` / `groupToBeancount` are pure. Loading is shared with the CSV (`loadGroupRecords`), so the two exports agree on rates.
-- Range `new` also writes **corrections** for records edited or deleted since the last export (issue #124; `beancount-corrections.ts`, rules in `docs/architecture/exports.md`): the exported version is the `before` of the first audit row after `user_beancount_configs.corrections_since` (the file's build time, **not** `last_exported_at`, which is a record's `created_at`). A NULL `corrections_since` writes none once. Don't derive "already exported" from `last_exported_at`.
-- Range `new` compares `created_at` (not the spending date) with the `last_exported_at` watermark at millisecond precision; only `new` and `all` advance it, through `greatest()`.
-- The first export pins an unsaved `event_account` to the default it used, because the default follows the group title and a rename would otherwise move later 上次匯出後 files to an account the ledger never opened.
-
-### Environment variables
-
-Validated at runtime (not build time) via `serverEnv()` in `src/lib/env.ts`:
-
-- `TELEGRAM_BOT_TOKEN`
-- `TELEGRAM_WEBHOOK_SECRET`
-- `TELEGRAM_MINI_APP_NAME` — short name from BotFather `/newapp`
-- `TELEGRAM_STORAGE_CHAT_ID` — `chat_id` of the private Telegram channel used as photo storage (bot must be admin with "Post Messages" permission)
-- `DATABASE_URL` — Neon pooled connection string
-- `NEXT_PUBLIC_MINI_APP_URL` — public URL of the `/mini` route
-
-The web-auth (Auth.js) vars are **not** in `serverEnv()` — Auth.js reads them directly from `process.env`:
-
-- `AUTH_SECRET` — required; signs Auth.js sessions (`openssl rand -base64 32`)
-- `AUTH_TELEGRAM_CLIENT_ID` / `AUTH_TELEGRAM_CLIENT_SECRET` — from BotFather → Bot Settings → Web Login
-- `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET`, `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`, `AUTH_LINE_ID` / `AUTH_LINE_SECRET` — optional; each provider is enabled only when its pair is present
-
-Push notifications (issue #67) are optional too, read from `process.env` by `pushConfigured()` (`src/lib/push.ts`), enabled only when all three are set:
-
-- `NEXT_PUBLIC_VAPID_PUBLIC_KEY` — baked at build time; a new key pair invalidates every existing subscription
-- `VAPID_PRIVATE_KEY`
-- `VAPID_SUBJECT` — `mailto:` address or https URL
-
-Optional, read from `process.env` by `contactEmail()` (`src/lib/contact.ts`):
-
-- `CONTACT_EMAIL` — shown on `/help/privacy`, `/help/terms` and `/help/troubleshooting`; unset, they read 尚未設定聯絡信箱. The pages are prerendered, so a change takes effect at the next deploy
-
-All route handlers must set `export const runtime = "nodejs"` and `export const dynamic = "force-dynamic"` because they use the Neon serverless driver.
-
-### Git conventions
-
-Commit subjects and PR titles follow **Conventional Commits**: `type(scope): imperative description`, lowercase after the colon, no trailing period, subject ≤72 chars.
-
-- Types in use: `feat`, `fix`, `chore`, `ci`, `docs`, `refactor`.
-- Scope is optional and names an area rather than a file — `bot`, `mini`, `deps`.
-- The body carries the _why_. Explanations that a user can't act on belong here, not in the bot's replies (see `src/bot/commands/help.ts`).
-- Every PR names its issue in the PR description, on its own line: `Closes #N` when it completes the issue (GitHub closes it when the PR merges into `dev`), `Part of #N` when it is one step of a larger issue, or `No-issue` when none applies. A plain mention such as `See #N` links the issue but leaves it open. When the last checkbox of an issue is ticked outside such a merge, close the issue in the same step.
-
-The prefix is for humans only: the release workflow's semver bump is a manual `workflow_dispatch` input (`.github/workflows/merge-dev-to-main.yml`), **not** parsed from commit types, so a wrong prefix can't mis-release anything. `dev` and `main` are protected by rulesets that require a pull request, so changes land through PRs; only that release workflow pushes directly, with the `RELEASE_DEPLOY_KEY` deploy key on the rulesets' bypass list (`GITHUB_TOKEN` can't be a bypass actor; setup in `docs/DEPLOYMENT.md` → Releasing).
-
-### Deployment
-
-Production runs on **Vercel** (frontend + bot webhook + API in one deploy), served from a **custom domain** (not the default `*.vercel.app`), backed by **Neon Postgres**, with the Mini App registered in **BotFather**. The repo is `chiachunho/joubill` (public); `origin` is HTTPS. The **default branch is `dev`** — open all PRs against `dev`, not `main`. Pushing to the default branch triggers Vercel auto-deploy. Full step-by-step in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
-
-Node runtime is **24.x**, pinned in two places that must agree: `engines.node` in `package.json` (Vercel reads this and it overrides the dashboard's Node.js Version setting) and `.nvmrc` (CI's `setup-node` reads it via `node-version-file`). Vercel only honours the major version and patches it on its own, so a security release on that line (e.g. CVE-2026-111497 "Node2Shell", fixed in 24.22.1) is picked up on the next deploy, not by editing the pin. CI mirrors that with `check-latest: true` — without it `setup-node` silently uses whatever 24.x the runner image has cached, which lagged behind the Node2Shell fix.
-
-Baseline security headers (`nosniff`, `Referrer-Policy`, and `X-Frame-Options: DENY` on `/app`, `/login`, `/join`) are set in `next.config.mjs`; `/mini` is deliberately frameable because Telegram embeds it, so don't add a site-wide `frame-ancestors`. The same file gives the icons, `logo.svg` and `site.webmanifest` in `public/` a day of `Cache-Control` (Vercel's default, `max-age=0, must-revalidate`, made every page load ask for each again); `static-file-headers.test.ts` fails for a new file in `public/` until it is covered or listed as an exception, and `/sw.js` stays `no-store`. Links in the expense list use `prefetch={false}` (`GroupDetailPage`): every row in view would otherwise prefetch its edit page, about six requests per visit.
-
-Things that bite, in priority order:
-
-- `TELEGRAM_WEBHOOK_SECRET` must be **identical** in Vercel and in local `.env.local` — `/api/telegram` rejects mismatched `X-Telegram-Bot-Api-Secret-Token` headers.
-- `NEXT_PUBLIC_MINI_APP_URL` is baked at **build time**; changing it requires a redeploy.
-- The build re-runs `pnpm bot:set-webhook` and `pnpm bot:set-commands` on every production deploy and on the `dev` preview (`scripts/vercel-build.sh`), so they are not run by hand. Both are retried three times (`scripts/retry.sh`, sourced by the build script, because the build machine sometimes can't reach `api.telegram.org`, which failed a release once); if the command menu still can't be set the build warns and continues, but a webhook that can't be set fails it. The webhook call passes `drop_pending_updates: true`, so every run also discards updates Telegram is still holding. `allowed_updates` lives on Telegram's side: an edit to the array in `scripts/set-webhook.ts` takes effect only at the next production deploy, and an update type missing from it stops arriving silently after that.
-- `chat_member` additionally requires the bot to be a **group administrator**. Without that it's simply never delivered — membership tracking quietly falls back to the narrower `new_chat_members` and invite-link joins go unrecorded.
-- Both `NEXT_PUBLIC_MINI_APP_URL` (private-chat button) and the BotFather-registered Web App URL (group direct-link) must point at the production `/mini`.
-- Schema and data migrations run in the Vercel build (`pnpm db:migrate` → `pnpm db:push`, see the Database section), on production and the `dev` preview (E2E branches are migrated by `e2e.yml`), so no manual step is needed for a deploy.
-- **When a schema change requires a data migration**, add a file under `migrations/` (see the Database section). The build runs it before `db:push`, and a throwing migration fails the build, so the release does not ship. New data migrations go in `migrations/`, not `scripts/`.
-- `TELEGRAM_STORAGE_CHAT_ID` must be set before deploying the receipt-photo feature. Create a private channel, add the bot as admin, get the `chat_id` (a large negative number), and add it to Vercel env vars + local `.env.local`.
-
-### Testing
-
-Vitest with `vite-tsconfig-paths`. Tests live in `src/lib/__tests__/`, `src/lib/auth/__tests__/`, `src/components/**/__tests__/`, `src/bot/__tests__/`, `src/app/api/__tests__/` and `scripts/__tests__/` (the `.mjs` tools under `scripts/`). Pure lib functions are the bulk of the unit tests. The vitest config injects dummy env vars so modules that import `@/db` don't throw during test collection.
-
-**API routes** are tested for invariants across the whole tree rather than one route at a time (`src/app/api/__tests__/route-guards.test.ts`), so a new route is covered without a new test: every route module declares the Node runtime and `force-dynamic`, and every handler under `/api/groups/[id]/**` answers 401 to a signed-out caller and 403 to a non-member **without touching the database** (`@/db` is a proxy that throws on any access, so a handler that queries before `assertGroupMember` fails, even when it swallows the error), and a case is generated only for the methods a module actually exports. A new dynamic segment needs a value in that file's `SEGMENT_VALUES`. What a route does after the guard is database work, which belongs in E2E (below).
-
-**Bot commands** run through `src/bot/__tests__/harness.ts`: `testBot(composer)` feeds hand-built updates to one Composer, records every Bot API call through an `api.config` transformer (answers default to a plausible result, `answer(method, fn)` overrides one, `ApiFailure` makes it a Bot API error), and sets `ctx.dbUser` / `ctx.dbGroup` in place of `registerUser`. `testDb` stands in for `@/db` (`vi.mock("@/db", async () => ({ db: (await import("./harness")).testDb.db }))`) and records inserts; any query it doesn't model throws. Only `send*` calls have a default answer; any other method a test doesn't stub fails, and `expectAllCallsStubbed()` in `afterEach` reports it, so a forgotten stub can't quietly steer a command down another branch. Cover the decisions that fail silently, such as who `/join` seats when membership can't be verified; a command whose real work is queries is better covered in E2E. `vi.mock` only replaces a module's exports, not calls made inside that module, so a query a bot test needs to stand in lives in its own module (e.g. `src/bot/myGroups.ts`, mocked by `add.test.ts`).
-
-**Component tests** (`*.test.tsx`) render shared components under jsdom: `vitest.config.ts` defines two `projects`: `src/components/**` runs in jsdom and everything else in node, so lib tests don't pay jsdom's startup cost (vitest 5 removed `environmentMatchGlobs`). A hook or helper in `src/lib` that needs a DOM is tested through a component that uses it. `esbuild.jsx` is set to `automatic` because the tsconfig's `"jsx": "preserve"` otherwise makes every `.tsx` test fail with "React is not defined". Each such file imports `@testing-library/jest-dom/vitest` and calls `cleanup` itself, since vitest globals are off. Assert only what a user sees — text, link targets, whether an element or link exists, disabled state — never Tailwind classes or DOM structure, which break on every restyle. Cover the guards that fail silently (a link that must not exist, a grouping that quietly stops). `ExpenseForm` is covered by asserting on the JSON it sends (`ExpenseForm.test.tsx`), since what it can get wrong silently is the body: a split type, weights or payer amounts quietly rewritten by a save that changed something else. Radix measures some controls, so a test that renders one stubs `ResizeObserver`. `SettlementForm` is not covered yet.
-
-**E2E (Playwright)** lives in `e2e/` and runs against an already-running site; the suite never starts its own server. `pnpm e2e` reads `E2E_BASE_URL` (defaults to `http://localhost:3000`) and `E2E_DATABASE_URL`, the DB that site uses. `/mini` is covered by `e2e/mini.spec.ts`: the suite signs initData itself with `signInitData` (`src/lib/auth/initData.ts`, next to the verifier) and opens pages with it in the `#tgWebAppData=` fragment, where `telegram-web-app.js` reads it the way a Telegram client supplies it (`openMini`, `e2e/mini.ts`). That needs `E2E_TELEGRAM_BOT_TOKEN`, equal to the target site's `TELEGRAM_BOT_TOKEN` (a repo secret in CI); without it those cases skip. Fixture users get Telegram ids from 2^52 up, which no real account can have, so initData signed for them (and kept in a failing run's trace) is never a login as a real person; keep it that way. The page bodies are shared, so `/mini` cases cover the `tma` auth path, the `startapp` deep links and a smoke pass of the shared pages; deeper flows stay in the `/app` specs. Web login can't be automated, so `e2e/fixtures.ts` seeds the signed-in user with a `sessions` row and sets the `session` cookie. It also seeds a second group member (no session), an outsider who is not in the group, a second group the user is not in, and one 300 expense split 150/150 between the two members. Everything is deleted on teardown. In CI, `.github/workflows/e2e.yml` runs on every non-draft same-repo pull request (and on pushes to `dev`) except when only `docs/`, `*.md` or `LICENSE` changed, and a newer push cancels the run in progress. It tests **a copy of the app started inside the job** (`pnpm build` + `next start`, `E2E_BASE_URL=http://localhost:3000`) on **a Neon branch the job creates itself** through the Neon API (the repo secret `NEON_API_KEY` and the repo variable `NEON_PROJECT_ID`): a fresh branch of the project's default database named `e2e/run-<run id>-<attempt>`, brought up to date with `pnpm db:migrate` and `pnpm db:push`, deleted in the last step. **Vercel builds no preview for these branches** (`vercel.json` `git.deploymentEnabled`: only `main` and `dev` deploy; the pattern is `*/**` (any branch with a slash, e.g. `claude/…`), not `*`, which doesn't cross the `/`, and not `**`, which also matched `dev` and stopped it deploying; a branch name without a slash still builds a preview), because 180 cases against a preview used up the free tier's 1M CDN requests; a PR therefore has no preview URL. The local app uses dummy env values except `E2E_TELEGRAM_BOT_TOKEN` (also its `TELEGRAM_BOT_TOKEN`) and the optional `E2E_TELEGRAM_STORAGE_CHAT_ID` secret. A run killed before its last step leaves its `e2e/run-*` branch behind; delete strays in the Neon console.
-
-**Database-level behaviour is tested in E2E, not vitest.** There are no vitest integration tests against a real Postgres on purpose: `src/db` speaks Neon's WebSocket driver, so a plain CI Postgres can't serve it, while each E2E run already has its own Neon branch. A transaction whose risk is the SQL itself (bulk `UPDATE … FROM (VALUES …)`, unique keys, row locks) gets an API-driven spec that asserts on the rows through `dbPool`, like `e2e/member-merge-db.spec.ts` for `mergeUserInto`. Shared API and row helpers (`signedInPage`, `addExpense`, `balances`, `mergedBalances`, `legs`) live in `e2e/helpers.ts`.
-
-**Changing shared UI wording** (`TIMEZONE_PURPOSE`, `NOTICE_THREAD_PURPOSE`, button labels): grep `e2e/` and `src/**/__tests__/` for the old text too — E2E specs match Chinese UI strings and only fail on the preview.
-
-**New features need E2E cases.** A change that alters a user-visible `/app` or `/mini` flow (a page, a form, a balance or settle-up rule, or an API the UI depends on) adds or updates a case in `e2e/` in the same PR. Test names are in English; the UI strings they match stay in Chinese. Each case seeds its own data through `e2e/fixtures.ts` and removes it on teardown, so no case depends on another's state.
-
-Each E2E run posts its result to the PR through `scripts/e2e-pr-comment.mjs`. It is one comment, updated in place on every run (marked `<!-- e2e-results -->`), listing pass, fail, skip and flaky counts per spec and the first lines of each failure. A failing run still posts, then fails the job.
+When a task spans an area whose files you haven't opened yet, read that rule file first.

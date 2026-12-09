@@ -26,7 +26,7 @@ const bodySchema = z.object({
 
 /**
  * What merging this placeholder into `intoUserId` would take, for the confirm dialog.
- * Any member may ask: there is no per-record permission to protect (see CLAUDE.md,
+ * Any member may ask: there is no per-record permission to protect (see .claude/rules/records.md,
  * "Who may edit or delete a record").
  */
 export const GET = withAuth(async (req: Request, { params }: Params) => {
