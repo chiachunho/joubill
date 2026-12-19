@@ -518,6 +518,22 @@ describe("GroupDetailPage", () => {
       await waitFor(() => expect(screen.queryByText(NOT_MINE)).not.toBeInTheDocument());
     });
 
+    it("keeps 已封存的帳 under an empty ledger", async () => {
+      localStorage.setItem(EXPENSE_ONLY_MINE_KEY, "1");
+      const empty = { expenses: [], nextCursor: null, total: 0, summary: NO_TOTALS };
+      await renderPage(
+        fakePlatform("/app"),
+        pageRequest({
+          "/api/groups/7/expenses?involves=me": empty,
+          "/api/groups/7/archives": { archives: [{ id: 3 }] },
+        }),
+      );
+      expect(await screen.findByRole("link", { name: "已封存的帳" })).toHaveAttribute(
+        "href",
+        "/app/groups/7/archives",
+      );
+    });
+
     it("adds no totals line on its own", async () => {
       localStorage.setItem(EXPENSE_ONLY_MINE_KEY, "1");
       await renderPage(fakePlatform("/app"));
