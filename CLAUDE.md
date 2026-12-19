@@ -87,9 +87,8 @@ These come from the owner's own words across past sessions.
 
 **Before opening a PR**
 
-- Branch from `dev`; PRs target `dev`. After rebasing onto `dev`, check for design conflicts with what changed there, not only git conflicts, and say what you changed.
-- Run `/code-review high --fix`. Fix every finding, minor ones included; list anything skipped with the reason.
-- `pnpm typecheck`, `lint`, `format:check` and `test` pass, and their results are reported truthfully. Lint has zero warnings: never silence a rule with `warn` or `off`, fix the code. A design rule that can be a lint rule becomes one. After changing dependencies or overrides, run `pnpm lint` and `pnpm audit` again; fix CodeQL alerts. A big lint upgrade is two commits in one PR: upgrade with temporary `warn`, then fix and restore `error`.
+- Follow the `open-pr` skill (`.claude/skills/open-pr/SKILL.md`): rebase on `dev` and check for design conflicts, run the change (`verify` skill), `/code-review high --fix` with every finding fixed, and `pnpm typecheck`, `lint`, `format:check` and `test` passing, with results reported truthfully.
+- Lint has zero warnings: never silence a rule with `warn` or `off`, fix the code. A design rule that can be a lint rule becomes one. A big lint upgrade is two commits in one PR: upgrade with temporary `warn`, then fix and restore `error`.
 - No one-off investigation scripts in the codebase; delete dead code instead of keeping it.
 - Before saying it is done, check that everything you said you would do is done.
 
@@ -102,6 +101,7 @@ These come from the owner's own words across past sessions.
 **Production and releases**
 
 - Production is read-only for Claude. Never print or store `DATABASE_URL`; stop and report before any write; before any destructive step, confirm a backup exists and get the owner's go-ahead.
+- `.claude/settings.json` denies the commands that write to production or can't be undone (`db:push`, `db:migrate`, `bot:set-*`, `git reset --hard`, merges, reading `.env` / `.env*.local`), because a wrong one can't be taken back. A cloud Project thread doesn't load that file, so there the line above is the only guard.
 - Before a change that moves existing balances ships, measure its effect on production: write the query prompt, and the owner runs it in a read-only production session.
 - `dev` → `main` happens only through the release workflow (`.github/workflows/merge-dev-to-main.yml`), which the owner triggers when a stretch of work is done. The semver bump is a manual input; the version lives only in `package.json`.
 
