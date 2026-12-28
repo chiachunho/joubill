@@ -278,6 +278,9 @@ export function ExpenseForm(props: Props) {
   // Track which participant userId's have been manually set by the user (for auto-distribution).
   const lockedParticipants = useRef<Set<number>>(new Set());
 
+  // What the focused split input held, when the split added up; "" when it didn't.
+  const valueBeforeFocus = useRef("");
+
   const [multiPayerMode, setMultiPayerMode] = useState<boolean>(
     () => (initial?.payers.length ?? 0) > 1,
   );
@@ -305,6 +308,14 @@ export function ExpenseForm(props: Props) {
     new Set((initial?.payers.length ?? 0) > 1 ? initial!.payers.map((p) => p.payerId) : []),
   );
 
+  function splitAddsUp(type: "exact" | "percent") {
+    const total = type === "percent" ? 100 : n(form.getValues("amount")) || 0;
+    const sum = form
+      .getValues("participants")
+      .reduce((acc, p) => acc + (p.included ? n(p.value) || 0 : 0), 0);
+    return Math.abs(sum - total) < 0.005;
+  }
+
   function distributeRemainder(type: "exact" | "percent") {
     const total = type === "percent" ? 100 : n(form.getValues("amount")) || 0;
     const current = form.getValues("participants");
@@ -330,18 +341,32 @@ export function ExpenseForm(props: Props) {
   function makeDistributeHandlers(
     type: "exact" | "percent",
     userId: number,
-    field: { onChange: (v: string) => void; onBlur: () => void },
+    field: { value: string; onChange: (v: string) => void; onBlur: () => void },
   ) {
     return {
       onFocus(e: React.FocusEvent<HTMLInputElement>) {
+        valueBeforeFocus.current = splitAddsUp(type) ? field.value : "";
         field.onChange("");
         e.target.value = "";
       },
       onBlur(e: React.FocusEvent<HTMLInputElement>) {
         field.onBlur();
+        // Tapped and left alone: put the amount back, or a stray tap would re-split a saved
+        // uneven split evenly. Clearing an amount typed here still hands it back to automatic.
+        if (
+          !e.target.value &&
+          valueBeforeFocus.current &&
+          !lockedParticipants.current.has(userId)
+        ) {
+          field.onChange(valueBeforeFocus.current);
+          return;
+        }
         if (!e.target.value) lockedParticipants.current.delete(userId);
         else lockedParticipants.current.add(userId);
         distributeRemainder(type);
+        // `setValue` doesn't validate, so without this isValid keeps the mid-edit result
+        // and 儲存 stays disabled although the split adds up again.
+        void form.trigger("participants");
       },
     };
   }

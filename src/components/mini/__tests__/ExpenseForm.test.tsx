@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuthProvider } from "@/components/AuthProvider";
@@ -503,6 +503,115 @@ describe("ExpenseForm: editing", () => {
     // one alone (the PATCH preserves it).
     await waitFor(() => expect(w.sent).toHaveLength(1));
     expect(w.sent[0].body).toMatchObject({ currency: "JPY", fxRate: null });
+  });
+});
+
+describe("ExpenseForm: filling in the rest of a split", () => {
+  const FOUR = [1, 2, 3, 4].map((id) => ({
+    id,
+    displayName: null,
+    firstName: `U${id}`,
+    username: null,
+    status: "active",
+  }));
+
+  /** One person's input, found by the value it shows. */
+  function typeOver(from: string, to: string) {
+    const input = screen.getByDisplayValue(from);
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: to } });
+    // Mid-edit the split doesn't add up, which is what used to stay behind after the blur.
+    return waitFor(() => expect(save()).toBeDisabled()).then(() => fireEvent.blur(input));
+  }
+
+  function renderSplit(shareType: "exact" | "percent", values: number[]) {
+    const { sent, handler } = writes();
+    renderForm(
+      {
+        members: FOUR,
+        initial: initial({
+          amount: 1000,
+          payers: [{ payerId: 1, amount: 1000 }],
+          splits: values.map((v, i) => ({
+            debtorId: i + 1,
+            amount: shareType === "percent" ? v * 10 : v,
+            shareType,
+            splitValue: shareType === "percent" ? v : null,
+          })),
+        }),
+      },
+      { "/api/groups/7/expenses/11": handler },
+    );
+    return sent;
+  }
+
+  it("can be saved once the others make up the difference (指定)", async () => {
+    const sent = renderSplit("exact", [240, 250, 260, 250]);
+    await waitFor(() => expect(save()).toBeEnabled());
+    await typeOver("240", "100");
+    await submit();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body?.shareType).toBe("exact");
+    expect(sent[0].body?.splits.map((s) => s.amount)).toEqual([100, 300, 300, 300]);
+  });
+
+  it("can be saved once the others make up the difference (比例)", async () => {
+    const sent = renderSplit("percent", [24, 25, 26, 25]);
+    await waitFor(() => expect(save()).toBeEnabled());
+    await typeOver("24", "10");
+    await submit();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body?.shareType).toBe("percent");
+    expect(sent[0].body?.splits.map((s) => s.splitValue)).toEqual([10, 30, 30, 30]);
+    expect(sent[0].body?.splits.map((s) => s.amount)).toEqual([100, 300, 300, 300]);
+  });
+
+  it.each([
+    ["exact", [100, 200, 300, 400], "100"],
+    ["percent", [10, 20, 30, 40], "10"],
+  ] as const)(
+    "keeps a saved %s split when an input is tapped and left",
+    async (type, values, tap) => {
+      const sent = renderSplit(type, [...values]);
+      await waitFor(() => expect(save()).toBeEnabled());
+      await typeOver(tap, "");
+      await submit();
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0].body?.splits.map((s) => s.amount)).toEqual([100, 200, 300, 400]);
+    },
+  );
+
+  it("hands an amount typed here back to automatic when it is cleared", async () => {
+    const sent = renderSplit("exact", [240, 250, 260, 250]);
+    await waitFor(() => expect(save()).toBeEnabled());
+    await typeOver("240", "100");
+    await waitFor(() => expect(save()).toBeEnabled());
+    await typeOver("100", "");
+    await submit();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body?.splits.map((s) => s.amount)).toEqual([250, 250, 250, 250]);
+  });
+
+  it("re-splits on a tap when the total has changed since", async () => {
+    const sent = renderSplit("exact", [100, 200, 300, 400]);
+    fireEvent.change(screen.getByLabelText("金額"), { target: { value: "2000" } });
+    await typeOver("100", "");
+    await submit();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body?.splits.map((s) => s.amount)).toEqual([500, 500, 500, 500]);
+  });
+
+  it("stays unsaveable while one amount alone is over the total, until it is corrected", async () => {
+    renderSplit("exact", [240, 250, 260, 250]);
+    await waitFor(() => expect(save()).toBeEnabled());
+    await typeOver("240", "1200");
+    await waitFor(() => expect(screen.getAllByDisplayValue("0")).toHaveLength(3));
+    // Let the validation after the blur finish before reading the button.
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(save()).toBeDisabled();
+    await typeOver("1200", "100");
+    await waitFor(() => expect(save()).toBeEnabled());
+    expect(screen.queryByText("分帳金額加總與總金額不符")).not.toBeInTheDocument();
   });
 });
 
