@@ -342,6 +342,9 @@ export function ExpenseForm(props: Props) {
         if (!e.target.value) lockedParticipants.current.delete(userId);
         else lockedParticipants.current.add(userId);
         distributeRemainder(type);
+        // `setValue` doesn't validate, so without this isValid keeps the mid-edit result
+        // and 儲存 stays disabled although the split adds up again.
+        void form.trigger("participants");
       },
     };
   }
