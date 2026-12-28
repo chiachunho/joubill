@@ -36,17 +36,22 @@ concurrency:
 jobs:
   e2e:
     name: Playwright (/app)
-    # Drafts wait until they are ready for review; a fork's pull request has no secrets.
-    if: >-
-      github.event_name == 'push' ||
-      (github.event.pull_request.draft == false &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+    # Drafts wait until they are ready for review. A fork's pull request is not skipped here:
+    # this job is a required check and a skipped job counts as passed, so the first step fails
+    # it instead (a fork's pull request has no secrets to run the suite with).
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
       SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       NEON_BRANCH_NAME: e2e/run-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
+      - name: Refuse a fork's pull request
+        id: fork
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "::error::E2E needs repository secrets, which a fork's pull request doesn't get. Push the branch to this repository to run it."
+          exit 1
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.SHA }}
@@ -156,7 +161,7 @@ jobs:
           CI: true
         run: pnpm e2e
       - name: Post E2E results to the pull request
-        if: always()
+        if: always() && steps.fork.outcome != 'failure'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -186,7 +191,7 @@ jobs:
         if: steps.e2e.outcome == 'failure'
         run: tail -n 100 "$RUNNER_TEMP/next-start.log" || true
       - name: Delete the Neon branch
-        if: always() && vars.NEON_PROJECT_ID != ''
+        if: always() && steps.fork.outcome != 'failure' && vars.NEON_PROJECT_ID != ''
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
