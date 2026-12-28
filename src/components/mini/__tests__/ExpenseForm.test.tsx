@@ -566,6 +566,41 @@ describe("ExpenseForm: filling in the rest of a split", () => {
     expect(sent[0].body?.splits.map((s) => s.amount)).toEqual([100, 300, 300, 300]);
   });
 
+  it.each([
+    ["exact", [100, 200, 300, 400], "100"],
+    ["percent", [10, 20, 30, 40], "10"],
+  ] as const)(
+    "keeps a saved %s split when an input is tapped and left",
+    async (type, values, tap) => {
+      const sent = renderSplit(type, [...values]);
+      await waitFor(() => expect(save()).toBeEnabled());
+      await typeOver(tap, "");
+      await submit();
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0].body?.splits.map((s) => s.amount)).toEqual([100, 200, 300, 400]);
+    },
+  );
+
+  it("hands an amount typed here back to automatic when it is cleared", async () => {
+    const sent = renderSplit("exact", [240, 250, 260, 250]);
+    await waitFor(() => expect(save()).toBeEnabled());
+    await typeOver("240", "100");
+    await waitFor(() => expect(save()).toBeEnabled());
+    await typeOver("100", "");
+    await submit();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body?.splits.map((s) => s.amount)).toEqual([250, 250, 250, 250]);
+  });
+
+  it("re-splits on a tap when the total has changed since", async () => {
+    const sent = renderSplit("exact", [100, 200, 300, 400]);
+    fireEvent.change(screen.getByLabelText("金額"), { target: { value: "2000" } });
+    await typeOver("100", "");
+    await submit();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body?.splits.map((s) => s.amount)).toEqual([500, 500, 500, 500]);
+  });
+
   it("stays unsaveable while one amount alone is over the total, until it is corrected", async () => {
     renderSplit("exact", [240, 250, 260, 250]);
     await waitFor(() => expect(save()).toBeEnabled());
