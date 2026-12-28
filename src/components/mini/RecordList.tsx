@@ -150,7 +150,7 @@ export function RecordListSection({
   actions?: ReactNode;
   /** The empty list's line when nothing narrows it. */
   emptyText: string;
-  /** Under the empty list when nothing narrows it, such as the way to 已封存的帳. */
+  /** Under the list when the ledger itself is empty, such as the way to 已封存的帳. */
   emptyExtra?: ReactNode;
 }) {
   const {
@@ -185,6 +185,8 @@ export function RecordListSection({
   // dimmed, so it isn't read as what the new chips matched.
   const listStale = expensesResult !== undefined && currentExpenses === undefined;
   const sections = recordSections(visibleExpenses);
+  // `total` counts the whole ledger, whatever 只看我的 and the filter leave.
+  const ledgerEmpty = (expensePages[0]?.total ?? visibleExpenses.length) === 0;
 
   return (
     <>
@@ -500,7 +502,8 @@ export function RecordListSection({
             </div>
           )}
         </div>
-        {visibleExpenses.length === 0 && !filtered && !onlyMine && emptyExtra}
+        {/* By the ledger's own count, so 只看我的 or a filter doesn't hide the way out of an empty ledger. */}
+        {ledgerEmpty && emptyExtra}
 
         {/* Also on a failed refresh of a fully loaded list, so the stale rows come with a retry. */}
         {(hasMoreExpenses || expensesError) && (
