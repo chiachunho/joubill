@@ -8,6 +8,7 @@ paths:
   - "src/lib/tg-photo-sign.ts"
   - "src/app/api/tg-photo/**"
   - "src/app/api/tg-upload/**"
+  - "src/lib/photo-shrink.ts"
   - "src/bot/expenseCard.ts"
   - "src/bot/commands/topic.ts"
   - "src/bot/commands/receiptUpload.ts"
@@ -28,7 +29,7 @@ paths:
 
 Receipts are stored on Telegram's servers — only the permanent `file_id` is persisted. An expense can have **up to 5 receipt photos**, stored as rows in `expense_receipts` (`position` sets display order). The legacy single-photo column `expenses.receipt_file_id` still exists and is written by the bot's `/add`; the expenses API merges it with `expense_receipts` rows. Serving goes through the `/api/tg-photo` proxy (accepts `?fileId=` or `?path=`) so the bot token never appears in client URLs. **Every proxy link is signed** (`src/lib/tg-photo-sign.ts`: HMAC keyed off the bot token over the file id or path, built and verified in one file): `<img>` can't send the Mini App's `Authorization` header, so the proxy can't ask for a login, and the signature is what stops a leaked `fileId` or a guessed `photos/file_N.jpg` path from reading receipts. Authenticated routes mint the links (`receiptUrls` on the expense detail response, `url` from `/api/tg-upload`, avatar and group-photo URLs); a new place that shows a Telegram photo must use `receiptPhotoUrl` / `pathPhotoUrl`, never build `/api/tg-photo?…` by hand. The proxy rejects `..` in paths, forces an image content type, sets `nosniff` and caches `private`.
 
-Upload flow (Mini App): `POST /api/tg-upload` (auth-protected) → `sendPhoto` to the private storage channel → returns `file_id` → saved with the expense.
+Upload flow (Mini App and Web App): `shrinkPhoto` in the browser (`src/lib/photo-shrink.ts`, issue #199: Vercel refuses a body over 4.5 MB before the route runs; a new upload path goes through it too, as the group picture does) → `POST /api/tg-upload` (auth-protected) → `sendPhoto` to the private storage channel → returns `file_id` → saved with the expense.
 
 Upload flow (bot): photo sent as a caption `/add …` stores `file_id` directly — the caption path goes through the same `handleAddParsed` as a text `/add`, so mentions and the ☰ 調整 panel work identically (only multi-photo albums are refused). The "⊕ 收據" inline button on the card triggers a ForceReply prompt; the reply photo is matched via `receipt_awaiting`.
 

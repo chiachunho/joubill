@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it } from "vitest";
 
 import { GroupCard } from "@/components/mini/GroupCard";
+import { MAX_UPLOAD_BYTES } from "@/lib/photo-shrink";
 import { fakeRequest, StoreWrapper } from "@/store/test-utils";
 
 afterEach(cleanup);
@@ -74,5 +75,16 @@ describe("GroupCard", () => {
         ),
       ).toBe(true),
     );
+  });
+
+  it("says a picture is too large instead of sending it", async () => {
+    const request = renderCard(false);
+    await screen.findByText("日本行");
+    const file = new File([new Uint8Array(MAX_UPLOAD_BYTES + 1)], "a.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText("群組頭貼檔案"), { target: { files: [file] } });
+
+    expect(await screen.findByText("照片太大，請換小一點的")).toBeInTheDocument();
+    expect(request.mock.calls.some(([path]) => path === "/api/groups/7/photo")).toBe(false);
+    expect(screen.getByRole("button", { name: "更換群組頭貼" })).toBeEnabled();
   });
 });

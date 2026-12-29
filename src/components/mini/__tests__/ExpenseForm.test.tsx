@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuthProvider } from "@/components/AuthProvider";
 import { ExpenseForm } from "@/components/mini/ExpenseForm";
+import { MAX_UPLOAD_BYTES } from "@/lib/photo-shrink";
 import { Failure, fakeRequest, StoreWrapper } from "@/store/test-utils";
 
 const { push, upload, nav } = vi.hoisted(() => ({
@@ -802,6 +803,25 @@ describe("ExpenseForm: receipts", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "移除此收據" }));
     expect(screen.queryByText(hint)).not.toBeInTheDocument();
+  });
+
+  // Issue #199. jsdom can't decode an image, so a photo goes through as picked.
+  it("says which photos were too large, apart from the ones that failed", async () => {
+    upload
+      .mockResolvedValueOnce(new Response("FUNCTION_PAYLOAD_TOO_LARGE", { status: 413 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 502 }));
+    renderForm({}, {});
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const jpeg = (name: string, size = 1) =>
+      new File([new Uint8Array(size)], name, { type: "image/jpeg" });
+    fireEvent.change(input, {
+      target: { files: [jpeg("a.jpg", MAX_UPLOAD_BYTES + 1), jpeg("b.jpg"), jpeg("c.jpg")] },
+    });
+    expect(
+      await screen.findByText("2 張照片太大，請換小一點的；1 張照片上傳失敗。"),
+    ).toBeInTheDocument();
+    // The one known to be too large is never sent.
+    expect(upload).toHaveBeenCalledTimes(2);
   });
 
   it("doesn't ask a new expense to save its photos separately", async () => {

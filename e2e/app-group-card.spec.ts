@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { crc32, deflateSync } from "node:zlib";
 
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
@@ -7,7 +6,7 @@ import { drizzle } from "drizzle-orm/neon-serverless";
 
 import * as schema from "../src/db/schema";
 import { expect, test } from "./fixtures";
-import { auditActions } from "./helpers";
+import { auditActions, png } from "./helpers";
 
 // Issue #195: the top of 群組設定 shows the group's picture and name. A web group's can be
 // changed there; a Telegram group's are the chat's and are only shown.
@@ -19,32 +18,6 @@ async function createWebGroup(page: Page): Promise<{ id: number; title: string }
   });
   expect(res.status(), await res.text()).toBe(201);
   return { id: ((await res.json()) as { id: number }).id, title };
-}
-
-/** A 64×64 solid PNG, built here so the suite carries no binary fixture. */
-function tinyPng(): Buffer {
-  const chunk = (type: string, data: Buffer) => {
-    const len = Buffer.alloc(4);
-    len.writeUInt32BE(data.length);
-    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
-    const crc = Buffer.alloc(4);
-    crc.writeUInt32BE(crc32(body));
-    return Buffer.concat([len, body, crc]);
-  };
-  const size = 64;
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(size, 0);
-  header.writeUInt32BE(size, 4);
-  header[8] = 8; // bit depth
-  header[9] = 2; // RGB
-  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(size * 3, 0x2e)]);
-  const pixels = deflateSync(Buffer.concat(Array.from({ length: size }, () => row)));
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", header),
-    chunk("IDAT", pixels),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
 }
 
 test.describe("Group settings card", () => {
@@ -90,7 +63,7 @@ test.describe("Group settings card", () => {
     });
     expect(rename.status()).toBe(409);
     const photo = await request.post(`/api/groups/${seeded.groupId}/photo`, {
-      multipart: { file: { name: "a.png", mimeType: "image/png", buffer: tinyPng() } },
+      multipart: { file: { name: "a.png", mimeType: "image/png", buffer: png() } },
     });
     expect(photo.status()).toBe(409);
 
@@ -137,7 +110,7 @@ test.describe("Group settings card", () => {
       await authedPage.getByLabel("群組頭貼檔案").setInputFiles({
         name: "group.png",
         mimeType: "image/png",
-        buffer: tinyPng(),
+        buffer: png(),
       });
 
       await expect
