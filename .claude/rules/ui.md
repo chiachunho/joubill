@@ -47,7 +47,8 @@ The top of 群組設定 shows the group's picture and name, laid out like the �
 ## Split inputs in `ExpenseForm` (指定, 比例)
 
 - **A saved value is never rewritten by an edit to someone else's**, nor by a new total: the bar shows 還差 / 超出 until it is fixed. Values loaded from the record count as locked (`lockedParticipants`), as saved payer amounts do.
-- An input tapped and left empty takes what the locked ones leave over; while the split adds up it gets its own value back instead, still locked if it was saved.
+- An input tapped and left empty takes what the locked ones leave over; while the split adds up it gets its own value back instead, unless it was typed on a split nobody saved, which hands it back to automatic.
+- Someone in the saved split stays locked throughout: a number typed over theirs, or filled in after a tap, isn't rewritten by the next edit either.
 - On a new expense nobody is locked until typed, so the rest fill in automatically.
 - `setValue` doesn't validate: whatever fills values in triggers validation itself, or 儲存 stays disabled on a split that adds up.
 

@@ -358,19 +358,19 @@ export function ExpenseForm(props: Props) {
       },
       onBlur(e: React.FocusEvent<HTMLInputElement>) {
         field.onBlur();
+        const lock = lockedParticipants.current.get(userId);
         // Tapped and left alone while the split adds up: put the amount back, still locked if it
         // was saved. Otherwise an empty input takes whatever the locked ones leave over.
-        if (
-          !e.target.value &&
-          valueBeforeFocus.current &&
-          lockedParticipants.current.get(userId) !== "typed"
-        ) {
+        if (!e.target.value && valueBeforeFocus.current && lock !== "typed") {
           field.onChange(valueBeforeFocus.current);
           return;
         }
         if (!e.target.value) lockedParticipants.current.delete(userId);
         else lockedParticipants.current.set(userId, "typed");
         distributeRemainder(type);
+        // On a saved split the new number, typed or filled in, is locked like the one it
+        // replaces, or the next edit to someone else would silently rewrite it.
+        if (lock === "saved") lockedParticipants.current.set(userId, "saved");
         // `setValue` doesn't validate, so without this isValid keeps the mid-edit result
         // and 儲存 stays disabled although the split adds up again.
         void form.trigger("participants");

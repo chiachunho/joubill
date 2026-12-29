@@ -598,6 +598,33 @@ describe("ExpenseForm: 指定 and 比例 inputs", () => {
     expect(save()).toBeDisabled();
   });
 
+  it("leaves the amount filled in by a tap alone when another one is edited next", async () => {
+    renderSplit("exact", [425, 175, 250, 150]);
+    await waitFor(() => expect(save()).toBeEnabled());
+    await typeOver("425", "340");
+    await tapAndLeave("175");
+    await waitFor(() => expect(save()).toBeEnabled());
+    expect(screen.getByDisplayValue("260")).toBeInTheDocument();
+    await typeOver("250", "200");
+    await settle();
+    expect(screen.getByDisplayValue("260")).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+  });
+
+  it("keeps an amount typed over a saved one after a stray tap on it", async () => {
+    renderSplit("exact", [425, 175, 250, 150]);
+    await waitFor(() => expect(save()).toBeEnabled());
+    await typeOver("425", "340");
+    await typeOver("175", "260");
+    await waitFor(() => expect(save()).toBeEnabled());
+    await tapAndLeave("260");
+    await waitFor(() => expect(save()).toBeEnabled());
+    await typeOver("250", "200");
+    await settle();
+    for (const v of ["340", "260", "150"]) expect(screen.getByDisplayValue(v)).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+  });
+
   it("leaves saved amounts alone when the total changes, until one is tapped", async () => {
     const sent = renderSplit("exact", [100, 200, 300, 400]);
     fireEvent.change(screen.getByLabelText("金額"), { target: { value: "2000" } });
