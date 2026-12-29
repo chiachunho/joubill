@@ -275,8 +275,15 @@ export function ExpenseForm(props: Props) {
     })(),
   );
 
-  // Track which participant userId's have been manually set by the user (for auto-distribution).
-  const lockedParticipants = useRef<Set<number>>(new Set());
+  // Whose 指定 / 比例 value auto-distribution must leave alone: those typed here, and those the
+  // record was saved with (someone chose them, and rewriting them would lose the numbers).
+  const lockedParticipants = useRef<Map<number, "saved" | "typed">>(
+    new Map((initial?.splits ?? []).map((s) => [s.debtorId, "saved"])),
+  );
+  // Kept per shareType with the values above, so coming back to a type keeps its locks too.
+  const locksByType = useRef<
+    Partial<Record<ExpenseFormValues["shareType"], Map<number, "saved" | "typed">>>
+  >({});
 
   // What the focused split input held, when the split added up; "" when it didn't.
   const valueBeforeFocus = useRef("");
@@ -351,19 +358,19 @@ export function ExpenseForm(props: Props) {
       },
       onBlur(e: React.FocusEvent<HTMLInputElement>) {
         field.onBlur();
-        // Tapped and left alone: put the amount back, or a stray tap would re-split a saved
-        // uneven split evenly. Clearing an amount typed here still hands it back to automatic.
-        if (
-          !e.target.value &&
-          valueBeforeFocus.current &&
-          !lockedParticipants.current.has(userId)
-        ) {
+        const lock = lockedParticipants.current.get(userId);
+        // Tapped and left alone while the split adds up: put the amount back, still locked if it
+        // was saved. Otherwise an empty input takes whatever the locked ones leave over.
+        if (!e.target.value && valueBeforeFocus.current && lock !== "typed") {
           field.onChange(valueBeforeFocus.current);
           return;
         }
         if (!e.target.value) lockedParticipants.current.delete(userId);
-        else lockedParticipants.current.add(userId);
+        else lockedParticipants.current.set(userId, "typed");
         distributeRemainder(type);
+        // On a saved split the new number, typed or filled in, is locked like the one it
+        // replaces, or the next edit to someone else would silently rewrite it.
+        if (lock === "saved") lockedParticipants.current.set(userId, "saved");
         // `setValue` doesn't validate, so without this isValid keeps the mid-edit result
         // and 儲存 stays disabled although the split adds up again.
         void form.trigger("participants");
@@ -1024,9 +1031,10 @@ export function ExpenseForm(props: Props) {
                     options={SPLIT_MODES}
                     onChange={(m) => {
                       // Save current values before switching away.
-                      savedValuesByType.current[field.value as ExpenseFormValues["shareType"]] =
-                        participants.map((p) => p.value);
-                      lockedParticipants.current = new Set();
+                      const from = field.value as ExpenseFormValues["shareType"];
+                      savedValuesByType.current[from] = participants.map((p) => p.value);
+                      locksByType.current[from] = lockedParticipants.current;
+                      lockedParticipants.current = locksByType.current[m] ?? new Map();
 
                       field.onChange(m);
 

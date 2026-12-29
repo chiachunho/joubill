@@ -506,7 +506,7 @@ describe("ExpenseForm: editing", () => {
   });
 });
 
-describe("ExpenseForm: filling in the rest of a split", () => {
+describe("ExpenseForm: 指定 and 比例 inputs", () => {
   const FOUR = [1, 2, 3, 4].map((id) => ({
     id,
     displayName: null,
@@ -545,26 +545,32 @@ describe("ExpenseForm: filling in the rest of a split", () => {
     return sent;
   }
 
-  it("can be saved once the others make up the difference (指定)", async () => {
-    const sent = renderSplit("exact", [240, 250, 260, 250]);
-    await waitFor(() => expect(save()).toBeEnabled());
-    await typeOver("240", "100");
-    await submit();
-    await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0].body?.shareType).toBe("exact");
-    expect(sent[0].body?.splits.map((s) => s.amount)).toEqual([100, 300, 300, 300]);
-  });
+  const amounts = (sent: { body: Body | null }[]) => sent[0].body?.splits.map((s) => s.amount);
+  const tapAndLeave = (value: string) => typeOver(value, "");
+  /** Lets the validation after a blur finish, so a disabled 儲存 is the settled state. */
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 20)));
 
-  it("can be saved once the others make up the difference (比例)", async () => {
-    const sent = renderSplit("percent", [24, 25, 26, 25]);
-    await waitFor(() => expect(save()).toBeEnabled());
-    await typeOver("24", "10");
-    await submit();
-    await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0].body?.shareType).toBe("percent");
-    expect(sent[0].body?.splits.map((s) => s.splitValue)).toEqual([10, 30, 30, 30]);
-    expect(sent[0].body?.splits.map((s) => s.amount)).toEqual([100, 300, 300, 300]);
-  });
+  it.each([
+    ["exact", [425, 175, 260, 140], "425", "340", "175", [340, 260, 260, 140]],
+    ["percent", [40, 20, 25, 15], "40", "30", "20", [300, 300, 250, 150]],
+  ] as const)(
+    "leaves the other saved values of a %s split alone, and fills in the one tapped",
+    async (type, values, from, to, tap, expected) => {
+      const sent = renderSplit(type, [...values]);
+      await waitFor(() => expect(save()).toBeEnabled());
+      await typeOver(from, to);
+      await settle();
+      expect(save()).toBeDisabled();
+      expect(screen.getByText(/還差/)).toBeInTheDocument();
+      for (const v of values.slice(1)) expect(screen.getByDisplayValue(v)).toBeInTheDocument();
+
+      await tapAndLeave(tap);
+      await submit();
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0].body?.shareType).toBe(type);
+      expect(amounts(sent)).toEqual(expected);
+    },
+  );
 
   it.each([
     ["exact", [100, 200, 300, 400], "100"],
@@ -574,44 +580,119 @@ describe("ExpenseForm: filling in the rest of a split", () => {
     async (type, values, tap) => {
       const sent = renderSplit(type, [...values]);
       await waitFor(() => expect(save()).toBeEnabled());
-      await typeOver(tap, "");
+      await tapAndLeave(tap);
       await submit();
       await waitFor(() => expect(sent).toHaveLength(1));
-      expect(sent[0].body?.splits.map((s) => s.amount)).toEqual([100, 200, 300, 400]);
+      expect(amounts(sent)).toEqual([100, 200, 300, 400]);
     },
   );
 
-  it("hands an amount typed here back to automatic when it is cleared", async () => {
-    const sent = renderSplit("exact", [240, 250, 260, 250]);
+  it("still leaves a saved amount alone after a stray tap on it", async () => {
+    renderSplit("exact", [100, 200, 300, 400]);
     await waitFor(() => expect(save()).toBeEnabled());
-    await typeOver("240", "100");
+    await tapAndLeave("200");
     await waitFor(() => expect(save()).toBeEnabled());
-    await typeOver("100", "");
-    await submit();
-    await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0].body?.splits.map((s) => s.amount)).toEqual([250, 250, 250, 250]);
+    await typeOver("100", "50");
+    await settle();
+    expect(screen.getByDisplayValue("200")).toBeInTheDocument();
+    expect(save()).toBeDisabled();
   });
 
-  it("re-splits on a tap when the total has changed since", async () => {
+  it("leaves the amount filled in by a tap alone when another one is edited next", async () => {
+    renderSplit("exact", [425, 175, 250, 150]);
+    await waitFor(() => expect(save()).toBeEnabled());
+    await typeOver("425", "340");
+    await tapAndLeave("175");
+    await waitFor(() => expect(save()).toBeEnabled());
+    expect(screen.getByDisplayValue("260")).toBeInTheDocument();
+    await typeOver("250", "200");
+    await settle();
+    expect(screen.getByDisplayValue("260")).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+  });
+
+  it("keeps an amount typed over a saved one after a stray tap on it", async () => {
+    renderSplit("exact", [425, 175, 250, 150]);
+    await waitFor(() => expect(save()).toBeEnabled());
+    await typeOver("425", "340");
+    await typeOver("175", "260");
+    await waitFor(() => expect(save()).toBeEnabled());
+    await tapAndLeave("260");
+    await waitFor(() => expect(save()).toBeEnabled());
+    await typeOver("250", "200");
+    await settle();
+    for (const v of ["340", "260", "150"]) expect(screen.getByDisplayValue(v)).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+  });
+
+  it("leaves saved amounts alone when the total changes, until one is tapped", async () => {
     const sent = renderSplit("exact", [100, 200, 300, 400]);
     fireEvent.change(screen.getByLabelText("金額"), { target: { value: "2000" } });
-    await typeOver("100", "");
+    await waitFor(() => expect(save()).toBeDisabled());
+    await tapAndLeave("100");
     await submit();
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0].body?.splits.map((s) => s.amount)).toEqual([500, 500, 500, 500]);
+    expect(amounts(sent)).toEqual([1100, 200, 300, 400]);
   });
 
-  it("stays unsaveable while one amount alone is over the total, until it is corrected", async () => {
-    renderSplit("exact", [240, 250, 260, 250]);
+  it("leaves saved amounts alone after switching the split type and back", async () => {
+    renderSplit("exact", [100, 200, 300, 400]);
     await waitFor(() => expect(save()).toBeEnabled());
-    await typeOver("240", "1200");
-    await waitFor(() => expect(screen.getAllByDisplayValue("0")).toHaveLength(3));
-    // Let the validation after the blur finish before reading the button.
-    await act(() => new Promise((r) => setTimeout(r, 20)));
+    fireEvent.click(screen.getByText("比例"));
+    fireEvent.click(screen.getByText("指定"));
+    await typeOver("100", "50");
+    await settle();
+    for (const v of ["200", "300", "400"]) expect(screen.getByDisplayValue(v)).toBeInTheDocument();
     expect(save()).toBeDisabled();
-    await typeOver("1200", "100");
-    await waitFor(() => expect(save()).toBeEnabled());
-    expect(screen.queryByText("分帳金額加總與總金額不符")).not.toBeInTheDocument();
+  });
+
+  describe("on a new expense, where the rest are automatic", () => {
+    async function renderNew(type: "指定" | "比例") {
+      const { sent, handler } = writes();
+      renderForm({ members: FOUR }, { "/api/groups/7/expenses": handler });
+      fireEvent.change(screen.getByLabelText("金額"), { target: { value: "1000" } });
+      fireEvent.click(screen.getByText(type));
+      await waitFor(() => expect(save()).toBeEnabled());
+      return sent;
+    }
+    const firstInput = () => screen.getAllByDisplayValue(/^(250|25)\.00$/)[0] as HTMLInputElement;
+    async function typeFirst(to: string) {
+      const input = firstInput();
+      fireEvent.focus(input);
+      fireEvent.change(input, { target: { value: to } });
+      await waitFor(() => expect(save()).toBeDisabled());
+      fireEvent.blur(input);
+    }
+
+    it.each([
+      ["指定", "100"],
+      ["比例", "10"],
+    ] as const)("can be saved once the others make up the difference (%s)", async (type, to) => {
+      const sent = await renderNew(type);
+      await typeFirst(to);
+      await submit();
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(amounts(sent)).toEqual([100, 300, 300, 300]);
+    });
+
+    it("hands an amount typed here back to automatic when it is cleared", async () => {
+      const sent = await renderNew("指定");
+      await typeFirst("100");
+      await waitFor(() => expect(save()).toBeEnabled());
+      await tapAndLeave("100");
+      await submit();
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(amounts(sent)).toEqual([250, 250, 250, 250]);
+    });
+
+    it("stays unsaveable while one amount alone is over the total, until corrected", async () => {
+      await renderNew("指定");
+      await typeFirst("1200");
+      await settle();
+      expect(save()).toBeDisabled();
+      await typeOver("1200", "100");
+      await waitFor(() => expect(save()).toBeEnabled());
+    });
   });
 });
 
