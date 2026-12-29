@@ -156,7 +156,8 @@ export function GroupActivityPage({
           key={recordId}
           groupId={id}
           recordId={Number(recordId)}
-          restorable={pages[0]?.restorable ?? null}
+          // Not `pages`: they stay the previous record's while a refund's history loads.
+          restorable={currentData?.pages[0]?.restorable ?? null}
           basePath={platform.basePath}
         />
       )}

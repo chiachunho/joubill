@@ -262,6 +262,40 @@ test.describe("Restoring a deleted record", () => {
     expect(rows).toEqual([{ fx_rate: null, fx_quote: null }]);
   });
 
+  test("a rate change while it was deleted reaches it like the records that stayed", async ({
+    authedPage,
+    seeded,
+  }) => {
+    const { request } = authedPage;
+    const g = seeded.groupId;
+    const { userId: me, partnerId: partner } = seeded;
+    const rate = (value: number, choice: object) =>
+      request.put(`/api/groups/${g}/rates`, {
+        data: { base: "JPY", quote: "TWD", rate: value, ...choice },
+      });
+    await rate(0.21, {});
+    const jpy = { ...half(me, partner, 1000), currency: "JPY" };
+    const follows = await addExpense(request, g, jpy);
+    const typed = await addExpense(request, g, { ...jpy, fxRate: 0.25 });
+    const stays = await addExpense(request, g, jpy);
+    const before = await balances(request, g);
+    for (const id of [follows, typed]) await request.delete(`/api/groups/${g}/expenses/${id}`);
+
+    // Old records are kept at 0.21, so everything adds up as before once they are back.
+    expect((await rate(0.3, { followers: "keep", pinned: "keep" })).ok()).toBe(true);
+    for (const id of [follows, typed]) await request.post(restoreUrl(g, id));
+    expect(await balances(request, g)).toEqual(before);
+
+    // Rates of their own given up: all three convert at the new one, deleted at the time or not.
+    for (const id of [follows, typed]) await request.delete(`/api/groups/${g}/expenses/${id}`);
+    expect((await rate(0.4, { followers: "change", pinned: "change" })).ok()).toBe(true);
+    for (const id of [follows, typed]) await request.post(restoreUrl(g, id));
+    for (const id of [follows, typed, stays]) {
+      const detail = await request.get(`/api/groups/${g}/expenses/${id}`);
+      expect(((await detail.json()) as { fxRate: number | null }).fxRate).toBeNull();
+    }
+  });
+
   test("another group's member can't restore it, nor reach it through their own group", async ({
     authedPage,
     seeded,

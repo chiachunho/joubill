@@ -164,6 +164,39 @@ describe("GroupActivityPage: 復原 on a deleted record", () => {
     expect(screen.queryByRole("button", { name: /復原/ })).not.toBeInTheDocument();
   });
 
+  it("doesn't offer the previous record's while another history loads", async () => {
+    const params = Object.assign(Promise.resolve({ id: "7" }), {
+      status: "fulfilled" as const,
+      value: { id: "7" },
+    });
+    const answer = fakeRequest({
+      "/api/groups/7/activity?record=7": {
+        entries: [ENTRY],
+        nextCursor: null,
+        restorable: { type: "expense", refunds: 1 },
+      },
+      "/api/groups/7/avatars": { groupPhoto: null, userPhotos: {} },
+      "/api/me/groups": { userId: 1, groups: [] },
+    });
+    const request: typeof answer = vi.fn((path, init) =>
+      path.endsWith("record=8") ? new Promise<Response>(() => undefined) : answer(path, init),
+    );
+    const page = () => (
+      <StoreWrapper request={request}>
+        <GroupActivityPage params={params} platform={platform()} />
+      </StoreWrapper>
+    );
+    search.value = "record=7";
+    const { rerender } = render(page());
+    await screen.findByRole("button", { name: /復原這筆支出/ });
+    search.value = "record=8";
+    rerender(page());
+    await waitFor(() =>
+      expect(request.mock.calls.some(([path]) => path.endsWith("record=8"))).toBe(true),
+    );
+    expect(screen.queryByRole("button", { name: /復原/ })).not.toBeInTheDocument();
+  });
+
   it("restores a repayment and opens it", async () => {
     renderHistory({ type: "settlement", refunds: 0 }, { type: "settlement", refundIds: [] });
     fireEvent.click(await screen.findByRole("button", { name: "復原這筆還款" }));

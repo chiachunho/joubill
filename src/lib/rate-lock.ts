@@ -1,7 +1,7 @@
-import { and, type AnyColumn, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, type AnyColumn, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 
 import { db } from "@/db";
-import { expenses, groups } from "@/db/schema";
+import { deletedRecords, expenses, groups } from "@/db/schema";
 import { ConflictError } from "@/lib/auth/errors";
 import { currentLedger } from "@/lib/ledger";
 
@@ -22,6 +22,22 @@ export function noApplicablePin(cols: { fxRate: AnyColumn; fxQuote: AnyColumn },
   return or(isNull(cols.fxRate), isNull(cols.fxQuote), ne(cols.fxQuote, quote));
 }
 
+/** The deleted records in `currency` whose own rate for `quote` is, or isn't, there (`target`). */
+function deletedIn(groupId: number, currency: string, quote: string, target: LockTarget) {
+  const expense = sql`${deletedRecords.data}->'expense'`;
+  const pinned = sql`(${expense}->>'fxQuote' = ${quote} AND ${expense}->>'fxRate' IS NOT NULL)`;
+  return and(
+    eq(deletedRecords.groupId, groupId),
+    sql`${expense}->>'currency' = ${currency}`,
+    target === "pinned" ? pinned : sql`${pinned} IS NOT TRUE`,
+  );
+}
+
+/** `deleted_records.data` with this rate of its own, or none. */
+function withPin(pin: { fxRate: string | null; fxQuote: string | null }) {
+  return sql`jsonb_set(${deletedRecords.data}, '{expense}', (${deletedRecords.data}->'expense') || ${JSON.stringify(pin)}::jsonb)`;
+}
+
 type IdsByRate = Array<{ ids: number[]; rate: string }>;
 
 /**
@@ -39,6 +55,11 @@ export type RateLockPlan = {
   quote: string;
   expenseUpdates: IdsByRate;
   settlementUpdates: IdsByRate;
+  /**
+   * Deleted records, which get the same rate as their neighbours so that restoring one brings
+   * the balance back to what it was. Written, but neither counted nor logged: nobody sees them.
+   */
+  deletedUpdates?: IdsByRate;
   lockedExpenses: number;
   lockedSettlements: number;
 };
@@ -58,7 +79,8 @@ export function lockedIds(plan: RateLockPlan): {
  * Resolve the pins needed to freeze every record (expense + settlement) in
  * `currency` at its CURRENT effective rate against `quote` — the group rate
  * from `rateCtx.overrides` or the per-day market rate. Records with an applicable pin
- * are left alone; dormant pins get overwritten. Run this BEFORE changing or
+ * are left alone; dormant pins get overwritten. Deleted records that can be restored are
+ * planned the same way. Run this BEFORE changing or
  * deleting the group rate (network/cache lookups happen here, not inside the
  * write transaction). Throws when a market rate can't be resolved.
  */
@@ -75,7 +97,7 @@ export async function planRateLock(
       : and(eq(expenses.fxQuote, quote), isNotNull(expenses.fxRate));
   // Both real expenses and repayments live in `expenses`; `type` tells them
   // apart so the rates UI can keep reporting the two counts separately.
-  const [expenseRows, settlementRows] = await Promise.all([
+  const [expenseRows, settlementRows, deletedRows] = await Promise.all([
     db
       .select({ id: expenses.id, at: expenses.spentAt })
       .from(expenses)
@@ -99,6 +121,13 @@ export async function planRateLock(
           which,
         ),
       ),
+    db
+      .select({
+        id: deletedRecords.recordId,
+        at: sql<string>`${deletedRecords.data}->'expense'->>'spentAt'`,
+      })
+      .from(deletedRecords)
+      .where(deletedIn(groupId, currency, quote, target)),
   ]);
 
   const rateByDay = new Map<string, number>();
@@ -128,6 +157,7 @@ export async function planRateLock(
     quote,
     expenseUpdates: await groupByRate(expenseRows),
     settlementUpdates: await groupByRate(settlementRows),
+    deletedUpdates: await groupByRate(deletedRows),
     lockedExpenses: expenseRows.length,
     lockedSettlements: settlementRows.length,
   };
@@ -258,6 +288,17 @@ async function writeLock(
       .set({ fxRate: u.rate, fxQuote: written.quote, updatedAt: new Date() })
       .where(and(currentLedger(groupId), inArray(expenses.id, u.ids)));
   }
+  for (const u of plan.deletedUpdates ?? []) {
+    await tx
+      .update(deletedRecords)
+      .set({ data: withPin({ fxRate: u.rate, fxQuote: plan.quote }) })
+      .where(
+        and(
+          deletedIn(groupId, plan.base, plan.quote, plan.target ?? "unpinned"),
+          inArray(deletedRecords.recordId, u.ids),
+        ),
+      );
+  }
   return { written, current };
 }
 
@@ -293,7 +334,7 @@ export type ClearedPin = {
 /**
  * Clear every applicable per-record rate in `currency` (those for `quote`, the settlement
  * currency), inside the rate change's transaction, and return what each one was so the caller
- * can log it. Checks the group is still on 合併換算 in `quote` first.
+ * can log it. Deleted records lose theirs too, unlogged. Checks the group is still on 合併換算 in `quote` first.
  */
 export async function clearPins(
   tx: DbTransaction,
@@ -302,6 +343,10 @@ export async function clearPins(
   quote: string,
 ): Promise<ClearedPin[]> {
   await lockGroupFor(tx, groupId, quote);
+  await tx
+    .update(deletedRecords)
+    .set({ data: withPin({ fxRate: null, fxQuote: null }) })
+    .where(deletedIn(groupId, currency, quote, "pinned"));
   const rows = await tx
     .select({
       id: expenses.id,
