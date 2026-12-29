@@ -5,6 +5,7 @@ import { assertGroupMember, getAuth } from "@/lib/auth";
 import { BadRequestError } from "@/lib/auth/errors";
 import { withAuth } from "@/lib/auth/route";
 import { loadGroupActivity, loadRecordHistory } from "@/lib/record-history";
+import { loadRestorable } from "@/lib/records/restore";
 import { requireId } from "@/lib/route-params";
 
 export const runtime = "nodejs";
@@ -32,10 +33,11 @@ export const GET = withAuth(async (req: Request, { params }: Params) => {
     const recordId = requireId(recordParam, "record id");
     // No existence check: a deleted record still has a history, and refusing to
     // show it would hide the deletion — the one entry most worth reading.
-    return NextResponse.json({
-      entries: await loadRecordHistory(groupId, recordId),
-      nextCursor: null,
-    });
+    const [entries, restorable] = await Promise.all([
+      loadRecordHistory(groupId, recordId),
+      loadRestorable(groupId, recordId),
+    ]);
+    return NextResponse.json({ entries, nextCursor: null, restorable });
   }
 
   const cursorParam = url.searchParams.get("cursor");

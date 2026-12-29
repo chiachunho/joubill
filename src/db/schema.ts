@@ -19,6 +19,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 
+import type { DeletedRecordData } from "../lib/deleted-record";
 import type { SettlementMode } from "../lib/settlement-mode";
 
 /** Internal user. telegramId is nullable so non-Telegram OAuth providers (Phase 4) can create users too. */
@@ -292,6 +293,41 @@ export const expenseReceipts = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("expense_receipts_expense_idx").on(t.expenseId)],
+);
+
+/**
+ * A deleted record kept whole, so any member can bring it back (`src/lib/records/restore.ts`).
+ * Written in the transaction that deletes the record (`logDeleted`), removed in the one that
+ * restores it; there is no time limit, so a row goes only with its group.
+ *
+ * A table of its own rather than a `deleted_at` on `expenses`: every query of `expenses` keeps
+ * meaning "records that count", and a release rolled back can't put deleted ones in a balance.
+ *
+ * The people on it are ids inside `data`, with no foreign key, so a member whose only records
+ * are deleted can still be removed. Merging two people rewrites them (`repointUserReferences`).
+ */
+export const deletedRecords = pgTable(
+  "deleted_records",
+  {
+    /** The id it had, and gets back. */
+    recordId: integer("record_id").primaryKey(),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    type: varchar("type", { length: 16 }).notNull(),
+    /** For a refund: its expense. No foreign key: that expense may be deleted too. */
+    refundOfExpenseId: integer("refund_of_expense_id"),
+    /** A refund deleted along with its expense, and so restored along with it. */
+    withParent: boolean("with_parent").notNull().default(false),
+    /** Its group message, now the tombstone. Cleared when the group leaves the chat. */
+    noticeMessageId: integer("notice_message_id"),
+    data: jsonb("data").$type<DeletedRecordData>().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("deleted_records_group_idx").on(t.groupId),
+    index("deleted_records_refund_of_idx").on(t.refundOfExpenseId),
+  ],
 );
 
 /**

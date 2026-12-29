@@ -1490,11 +1490,13 @@ export function ExpenseForm(props: Props) {
           title="確認刪除"
           description={`${
             recordedBySomeoneElse && recordedBy
-              ? `這筆是 ${recordedBy} 記錄的。刪除後無法復原，動態紀錄會留下這次刪除。`
-              : "刪除後無法復原，動態紀錄會留下這次刪除。"
+              ? `這筆是 ${recordedBy} 記錄的。刪除後可以到動態紀錄復原。`
+              : "刪除後可以到動態紀錄復原。"
           }${
             // Its refunds go with it (each logged and tombstoned), so say so first.
-            initial?.refunds?.length ? `它的 ${initial.refunds.length} 筆退稅也會一起刪除。` : ""
+            initial?.refunds?.length
+              ? `它的 ${initial.refunds.length} 筆退稅會一起刪除，也會一起復原。`
+              : ""
           }`}
           confirmLabel="刪除"
           variant="destructive"

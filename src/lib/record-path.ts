@@ -1,3 +1,5 @@
+import type { RecordKind } from "@/lib/record-notice";
+
 /**
  * Where an expense's edit form lives, and the `?focus=receipts` that opens it at the receipt
  * photos. Built and read in this one file: the MCP tools hand the link to a person (issue #163)
@@ -19,6 +21,18 @@ export function expenseEditPath(
 ): string {
   const path = `${basePath}/groups/${groupId}/expenses/${expenseId}/edit`;
   return opts.focus ? `${path}?${FOCUS}=${RECEIPTS}` : path;
+}
+
+/** The page that opens a record of any kind. */
+export function recordPath(
+  basePath: string,
+  type: RecordKind,
+  groupId: number,
+  recordId: number,
+): string {
+  if (type === "settlement") return `${basePath}/groups/${groupId}/settlements/${recordId}`;
+  if (type === "refund") return `${basePath}/groups/${groupId}/refunds/${recordId}`;
+  return expenseEditPath(basePath, groupId, recordId);
 }
 
 /** Whether the edit form was opened to add receipt photos. */

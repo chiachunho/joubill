@@ -35,6 +35,16 @@ export function saveErrorMessage(error: unknown, noun = "這筆紀錄"): string 
   return "儲存失敗，請再試一次。";
 }
 
+/** A failed restore. Every refusal (409) already says why, in the words the bot uses too. */
+export function restoreErrorMessage(error: unknown): string {
+  const status = apiErrorStatus(error);
+  if (status === undefined || status === 0) return "連不上伺服器，請檢查網路後再試一次。";
+  if (status === 401) return "登入狀態過期了，請重新開啟一次。";
+  if (status === 403) return "你已經不是這個群組的成員。";
+  if (status === 404 || status === 409) return apiErrorText(error, "這筆紀錄無法復原");
+  return "伺服器暫時有問題，請稍後再試。";
+}
+
 /**
  * What a failed API request looks like to the pages. `message` keeps the
  * `${status} ${path}: ${body}` shape the old fetchers threw, which is what

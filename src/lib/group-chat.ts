@@ -2,7 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { type Api } from "grammy";
 
 import { db } from "@/db";
-import { expenses, groups, recordAuditLog } from "@/db/schema";
+import { deletedRecords, expenses, groups, recordAuditLog } from "@/db/schema";
 import { noChatColumns } from "@/lib/chat";
 import { anyLedger } from "@/lib/ledger";
 import { type ChatTarget, chatTargetOf, sendToGroupChat } from "@/lib/notice-thread";
@@ -59,6 +59,11 @@ export async function unlinkChat(groupId: number): Promise<UnlinkOutcome> {
       .set({ ...noChatColumns(), updatedAt: new Date() })
       .where(eq(groups.id, groupId));
     await tx.update(expenses).set({ noticeMessageId: null }).where(anyLedger(groupId));
+    // Tombstones too: a record restored later must not edit a message in another chat.
+    await tx
+      .update(deletedRecords)
+      .set({ noticeMessageId: null })
+      .where(eq(deletedRecords.groupId, groupId));
     return { ok: true, target } as const;
   });
 }

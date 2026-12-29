@@ -5,16 +5,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GroupActivityPage } from "@/components/pages/GroupActivityPage";
 import type { Platform } from "@/components/pages/platform";
-import { fakeRequest, StoreWrapper } from "@/store/test-utils";
+import { Failure, fakeRequest, StoreWrapper } from "@/store/test-utils";
 
-const { search } = vi.hoisted(() => ({ search: { value: "" } }));
+const { search, push } = vi.hoisted(() => ({ search: { value: "" }, push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(search.value),
+  useRouter: () => ({ push }),
 }));
 
 afterEach(() => {
   cleanup();
   search.value = "";
+  push.mockClear();
 });
 
 const ENTRY = {
@@ -131,5 +133,50 @@ describe("GroupActivityPage: the source filter", () => {
       expect(screen.getByRole("heading", { name: "變更紀錄" })).toBeInTheDocument(),
     );
     expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+  });
+});
+
+describe("GroupActivityPage: 復原 on a deleted record", () => {
+  const RESTORE = "/api/groups/7/deleted-records/7/restore";
+
+  function renderHistory(restorable: unknown, answer?: object) {
+    search.value = "record=7";
+    const params = Object.assign(Promise.resolve({ id: "7" }), {
+      status: "fulfilled" as const,
+      value: { id: "7" },
+    });
+    const request = fakeRequest({
+      "/api/groups/7/activity?record=7": { entries: [ENTRY], nextCursor: null, restorable },
+      "/api/groups/7/avatars": { groupPhoto: null, userPhotos: {} },
+      "/api/me/groups": { userId: 1, groups: [] },
+      ...(answer !== undefined && { [RESTORE]: answer }),
+    });
+    render(
+      <StoreWrapper request={request}>
+        <GroupActivityPage params={params} platform={platform()} />
+      </StoreWrapper>,
+    );
+  }
+
+  it("isn't offered for a record that is still there", async () => {
+    renderHistory(null);
+    await screen.findByRole("link", { name: "返回" });
+    expect(screen.queryByRole("button", { name: /復原/ })).not.toBeInTheDocument();
+  });
+
+  it("restores a repayment and opens it", async () => {
+    renderHistory({ type: "settlement", refunds: 0 }, { type: "settlement", refundIds: [] });
+    fireEvent.click(await screen.findByRole("button", { name: "復原這筆還款" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/app/groups/7/settlements/7"));
+  });
+
+  it("says how many refunds come back too, and why it was refused", async () => {
+    renderHistory(
+      { type: "expense", refunds: 2 },
+      new Failure(409, { error: "大文已不在群組裡，這筆無法復原" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "復原這筆支出和 2 筆退稅" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("大文已不在群組裡，這筆無法復原");
+    expect(push).not.toHaveBeenCalled();
   });
 });

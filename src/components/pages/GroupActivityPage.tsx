@@ -1,17 +1,19 @@
 "use client";
 
 import { History } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { use, useState } from "react";
 
 import { ActivityList } from "@/components/mini/ActivityList";
 import { EmptyState } from "@/components/mini/EmptyState";
+import { ErrorNote } from "@/components/mini/ErrorNote";
 import { LoadError } from "@/components/mini/LoadError";
 import { LoadMoreFooter } from "@/components/mini/LoadMoreFooter";
 import { PageHeader } from "@/components/mini/PageHeader";
 import { SegmentedControl } from "@/components/mini/SegmentedControl";
 import { ActivitySkeleton } from "@/components/mini/skeletons";
 import type { Platform } from "@/components/pages/platform";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { parseHistoryFrom } from "@/lib/activity-link";
 import {
@@ -19,8 +21,60 @@ import {
   ACTIVITY_SOURCES,
   type ActivitySource,
 } from "@/lib/activity-source";
+import { restoreErrorMessage } from "@/lib/api-error";
+import { RECORD_KIND_LABEL } from "@/lib/record-notice";
+import { recordPath } from "@/lib/record-path";
+import type { Restorable } from "@/lib/records/restore";
 import { useAutoLoadMore } from "@/lib/use-auto-load-more";
-import { useGetActivityInfiniteQuery, useGetAvatarsQuery, useGetMeQuery } from "@/store/api";
+import {
+  useGetActivityInfiniteQuery,
+  useGetAvatarsQuery,
+  useGetMeQuery,
+  useRestoreRecordMutation,
+} from "@/store/api";
+
+/**
+ * 復原 on a deleted record's 變更紀錄: brings it back and opens it. No confirm step, since what it
+ * does can be undone by deleting the record again.
+ */
+function RestoreRecord({
+  groupId,
+  recordId,
+  restorable,
+  basePath,
+}: {
+  groupId: string;
+  recordId: number;
+  restorable: Restorable | null;
+  basePath: Platform["basePath"];
+}) {
+  const router = useRouter();
+  const [restore, { isLoading, isSuccess, error }] = useRestoreRecordMutation();
+  // The error outlives the button: once someone else restored it, the button goes and this says why.
+  if (!restorable && !error) return null;
+
+  async function onRestore(type: Restorable["type"]) {
+    const result = await restore({ groupId, recordId });
+    if (!result.error) router.push(recordPath(basePath, type, Number(groupId), recordId));
+  }
+
+  return (
+    <div className="space-y-2 px-4">
+      {restorable && (
+        <Button
+          variant="outline"
+          className="w-full rounded-lg"
+          loading={isLoading || isSuccess}
+          onClick={() => void onRestore(restorable.type)}
+        >
+          復原這筆{RECORD_KIND_LABEL[restorable.type]}
+          {restorable.refunds > 0 && `和 ${restorable.refunds} 筆退稅`}
+        </Button>
+      )}
+      {error && <ErrorNote>{restoreErrorMessage(error)}</ErrorNote>}
+    </div>
+  );
+}
 
 /**
  * The group's change log, or one record's.
@@ -96,6 +150,16 @@ export function GroupActivityPage({
         back={<platform.BackLink href={backHref} />}
         title={recordId ? "變更紀錄" : "動態紀錄"}
       />
+
+      {recordId && (
+        <RestoreRecord
+          key={recordId}
+          groupId={id}
+          recordId={Number(recordId)}
+          restorable={pages[0]?.restorable ?? null}
+          basePath={platform.basePath}
+        />
+      )}
 
       {!recordId && (
         <div className="px-4">

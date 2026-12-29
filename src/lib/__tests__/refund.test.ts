@@ -185,5 +185,8 @@ describe("refund wording", () => {
     expect(summariseRecord({ ...snap, cause: "parent_deleted" })).toBe(
       "¥1,000 · 小明 收到 · 隨支出一起刪除",
     );
+    expect(summariseRecord({ ...snap, cause: "parent_restored" })).toBe(
+      "¥1,000 · 小明 收到 · 隨支出一起復原",
+    );
   });
 });

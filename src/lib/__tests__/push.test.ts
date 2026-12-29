@@ -238,6 +238,14 @@ describe("formatPushNotice", () => {
     expect(n?.url).toBe("/app/groups/12/activity?record=99&via=push");
   });
 
+  it("says a record came back in the words a delete uses, and opens it", () => {
+    const n = formatPushNotice(
+      input({ action: "restored", before: null, after: expense(), actor: hua, recipientId: 1 }),
+    );
+    expect(n?.body).toBe("阿花 復原了你記的「燒肉晚餐」¥12,000（你分 ¥4,000）");
+    expect(n?.url).toBe("/app/groups/12/expenses/99/edit?via=push");
+  });
+
   it("returns null without the snapshot an action needs", () => {
     expect(formatPushNotice(input({ action: "updated", before: null }))).toBeNull();
   });

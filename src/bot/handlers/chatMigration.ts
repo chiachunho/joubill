@@ -2,7 +2,14 @@ import { eq } from "drizzle-orm";
 import { Composer } from "grammy";
 
 import { db } from "@/db";
-import { expenses, groupExchangeRates, groupMembers, groups, users } from "@/db/schema";
+import {
+  deletedRecords,
+  expenses,
+  groupExchangeRates,
+  groupMembers,
+  groups,
+  users,
+} from "@/db/schema";
 import { telegramChatColumns, whereTelegramChat } from "@/lib/chat";
 import { anyLedger } from "@/lib/ledger";
 
@@ -94,6 +101,12 @@ export async function absorbGroup(
     .update(users)
     .set({ placeholderGroupId: intoId })
     .where(eq(users.placeholderGroupId, fromId));
+
+  // A group whose every record was deleted counts as empty here, but those can be restored.
+  await ex
+    .update(deletedRecords)
+    .set({ groupId: intoId })
+    .where(eq(deletedRecords.groupId, fromId));
 
   const rates = await ex
     .select()

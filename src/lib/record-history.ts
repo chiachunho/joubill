@@ -45,7 +45,7 @@ export type ActivityEntry = {
   recordType: string;
   /** The record's description at the time, so a feed row can name it. */
   recordLabel: string | null;
-  /** 'created' and 'deleted': what was entered, or what went. */
+  /** 'created', 'deleted' and 'restored': what was entered, what went, or what came back. */
   summary?: string;
   /** 'updated': the fields that actually moved. */
   changes?: ChangedField[];
