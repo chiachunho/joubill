@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computeGroupBalances } from "@/lib/settlement";
 
 import { balanceCommand } from "../commands/balance";
+import { settleCommand } from "../commands/settle";
 import { byCurrencyText } from "../groupViews";
 import { loadMentionMap } from "../profiles";
 import { dbGroup, dbUser, expectAllCallsStubbed, testBot } from "./harness";
@@ -84,6 +85,27 @@ describe("/balance in a group", () => {
         "　NT$852 + ¥5,500",
       ].join("\n"),
     );
+  });
+});
+
+describe("/settle in a group", () => {
+  async function settleReply() {
+    const t = testBot(settleCommand, { user: dbUser(), group: dbGroup({ title: "東京" }) });
+    await t.send("/settle");
+    return t.replies();
+  }
+
+  it("is the title and the transfers, nothing else", async () => {
+    expect(await settleReply()).toEqual([
+      ["🤝 <b>東京　怎麼還</b>", "阿華 → 小明 <b>NT$2,000</b>", "Jenny → 小明 <b>NT$368</b>"].join(
+        "\n",
+      ),
+    ]);
+  });
+
+  it("says so when nobody owes anybody", async () => {
+    vi.mocked(computeGroupBalances).mockResolvedValue([]);
+    expect(await settleReply()).toEqual(["大家都結清了 🎉"]);
   });
 });
 

@@ -95,7 +95,7 @@ export async function balanceView(group: Group, target: ViewTarget): Promise<Gro
   };
 }
 
-/** `/settle`: the fewest transfers that settle the group, and where to record them. */
+/** `/settle`: the fewest transfers that settle the group, with the way to the app to record them. */
 export async function settleView(group: Group, target: ViewTarget): Promise<GroupView> {
   const currency = group.settlementCurrency;
   const transfers = minimizeTransfers(await computeGroupBalances(group.id, currency));
@@ -109,10 +109,7 @@ export async function settleView(group: Group, target: ViewTarget): Promise<Grou
       `${mentionOf(t.fromUserId)} → ${mentionOf(t.toUserId)} <b>${formatMoney(t.amount, currency)}</b>`,
   );
   return {
-    text:
-      `🤝 <b>${escapeHtml(group.title)}　怎麼還</b>\n` +
-      lines.join("\n") +
-      "\n<i>還完在 App 記一筆還款</i>",
+    text: `🤝 <b>${escapeHtml(group.title)}　怎麼還</b>\n` + lines.join("\n"),
     // Recording a repayment only happens in the app, so this is the way there.
     reply_markup: openAppKeyboard(group, target),
   };
