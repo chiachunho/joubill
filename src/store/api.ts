@@ -277,7 +277,7 @@ const baseApi = createApi({
       providesTags: (_r, _e, groupId) => [tag("Avatars", g(groupId))],
     }),
     /**
-     * The group's records, newest first, a page at a time behind a `(spent_at, id)`
+     * The group's records, newest first, a page at a time behind a `(spent_date, id)`
      * cursor. Invalidating `Expenses` refetches every loaded page, so an edit to a
      * row on page 2 shows up without the list resetting to page 1.
      */
