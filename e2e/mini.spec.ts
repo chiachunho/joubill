@@ -69,6 +69,19 @@ test.describe("Mini App", () => {
       );
     });
 
+    // The `telegramUrl` the MCP tools return (issue #163).
+    test("a receipts link opens that expense at its receipt photos", async ({ page, seeded }) => {
+      await openMini(page, "", seeded, {
+        startParam: `group_${seeded.chatId}_exp_${seeded.expenseId}_rcp`,
+      });
+      await expect(page).toHaveURL(
+        new RegExp(
+          `/mini/groups/${seeded.groupId}/expenses/${seeded.expenseId}/edit\\?focus=receipts$`,
+        ),
+      );
+      await expect(page.getByText("附上收據照片")).toBeInViewport();
+    });
+
     test("a group link does not seat someone who is not in the chat", async ({
       request,
       seeded,

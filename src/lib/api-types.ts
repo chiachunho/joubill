@@ -34,6 +34,8 @@ export type MeResponse = {
   /** Set by a Telegram deep link (startapp); always null on the web. */
   activeGroupId: number | null;
   activeExpenseId: number | null;
+  /** Set with `activeExpenseId` by a `…_exp_<id>_rcp` deep link: open at the receipt photos. */
+  activeFocus?: "receipts" | null;
   activeSettlementId: number | null;
   activeRefundId: number | null;
   /** 封存的帳 (issue #210): set by a `…_arc_<id>` deep link. */

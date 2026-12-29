@@ -19,6 +19,8 @@ export type Auth = {
   groupFromParam?: Group;
   /** Internal expense ID from start_param "group_<chatId>_exp_<expenseId>". */
   expenseFromParam?: number;
+  /** Set with `expenseFromParam` when the start_param ends in `_rcp`: open at the receipt photos. */
+  focusFromParam?: "receipts";
   /** Internal settlement ID from start_param "group_<chatId>_stl_<settlementId>". */
   settlementFromParam?: number;
   /** Internal refund ID from start_param "group_<chatId>_rfd_<refundId>". */
@@ -91,6 +93,7 @@ export async function getAuth(req: Request): Promise<Auth> {
 
     let groupFromParam: Group | undefined;
     let expenseFromParam: number | undefined;
+    let focusFromParam: "receipts" | undefined;
     let settlementFromParam: number | undefined;
     let refundFromParam: number | undefined;
     let archiveFromParam: number | undefined;
@@ -111,6 +114,7 @@ export async function getAuth(req: Request): Promise<Auth> {
         if (startParam.record?.kind === "expense") expenseFromParam = startParam.record.id;
         else if (startParam.record?.kind === "refund") refundFromParam = startParam.record.id;
         else if (startParam.record) settlementFromParam = startParam.record.id;
+        focusFromParam = startParam.focus;
         if (startParam.archiveId) archiveFromParam = startParam.archiveId;
         // Auto-join when the user opens the Mini App via a group link.
         // We only call getChatMember (slow) when the row is genuinely absent —
@@ -141,6 +145,7 @@ export async function getAuth(req: Request): Promise<Auth> {
       user,
       groupFromParam,
       expenseFromParam,
+      focusFromParam,
       settlementFromParam,
       refundFromParam,
       archiveFromParam,
