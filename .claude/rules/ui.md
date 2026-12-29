@@ -44,6 +44,13 @@ The top of 群組設定 shows the group's picture and name, laid out like the �
 - The picture is stored like a receipt: the route uploads it itself through `uploadReceiptPhoto` (never a `file_id` from the client, which could name someone else's photo), checks the bytes with `sniffImage`, and keeps only `groups.photo_file_id`. It is shown through `storedGroupPhotoUrl` (`src/lib/group-photo.ts`), used by both `…/avatars` and `/api/me/groups/photos`; neither caches it (only a chat's photo is cached), so a change shows at once.
 - Each of the two saves on its own and logs a group event (`group_renamed`, `group_photo_changed`). The name follows `groupTitleSchema` / `GROUP_TITLE_MAX` (`src/lib/zod.ts`), shared with 建立群組.
 
+## Split inputs in `ExpenseForm` (指定, 比例)
+
+- **A saved value is never rewritten by an edit to someone else's**, nor by a new total: the bar shows 還差 / 超出 until it is fixed. Values loaded from the record count as locked (`lockedParticipants`), as saved payer amounts do.
+- An input tapped and left empty takes what the locked ones leave over; while the split adds up it gets its own value back instead, still locked if it was saved.
+- On a new expense nobody is locked until typed, so the rest fill in automatically.
+- `setValue` doesn't validate: whatever fills values in triggers validation itself, or 儲存 stays disabled on a split that adds up.
+
 ## Expense list pagination and filters (`src/lib/expense-cursor.ts`, `src/lib/expense-filter.ts`, `getExpenses` in `src/store/api.ts`)
 
 `GET /api/groups/[id]/expenses?cursor=` returns `{ expenses, nextCursor, total }`, `EXPENSES_PAGE_SIZE = 30` per page, ordered `(spent_date DESC, id DESC)`. The date is user-editable and not unique, so the cursor is the pair `YYYY-MM-DD_<id>`, built and parsed in `expense-cursor.ts`; within one day the order is `id DESC` (entry order), since a date has no time to break the tie. A malformed cursor — wrong shape (including the old microsecond-text form), an impossible date such as Feb 31, or an id beyond int4 — is a 400, not a Postgres error. `expenses_group_list_date_idx` (`group_id, spent_date DESC, id DESC`) matches that order and the row-value cursor comparison, so a deep page seeks instead of sorting the group. `total` (every record in the group, settlements included, whatever the filter) is counted on the first page only and feeds the list header.
