@@ -52,8 +52,6 @@ export async function saveDeletedRecord(
     type,
     refundOfExpenseId,
     noticeMessageId,
-    // A database trigger fills it from `spent_date`.
-    spentAtLegacy: _spentAtLegacy,
     // An archived record can't be deleted, so both are null.
     archiveId: _archiveId,
     archivedRate: _archivedRate,
