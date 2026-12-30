@@ -57,7 +57,7 @@ Each of these fails silently when broken. Details are in the rule file named.
 
 - **Permission is group membership, nothing else.** Any member may edit or delete any record; `assertGroupMember` is the whole check, and there is no admin role. Attribution, the chat tombstone and the audit log replace an owner lock. Don't add one back (`records.md`).
 - **Settlements and refunds are `expenses` rows** (`type = 'settlement' | 'refund'`), so balance, FX and settle-up need no branches. Kind wording comes from `recordKind`, never `type === "settlement" ? … : 支出` (`database.md`, `records.md`).
-- **Record writes go through `src/lib/records/`**, and every create, edit or delete goes through `logCreated` / `logUpdated` / `logDeleted`, which write the audit log, keep the record's one chat message in sync and send push. Never split those apart (`records.md`).
+- **Record writes go through `src/lib/records/`**, and every create, edit, delete or restore goes through `logCreated` / `logUpdated` / `logDeleted` / `logRestored`, which write the audit log, keep the record's one chat message in sync and send push. Never split those apart (`records.md`).
 - **A group's chat is read only through `src/lib/chat.ts`**, never `chat_type` / `chat_id` directly; **queries of `expenses` by group go through `src/lib/ledger.ts`**; **sends into a group chat go through `sendToGroupChat`** (`database.md`, `chat-notices.md`).
 - **Names go through `displayName()`, amounts through `formatMoney`** (symbol + amount, never `1,200 TWD`), and both are checked by tests (`auth.md`, `bot.md`).
 - **A record's date is a `YYYY-MM-DD` string with no zone.** Never derive one with `toISOString().slice(0, 10)`; helpers are in `src/lib/day.ts` (`database.md`).

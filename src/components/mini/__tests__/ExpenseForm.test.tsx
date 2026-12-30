@@ -843,7 +843,7 @@ describe("ExpenseForm: deleting", () => {
     renderForm({ initial: initial({ createdBy: 2 }) }, {});
     fireEvent.click(screen.getByRole("button", { name: "刪除" }));
     expect(
-      await screen.findByText("這筆是 Bob 記錄的。刪除後無法復原，動態紀錄會留下這次刪除。"),
+      await screen.findByText("這筆是 Bob 記錄的。刪除後可以到動態紀錄復原。"),
     ).toBeInTheDocument();
   });
 
@@ -852,9 +852,7 @@ describe("ExpenseForm: deleting", () => {
     renderForm({ initial: initial() }, { "/api/groups/7/expenses/11": w.handler });
     fireEvent.click(screen.getByRole("button", { name: "刪除" }));
     const dialog = await screen.findByRole("dialog");
-    expect(
-      within(dialog).getByText("刪除後無法復原，動態紀錄會留下這次刪除。"),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText("刪除後可以到動態紀錄復原。")).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "刪除" }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/mini/groups/7"));

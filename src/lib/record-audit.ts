@@ -26,6 +26,7 @@ export const AUDIT_ACTIONS = [
   "created",
   "updated",
   "deleted",
+  "restored",
   "rate_locked",
   "member_joined",
   "invite_reset",
@@ -66,9 +67,9 @@ export type AuditSource = "bot" | "app" | "mcp";
  */
 /**
  * Why a record changed when nobody edited it directly: a refund recomputed because its
- * expense's split changed, or deleted along with its expense.
+ * expense's split changed, or deleted or restored along with its expense.
  */
-export type RecordCause = "parent_updated" | "parent_deleted";
+export type RecordCause = "parent_updated" | "parent_deleted" | "parent_restored";
 
 export type RecordSnapshot = NoticeRecord & {
   /** Set on the side of an audit row that a cascade wrote; absent for a direct change. */
@@ -520,6 +521,8 @@ export function changeHeading(entry: HeadingInput, withRecordName: boolean): str
       return withRecordName ? `新增了 ${named}` : `新增了${kind}`;
     case "deleted":
       return withRecordName ? `刪除了 ${named}` : `刪除了${kind}`;
+    case "restored":
+      return withRecordName ? `復原了 ${named}` : `復原了${kind}`;
     case "member_joined":
       return entry.groupEvent?.inviterName
         ? `加入了群組（由 ${entry.groupEvent.inviterName} 邀請）`
@@ -643,7 +646,7 @@ export function pinsClearedLine(p: {
 
 /**
  * One-line summary of a record, for the rows that have no before/after to show:
- * "created" lists what was entered, "deleted" what went.
+ * "created" lists what was entered, "deleted" what went, "restored" what came back.
  */
 export function summariseRecord(snapshot: RecordSnapshot): string {
   const money = formatMoney(snapshot.amount, snapshot.currency);
@@ -655,7 +658,12 @@ export function summariseRecord(snapshot: RecordSnapshot): string {
   }
   if (snapshot.type === "refund") {
     const to = snapshot.splits[0];
-    const cause = snapshot.cause === "parent_deleted" ? " · 隨支出一起刪除" : "";
+    const cause =
+      snapshot.cause === "parent_deleted"
+        ? " · 隨支出一起刪除"
+        : snapshot.cause === "parent_restored"
+          ? " · 隨支出一起復原"
+          : "";
     return to ? `${money} · ${labelUser(to.user)} 收到${cause}` : `${money}${cause}`;
   }
   return `${money} · ${snapshot.splits.length} 人分帳`;

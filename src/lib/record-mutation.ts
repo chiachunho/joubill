@@ -4,6 +4,7 @@ import { type Api } from "grammy";
 import { db } from "@/db";
 import { expenses, recordAuditLog } from "@/db/schema";
 import { ArchivedRecordError } from "@/lib/auth/errors";
+import { saveDeletedRecord } from "@/lib/deleted-records-db";
 import {
   deleterOf,
   type LoadedNotice,
@@ -27,7 +28,7 @@ import { connectionName } from "@/lib/record-via";
 import type { SettlementMode } from "@/lib/settlement-mode";
 
 /**
- * The single way a record is created, changed or deleted.
+ * The single way a record is created, changed, deleted or restored.
  *
  * Every mutation site goes through here, and that is the whole design. The
  * fifteen write points are spread across six API route handlers and seven bot
@@ -44,7 +45,7 @@ import type { SettlementMode } from "@/lib/settlement-mode";
  * did this?" at every call site, and there is no default that could quietly be
  * wrong.
  *
- * Push notifications (issue #67) hang off the same three calls, for the same
+ * Push notifications (issue #67) hang off the same calls, for the same
  * reason: a nudge to the people a change touches must not depend on each mutation
  * site remembering to send it. `queueRecordPush` runs after the response and
  * swallows its own errors.
@@ -225,7 +226,8 @@ export async function logUpdated<T>(
 }
 
 /**
- * Runs `del`, logs what went, and leaves the tombstone message behind.
+ * Runs `del`, logs what went, and leaves the tombstone message behind. The whole record is kept
+ * in `deleted_records` first, so it can be restored (`restoreRecord`).
  *
  * The snapshot is taken before the row disappears — which is the same
  * requirement the group message already had, and the reason these two
@@ -245,6 +247,7 @@ export async function logDeleted(
   const before = await db.transaction(async (tx) => {
     await lockUnarchived(tx, recordId);
     const snapshot = await loadNoticeRecord(recordId, tx);
+    await saveDeletedRecord(tx, recordId, { withParent: opts.cause === "parent_deleted" });
     await del(tx);
     return snapshot;
   });
@@ -279,6 +282,40 @@ export async function logDeleted(
     );
   }
   return before;
+}
+
+/**
+ * Logs a deleted record brought back, and turns its tombstone in the chat into the record again
+ * (or posts it, when there is no message to edit). Call it once the restore has committed.
+ */
+export async function logRestored(
+  api: MaybeApi,
+  recordId: number,
+  actor: Actor,
+  opts: { cause?: RecordCause } = {},
+): Promise<void> {
+  const loaded = await loadNoticeRecord(recordId);
+  if (loaded) {
+    await writeLog({
+      groupId: loaded.groupId,
+      recordId,
+      recordType: loaded.record.type,
+      action: "restored",
+      actor,
+      before: null,
+      after: opts.cause ? { ...loaded.record, cause: opts.cause } : loaded.record,
+    });
+    queueRecordPush({
+      action: "restored",
+      groupId: loaded.groupId,
+      recordId,
+      before: null,
+      after: loaded.record,
+      creatorId: loaded.creator?.userId ?? null,
+      actor,
+    });
+  }
+  if (api) await updateRecordNotice(api, recordId);
 }
 
 /**

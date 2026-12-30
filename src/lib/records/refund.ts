@@ -54,7 +54,7 @@ type Parent = {
   payers: RefundShare[];
 };
 
-async function loadParent(exec: Tx | typeof db, groupId: number, expenseId: number) {
+export async function loadParent(exec: Tx | typeof db, groupId: number, expenseId: number) {
   const [row] = await exec
     .select({
       id: expenses.id,
@@ -124,7 +124,7 @@ function legs(id: number, amount: number, receivedBy: number, shares: RefundShar
 }
 
 /** Locks an expense's row for the rest of the transaction; 404 when it is gone. */
-async function lockParent(tx: Tx, groupId: number, expenseId: number): Promise<void> {
+export async function lockParent(tx: Tx, groupId: number, expenseId: number): Promise<void> {
   const [row] = await tx
     .select({ id: expenses.id, archiveId: expenses.archiveId })
     .from(expenses)

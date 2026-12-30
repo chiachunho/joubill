@@ -11,12 +11,12 @@ import type { NoticeRecord } from "@/lib/record-notice";
  * - **created**: everyone on the record, as a payer or in the split.
  * - **updated**: everyone on it before *or* after the edit (someone taken off the split
  *   needs to know as much as someone added), plus whoever recorded it.
- * - **deleted**: everyone who was on it, plus whoever recorded it.
+ * - **deleted** and **restored**: everyone who was on it, plus whoever recorded it.
  *
  * The person who made the change is never notified about it.
  */
 
-export type PushAction = "created" | "updated" | "deleted";
+export type PushAction = "created" | "updated" | "deleted" | "restored";
 
 export type PushPlanInput = {
   action: PushAction;
@@ -45,8 +45,8 @@ export function pushRecipients(input: PushPlanInput): number[] {
  *
  * - `shared`: someone recorded something you are on (expense, refund, or a repayment you paid).
  * - `repayment`: someone recorded that they paid *you* back.
- * - `mineChanged`: someone else edited or deleted a record you recorded.
- * - `sharedChanged`: someone edited or deleted a record you are on but did not record.
+ * - `mineChanged`: someone else edited, deleted or restored a record you recorded.
+ * - `sharedChanged`: someone edited, deleted or restored a record you are on but did not record.
  */
 export type PushKind = "shared" | "repayment" | "mineChanged" | "sharedChanged";
 

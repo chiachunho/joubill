@@ -53,6 +53,7 @@ import type {
 import type { CallFilter } from "@/lib/mcp-call-log";
 import type { CreateConnectionInput, UpdateConnectionInput } from "@/lib/mcp-connection-input";
 import type { OldRecordChoices } from "@/lib/rate-draft";
+import type { RestoredRecord } from "@/lib/records/restore";
 import type { SettlementMode } from "@/lib/settlement-mode";
 import type { BeancountConfigInput } from "@/lib/zod";
 
@@ -657,6 +658,21 @@ const baseApi = createApi({
       }),
       // Not the record's own detail tag, for the reason `deleteExpense` gives.
       invalidatesTags: (_r, _e, { groupId }) => ledgerTags(groupId),
+    }),
+
+    /** Brings a deleted record of any kind back, an expense together with its refunds. */
+    restoreRecord: build.mutation<RestoredRecord, { groupId: GroupId; recordId: number }>({
+      query: ({ groupId, recordId }) => ({
+        url: `/api/groups/${groupId}/deleted-records/${recordId}/restore`,
+        method: "POST",
+      }),
+      // A restored refund also changes its expense's page.
+      invalidatesTags: (_r, _e, { groupId }) => [
+        ...ledgerTags(groupId),
+        tag("Expense", g(groupId)),
+        tag("Settlement", g(groupId)),
+        tag("Refund", g(groupId)),
+      ],
     }),
 
     // ---- members -----------------------------------------------------------------
@@ -1271,6 +1287,7 @@ export const {
   useCreateSettlementMutation,
   useUpdateSettlementMutation,
   useDeleteSettlementMutation,
+  useRestoreRecordMutation,
   useAddPlaceholderMemberMutation,
   useRenameMemberMutation,
   useGetMergePreviewQuery,

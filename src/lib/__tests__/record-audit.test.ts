@@ -291,6 +291,8 @@ describe("changeHeading", () => {
     expect(changeHeading({ ...base, action: "created" }, true)).toBe("新增了 晚餐");
     expect(changeHeading({ ...base, action: "created" }, false)).toBe("新增了支出");
     expect(changeHeading({ ...base, action: "deleted" }, true)).toBe("刪除了 晚餐");
+    expect(changeHeading({ ...base, action: "restored" }, true)).toBe("復原了 晚餐");
+    expect(changeHeading({ ...base, action: "restored" }, false)).toBe("復原了支出");
   });
 
   it("calls a settlement a 還款", () => {

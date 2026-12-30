@@ -9,10 +9,16 @@
 import type { ArchiveRef, ArchiveSummary, CandidatesResponse } from "@/lib/archives";
 import type { SettlementPreview } from "@/lib/group-settlement-settings";
 import type { ActivityEntry } from "@/lib/record-history";
+import type { Restorable } from "@/lib/records/restore";
 import type { CurrencyAmount, SettlementMode } from "@/lib/settlement-mode";
 import type { BeancountConfigInput } from "@/lib/zod";
 
-export type ActivityResponse = { entries: ActivityEntry[]; nextCursor: number | null };
+export type ActivityResponse = {
+  entries: ActivityEntry[];
+  nextCursor: number | null;
+  /** One record's history: set while it is deleted and can be restored. */
+  restorable?: Restorable | null;
+};
 
 export type MeResponse = {
   userId: number;

@@ -41,7 +41,7 @@ A **group-level** role (Settle Up's read-only vs edit) was proposed as #123 and 
 - `refund_split` `'ratio'` (default) is shared back in the expense's split proportions and **recomputed whenever that split changes**: `syncRefundsOf` runs after `updateExpense` and after the bot's `writeSplits` / `setExpenseAmount`. A new path that changes an expense's splits calls it too. `'custom'` is left alone.
 - **`refund_of_expense_id` has no cascade, by decision.** Deleting an expense runs `deleteRefundsOf` first (in `deleteRecord` and the bot's `del_exp`), so each refund gets its own audit row (`cause: "parent_deleted"`) and tombstone; a path that forgets fails on the key instead of erasing them silently. Deleting a whole group in one statement is fine.
 - An expense's own history (`loadRecordHistory`) includes its refunds' rows, found by `refundOf` in their snapshots (so a deleted refund still shows); `ActivityList` marks them and links them to the refund's history (`currentRecordId`). An expense never edited but with refunds shows a grey 變更紀錄（含 N 筆退稅） link where 最後由…修改 would be.
-- A cascade write is logged with a cause (`logUpdated` / `logDeleted` `opts.cause`, stored on the snapshot as `cause`), which the history shows as 隨支出的分攤重算 / 隨支出一起刪除.
+- A cascade write is logged with a cause (`logUpdated` / `logDeleted` `opts.cause`, stored on the snapshot as `cause`), which the history shows as 隨支出的分攤重算 / 隨支出一起刪除 / 隨支出一起復原.
 - FX: a refund follows the same rules as any record (typed pin, else group rate, else the market rate on its own day; a pin paused under 保留各幣別 kept on edit through `resolveUpdateFx`). It is **not** tied to its expense's rate, by decision. Rate locks and their counts treat refunds like expenses.
 - Deleting an expense locks it and re-checks inside its delete transaction (`assertNoRefundsLeft`), and `createRefund` locks the expense before inserting, so a refund recorded mid-delete answers 409 (bot: an alert to press again) instead of failing on the key.
 - Kind wording comes from `RECORD_KIND_LABEL` / `recordKind` (`src/lib/record-notice.ts`); never `type === "settlement" ? … : 支出`, which reads a refund as an expense. The group notice is `formatRefundNotice` (no emoji), deep link `…_rfd_<id>` (`refundLink`).
@@ -54,15 +54,26 @@ A **group-level** role (Settle Up's read-only vs edit) was proposed as #123 and 
 
 Creating, editing and deleting an expense or settlement lives in one place: `createExpense` / `updateExpense` / `createSettlement` / `updateSettlement` / `deleteRecord`. Each takes already-validated input (`expenseInputSchema` / `settlementInputSchema`) and a `RecordContext` (`{ actor, api? }`), and does the membership check on the people involved, the FX pin (`resolveRecordFx`, `resolveUpdateFx`, which keeps a pin paused under 保留各幣別 (`keepsDormantPin`, `src/lib/records/shared.ts`)), the transaction and the `logCreated` / `logUpdated` / `logDeleted` call. The REST route handlers only do auth, `requireId`, `safeParse` and one call; the MCP server (issue #147) is a second caller. Two copies of this logic would drift without an error (payer/split sums, `SUPPORTED_CURRENCIES`, pinned rates, the date and the group's zone), which is the sharing rule's test. The functions throw `HttpError`s (`BadRequestError`, `NotFoundError`) that `withAuth` already answers, and keep the order the routes always had: body 400, record 404, from≠to 400, users-not-in-group 400. `api` defaults to the bot's; `null` means the caller renders the group message itself. The bot's panel edits stay in `src/bot/expenseEdits.ts`, since they render the card in modes this layer must not flatten.
 
+## Restoring a deleted record (`src/lib/records/restore.ts`)
+
+`logDeleted` copies the whole record into `deleted_records` in the transaction that deletes it; `restoreRecord` puts it back under the same id and removes the copy. Any member may, with no time limit (Jeffery's decisions, 2026-12). A table rather than `expenses.deleted_at`, so no query of `expenses` has to remember deleted rows.
+
+- **Delete a record only through `logDeleted`**: a bare `tx.delete(expenses)` can't be undone by anyone. (`deleteGroup` is the exception: nothing is left to restore into.)
+- `data` (`src/lib/deleted-record.ts`) carries every `expenses` column the table doesn't hold itself, so a new column is kept without a change; one stored as a `Date` must be parsed on the way back, and a new child table of `expenses` must be added to both `saveDeletedRecord` and `insertRecord`. `e2e/app-restore.spec.ts` compares whole rows.
+- `with_parent` marks a refund deleted by its expense's delete: those come back with the expense, one deleted on its own doesn't. A lone refund needs its expense live and unarchived, and a `'ratio'` one is recomputed from the expense's current split.
+- Refused (409) with `RESTORE_REFUSED` / `membersLeftText`, whose text every surface shows as is. People are ids in JSON with no foreign key: merging rewrites them (`repointDeletedRecord`, called by `repointUserReferences`), and a removed placeholder's name is read from the audit log.
+- A group rate change treats deleted records like live ones (`rate-lock.ts`: `deletedUpdates`, `clearPins`), so one restored later converts like its neighbours. A pin for another 結算貨幣 is dropped on restore. `ensureGroupRate` runs, as for a new record.
+- UI: `GET …/activity?record=` answers `restorable`, and the 變更紀錄 page shows 復原這筆… while it is set; records deleted before the table existed have none.
+
 ## Audit log (`src/lib/record-mutation.ts` + `record-audit.ts` + `record-history.ts`)
 
-Every create, edit and delete of a record is logged to `record_audit_log` with
+Every create, edit, delete and restore of a record is logged to `record_audit_log` with
 who did it, from which surface (`bot` / `app` / `mcp`; an `mcp` write also carries `mcp_connection_id`, `ON DELETE SET NULL`), and a full before/after snapshot. This is the
 accounting half of "any member may edit anything" — without it, relaxing the
 owner lock would mean changes are both unrestricted _and_ untraceable.
 
 **Audit, the group message and push are one layer, on purpose. Do not split them.**
-`logCreated` / `logUpdated` / `logDeleted` write the log _and_ drive
+`logCreated` / `logUpdated` / `logDeleted` / `logRestored` write the log _and_ drive
 `src/lib/notify.ts`. The mutation sites are spread across many route
 handlers and bot callbacks; a standalone `logAudit()` next to each would
 eventually be forgotten somewhere, and a missing audit row is invisible.
@@ -70,7 +81,7 @@ Fusing it to the one thing those sites already cannot skip — keeping the
 Telegram message in sync — means forgetting shows up the same day, as a message
 that stops matching the record. `actor` is a required argument for the same
 reason: the compiler asks "who did this?" at every call site. Push notifications
-(`queueRecordPush`, see `push-exports.md`) ride on the same three calls, so a
+(`queueRecordPush`, see `push-exports.md`) ride on the same calls, so a
 mutation site can't forget them either.
 
 Passing `api: null` says the caller owns the group message and will render it

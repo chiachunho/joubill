@@ -157,7 +157,7 @@ describe("LAUNCH_SCRIPT", () => {
 
   it("stays on the record a notification tap opened, and drops the marker", () => {
     // Round trip against the producer, not a hand-written query string.
-    for (const action of ["created", "updated", "deleted"] as const) {
+    for (const action of ["created", "updated", "deleted", "restored"] as const) {
       for (const type of ["expense", "settlement"] as const) {
         const url = recordPushUrl(action, type, 12, 99);
         const result = launch(url);

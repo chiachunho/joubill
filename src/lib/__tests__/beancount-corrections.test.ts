@@ -41,7 +41,7 @@ function lunch(over: Partial<BeancountRecord> = {}): BeancountRecord {
   };
 }
 
-const plan = (exported: BeancountRecord, current: BeancountRecord | null, user = U) =>
+const plan = (exported: BeancountRecord | null, current: BeancountRecord | null, user = U) =>
   planCorrection(exported, current, user, ACCOUNTS);
 
 /** Every posting line of a text, summed per account. */
@@ -55,6 +55,14 @@ function totals(text: string): Record<string, number> {
 }
 
 describe("planCorrection", () => {
+  it("writes a record the last file didn't have, because it was deleted then, as new", () => {
+    expect(plan(null, lunch())).toMatchObject({ kind: "new" });
+    // Restored, but nothing on it is this user's.
+    expect(plan(null, lunch(), CAROL)).toEqual({ kind: "none" });
+    // Restored and deleted again: the ledger never had it.
+    expect(plan(null, null)).toEqual({ kind: "none" });
+  });
+
   it("reverses a deleted record", () => {
     const p = plan(lunch(), null);
     expect(p).toMatchObject({ kind: "correction", correction: "deleted", current: null });
