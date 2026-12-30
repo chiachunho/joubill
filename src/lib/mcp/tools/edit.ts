@@ -414,7 +414,7 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
     {
       title: "Delete record",
       description:
-        "Permanently delete an expense, settlement or refund. Deleting an expense also deletes its refunds (the dry run lists them as alsoDeletesRefunds). This cannot be undone and the group chat shows who deleted it. Only do it when the user clearly asked: call with dryRun: true first, show the user the record that would go and wait for their explicit confirmation. Use get_record or list_records to find the recordId.",
+        "Delete an expense, settlement or refund. Deleting an expense also deletes its refunds (the dry run lists them as alsoDeletesRefunds). The group chat shows who deleted it. No tool here can undo it, but any member can restore the record in the app, from its entry in the group's activity log (動態紀錄); if the user regrets a delete, tell them that instead of recording it again. Only do it when the user clearly asked: call with dryRun: true first, show the user the record that would go and wait for their explicit confirmation. Use get_record or list_records to find the recordId.",
       inputSchema: {
         groupId: idSchema,
         recordId: idSchema,

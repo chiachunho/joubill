@@ -100,8 +100,8 @@ function resolveRange(query: BeancountRangeQuery, settings: Settings): Beancount
 
 type PlannedCorrection = {
   id: number;
-  /** The record as the last export wrote it. */
-  snapshot: RecordSnapshot;
+  /** The record as the last export wrote it; null when it was deleted then (and restored since). */
+  snapshot: RecordSnapshot | null;
   /** The record now; null once deleted. */
   live: LoadedRecord | null;
   plan: CorrectionPlan;
@@ -124,7 +124,8 @@ function isSnapshot(value: unknown): value is RecordSnapshot {
  * only once the user's last file recorded when it was built (`correctionsSince`).
  *
  * The exported version is the `before` of the first audit row after that moment,
- * whatever came later, so a record edited five times yields one correction. A record
+ * whatever came later, so a record edited five times yields one correction. When that row
+ * is a restore, the record was deleted when the file was built, so it is new to it. A record
  * created after the last export is not here: the ordinary range already carries it.
  */
 async function planGroupCorrections(
@@ -150,7 +151,7 @@ async function planGroupCorrections(
       and(
         eq(recordAuditLog.groupId, groupId),
         inArray(recordAuditLog.recordType, ["expense", "settlement", "refund"]),
-        inArray(recordAuditLog.action, ["updated", "deleted"]),
+        inArray(recordAuditLog.action, ["updated", "deleted", "restored"]),
         isNotNull(recordAuditLog.recordId),
         sql`date_trunc('milliseconds', ${recordAuditLog.createdAt}) > ${mark.toISOString()}::timestamptz`,
         sql`date_trunc('milliseconds', ${recordAuditLog.createdAt}) <= ${until.toISOString()}::timestamptz`,
@@ -158,12 +159,13 @@ async function planGroupCorrections(
     )
     .orderBy(asc(recordAuditLog.createdAt), asc(recordAuditLog.id));
 
-  const snapshots = new Map<number, RecordSnapshot>();
+  const snapshots = new Map<number, RecordSnapshot | null>();
   const deleted = new Set<number>();
   for (const row of audit) {
     if (row.recordId === null) continue;
-    if (!snapshots.has(row.recordId) && isSnapshot(row.before)) {
-      snapshots.set(row.recordId, row.before);
+    if (!snapshots.has(row.recordId)) {
+      if (row.action === "restored") snapshots.set(row.recordId, null);
+      else if (isSnapshot(row.before)) snapshots.set(row.recordId, row.before);
     }
     if (row.action === "deleted") deleted.add(row.recordId);
   }
@@ -199,7 +201,7 @@ async function planGroupCorrections(
 
   const planned: PlannedCorrection[] = [];
   for (const id of ids) {
-    const snapshot = snapshots.get(id)!;
+    const snapshot = snapshots.get(id) ?? null;
     const record = live.get(id) ?? null;
     const born = record ? record.createdAt.getTime() : (createdAt.get(id) ?? 0);
     // Created after the last file was built: never exported, and the ordinary range
@@ -208,18 +210,15 @@ async function planGroupCorrections(
     if (record && record.createdAt.getTime() > since.getTime()) continue;
     if (!record && !deleted.has(id)) continue;
     const plan = planCorrection(
-      snapshotToBeancountRecord(id, snapshot),
+      snapshot && snapshotToBeancountRecord(id, snapshot),
       record ? toBeancountRecord(record) : null,
       userId,
       settings.accounts,
     );
     if (plan.kind !== "none") planned.push({ id, snapshot, live: record, plan });
   }
-  return planned.sort(
-    (a, b) =>
-      beancountDate(a.snapshot.spentAt).localeCompare(beancountDate(b.snapshot.spentAt)) ||
-      a.id - b.id,
-  );
+  const dayOf = (p: PlannedCorrection) => beancountDate((p.snapshot ?? p.live)?.spentAt ?? "");
+  return planned.sort((a, b) => dayOf(a).localeCompare(dayOf(b)) || a.id - b.id);
 }
 
 /** How many records the export would hold, without resolving any rate. For the page. */
@@ -281,7 +280,7 @@ export async function buildBeancountExport(
   if (!loaded) return null;
   const { group, records, name } = loaded;
 
-  const entries = records.map((r) => ({
+  const entryOf = (r: LoadedRecord) => ({
     record: toBeancountRecord(r),
     rate: r.rate,
     narration:
@@ -289,18 +288,13 @@ export async function buildBeancountExport(
         ? settlementNarration(name(r.payers[0]?.userId ?? 0), name(r.splits[0]?.userId ?? 0))
         : undefined,
     spentAt: r.spentAt,
-  }));
+  });
+  const entries = records.map(entryOf);
   const corrections: CorrectionGroup[] = [];
   for (const f of fixes) {
     if (f.plan.kind === "new" && f.live) {
-      const r = f.live;
-      entries.push({
-        record: f.plan.current,
-        rate: r.rate,
-        narration: undefined,
-        spentAt: r.spentAt,
-      });
-    } else if (f.plan.kind === "correction") {
+      entries.push(entryOf(f.live));
+    } else if (f.plan.kind === "correction" && f.snapshot) {
       const snap = f.snapshot;
       const { reverse, current, correction } = f.plan;
       const nameOfLeg = (leg?: { user: Parameters<typeof labelUser>[0] }) =>
@@ -350,7 +344,7 @@ export async function buildBeancountExport(
       ]);
     }
   }
-  // Records that became yours by an edit sit among the rest, by spending date.
+  // Records that became yours by an edit, or were restored, sit among the rest, by spending date.
   entries.sort((a, b) => a.spentAt.localeCompare(b.spentAt) || a.record.id - b.record.id);
 
   const { text, included, corrected } = groupToBeancount({

@@ -72,6 +72,7 @@ const SEGMENT_VALUES: Record<string, string> = {
   settlementId: "12",
   refundId: "13",
   archiveId: "14",
+  recordId: "15",
   userId: "2",
 };
 

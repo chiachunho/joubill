@@ -1,8 +1,16 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { Composer } from "grammy";
 
 import { db } from "@/db";
-import { expenses, groupExchangeRates, groupMembers, groups, users } from "@/db/schema";
+import {
+  deletedRecords,
+  expenses,
+  groupExchangeRates,
+  groupMembers,
+  groups,
+  recordAuditLog,
+  users,
+} from "@/db/schema";
 import { telegramChatColumns, whereTelegramChat } from "@/lib/chat";
 import { anyLedger } from "@/lib/ledger";
 
@@ -95,6 +103,28 @@ export async function absorbGroup(
     .set({ placeholderGroupId: intoId })
     .where(eq(users.placeholderGroupId, fromId));
 
+  // A group whose every record was deleted counts as empty here, but those can be restored.
+  const restorable = await ex
+    .update(deletedRecords)
+    .set({ groupId: intoId })
+    .where(eq(deletedRecords.groupId, fromId))
+    .returning({ recordId: deletedRecords.recordId });
+  // Their history goes along: 復原 is reached from it, and it cascades with the group row.
+  if (restorable.length > 0) {
+    await ex
+      .update(recordAuditLog)
+      .set({ groupId: intoId })
+      .where(
+        and(
+          eq(recordAuditLog.groupId, fromId),
+          inArray(
+            recordAuditLog.recordId,
+            restorable.map((r) => r.recordId),
+          ),
+        ),
+      );
+  }
+
   const rates = await ex
     .select()
     .from(groupExchangeRates)
@@ -121,6 +151,17 @@ export async function absorbGroup(
   // group_delete_requests is deliberately not carried over — a pending deletion
   // vote against a chat id that no longer exists shouldn't outlive the merge.
   await ex.delete(groups).where(eq(groups.id, fromId));
+}
+
+/**
+ * Message ids start over in the supergroup, so a tombstone's old id may be another record's
+ * card there: a record restored after the upgrade posts a new message instead of editing it.
+ */
+async function forgetTombstones(groupId: number) {
+  await db
+    .update(deletedRecords)
+    .set({ noticeMessageId: null })
+    .where(eq(deletedRecords.groupId, groupId));
 }
 
 async function migrateGroupChatId(oldChatId: number, newChatId: number) {
@@ -159,6 +200,7 @@ async function migrateGroupChatId(oldChatId: number, newChatId: number) {
     if (!oldHasRecords) {
       // The new row is the real ledger and already carries the correct chat id,
       // so there is nothing left to rename once the old one is folded in.
+      await forgetTombstones(oldGroup.id);
       await absorbGroup(oldGroup.id, newGroup.id);
       console.info(
         `[chatMigration] ${oldChatId} → ${newChatId}: merged empty group ` +
@@ -167,7 +209,11 @@ async function migrateGroupChatId(oldChatId: number, newChatId: number) {
       return;
     }
 
+    // Before the fold: the new row's own tombstones are already in the supergroup.
+    await forgetTombstones(oldGroup.id);
     await absorbGroup(newGroup.id, oldGroup.id);
+  } else {
+    await forgetTombstones(oldGroup.id);
   }
 
   await db

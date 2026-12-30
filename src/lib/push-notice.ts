@@ -5,7 +5,7 @@ import type { PushAction } from "@/lib/push-plan";
 import { openedFromPush } from "@/lib/pwa";
 import { diffRecords, type RecordSnapshot } from "@/lib/record-audit";
 import type { NoticeLeg, NoticePerson, NoticeRecord } from "@/lib/record-notice";
-import { expenseEditPath } from "@/lib/record-path";
+import { recordPath } from "@/lib/record-path";
 
 /**
  * The text of one push notification, written for the person receiving it (issue #67): 你分
@@ -57,13 +57,7 @@ export function recordPushUrl(
   if (action === "deleted") {
     return openedFromPush(`/app/groups/${groupId}/activity?record=${recordId}`);
   }
-  return openedFromPush(
-    type === "settlement"
-      ? `/app/groups/${groupId}/settlements/${recordId}`
-      : type === "refund"
-        ? `/app/groups/${groupId}/refunds/${recordId}`
-        : expenseEditPath("/app", groupId, recordId),
-  );
+  return openedFromPush(recordPath("/app", type, groupId, recordId));
 }
 
 function money(amount: number, currency: string): string {
@@ -147,12 +141,18 @@ function updatedBody(
   return `${actorName} 修改了${yours(input)}${name}${summary}`;
 }
 
-function deletedBody(input: PushNoticeInput, record: NoticeRecord, actorName: string): string {
+/** A record gone or brought back: the same sentence under `verb`. */
+function wholeRecordBody(
+  verb: "刪除了" | "復原了",
+  input: PushNoticeInput,
+  record: NoticeRecord,
+  actorName: string,
+): string {
   if (record.type === "settlement") {
-    return `${actorName} 刪除了${yours(input)}還款：${transfer(record, input.recipientId)}`;
+    return `${actorName} ${verb}${yours(input)}還款：${transfer(record, input.recipientId)}`;
   }
   const part = yourPart(record, input.recipientId);
-  return `${actorName} 刪除了${yours(input)}${what(record)}${part ? `（${part.slice(1)}）` : ""}`;
+  return `${actorName} ${verb}${yours(input)}${what(record)}${part ? `（${part.slice(1)}）` : ""}`;
 }
 
 /** Null when the snapshots needed for this action are missing. */
@@ -169,9 +169,12 @@ export function formatPushNotice(input: PushNoticeInput): PushPayload | null {
   } else if (input.action === "updated") {
     if (!input.before || !input.after) return null;
     body = updatedBody(input, input.before, input.after, actorName);
+  } else if (input.action === "restored") {
+    if (!input.after) return null;
+    body = wholeRecordBody("復原了", input, input.after, actorName);
   } else {
     if (!input.before) return null;
-    body = deletedBody(input, input.before, actorName);
+    body = wholeRecordBody("刪除了", input, input.before, actorName);
   }
 
   return {

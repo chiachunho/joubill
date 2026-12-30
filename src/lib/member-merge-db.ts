@@ -2,6 +2,7 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import {
+  deletedRecords,
   expensePayers,
   expenses,
   expenseSplits,
@@ -12,6 +13,7 @@ import {
   recordAuditLog,
   users,
 } from "@/db/schema";
+import { repointDeletedRecord } from "@/lib/deleted-record";
 import { labelUser } from "@/lib/label";
 import { anyLedger } from "@/lib/ledger";
 import {
@@ -184,7 +186,9 @@ export async function applyMergePlan(tx: Tx, plan: MergePlan, toUserId: number):
 /**
  * Repoints the `users.id` columns that do not cascade, so deleting `fromUserId` afterwards
  * can't fail on them. Shared by claiming a placeholder and merging two accounts: a new
- * non-cascading reference to `users.id` goes here, once.
+ * non-cascading reference to `users.id` goes here, once. So do the people named inside
+ * `deleted_records`, which no foreign key would catch: restoring one would fail on a user
+ * who is gone.
  */
 export async function repointUserReferences(
   tx: Tx,
@@ -208,6 +212,25 @@ export async function repointUserReferences(
     .update(ledgerArchives)
     .set({ createdBy: toUserId })
     .where(eq(ledgerArchives.createdBy, fromUserId));
+
+  const names = (part: object) => sql`${deletedRecords.data} @> ${JSON.stringify(part)}::jsonb`;
+  const deleted = await tx
+    .select({ recordId: deletedRecords.recordId, data: deletedRecords.data })
+    .from(deletedRecords)
+    .where(
+      or(
+        names({ payers: [{ payerId: fromUserId }] }),
+        names({ splits: [{ debtorId: fromUserId }] }),
+        names({ expense: { createdBy: fromUserId } }),
+      ),
+    )
+    .for("update");
+  for (const row of deleted) {
+    await tx
+      .update(deletedRecords)
+      .set({ data: repointDeletedRecord(row.data, fromUserId, toUserId) })
+      .where(eq(deletedRecords.recordId, row.recordId));
+  }
 }
 
 async function loadPair(ex: Executor, fromId: number, toId: number) {
