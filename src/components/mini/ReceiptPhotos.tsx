@@ -7,15 +7,16 @@ import { useAuthMode } from "@/components/AuthProvider";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PhotoTooLargeError, shrinkPhoto } from "@/lib/photo-shrink";
 import { MAX_RECEIPTS } from "@/lib/receipt-limits";
 import { tmaRawFetch } from "@/lib/tma-fetch";
 import { webRawFetch } from "@/lib/web-fetch";
 
 /**
  * The 收據照片 field, shared by the expense form and the refund form (issue #178): up to
- * five photos uploaded through `/api/tg-upload` as they are picked, saved with the rest of
- * the form. Two copies of this would drift without an error (the cap, the upload route,
- * the "saved only on 儲存" hint), which is the sharing rule's test.
+ * five photos shrunk (`shrinkPhoto`) and uploaded through `/api/tg-upload` as they are picked,
+ * saved with the rest of the form. Two copies of this would drift without an error (the cap,
+ * the upload route, the "saved only on 儲存" hint), which is the sharing rule's test.
  */
 
 export type ReceiptPhotosState = ReturnType<typeof useReceiptPhotos>;
@@ -84,8 +85,9 @@ export function ReceiptPhotos({
       const results = await Promise.allSettled(
         toUpload.map(async (file) => {
           const body = new FormData();
-          body.append("file", file);
+          body.append("file", await shrinkPhoto(file, "receipt"));
           const res = await fetchFn("/api/tg-upload", { method: "POST", body });
+          if (res.status === 413) throw new PhotoTooLargeError();
           if (!res.ok) {
             const parsed = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
             throw new Error(parsed.error ?? "上傳失敗");
@@ -100,7 +102,9 @@ export function ReceiptPhotos({
             r.status === "fulfilled",
         )
         .map((r) => r.value);
-      const failedCount = results.filter((r) => r.status === "rejected").length;
+      const failures = results.filter((r) => r.status === "rejected");
+      const tooLargeCount = failures.filter((r) => r.reason instanceof PhotoTooLargeError).length;
+      const failedCount = failures.length - tooLargeCount;
       // Cap in the updater in case `remaining` was computed from stale closure state.
       if (succeeded.length > 0) {
         setUrls((prev) => ({
@@ -111,6 +115,7 @@ export function ReceiptPhotos({
       }
       const problems = [
         skipped > 0 ? `每筆最多 ${MAX_RECEIPTS} 張，已略過 ${skipped} 張` : null,
+        tooLargeCount > 0 ? `${tooLargeCount} 張照片太大，請換小一點的` : null,
         failedCount > 0 ? `${failedCount} 張照片上傳失敗` : null,
       ].filter(Boolean);
       if (problems.length > 0) setError(`${problems.join("；")}。`);

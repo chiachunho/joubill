@@ -7,7 +7,8 @@ import { Avatar } from "@/components/mini/Avatar";
 import { ErrorNote } from "@/components/mini/ErrorNote";
 import { MemberNameDialog } from "@/components/mini/MemberNameDialog";
 import { GroupCardSkeleton } from "@/components/mini/skeletons";
-import { apiErrorText } from "@/lib/api-error";
+import { apiErrorStatus, apiErrorText } from "@/lib/api-error";
+import { PhotoTooLargeError, shrinkPhoto } from "@/lib/photo-shrink";
 import { GROUP_TITLE_MAX } from "@/lib/zod";
 import {
   useGetAvatarsQuery,
@@ -26,7 +27,9 @@ export function GroupCard({ groupId }: { groupId: string }) {
   const { data: info, isError: infoFailed } = useGetGroupInfoQuery(groupId);
   const { data: avatars } = useGetAvatarsQuery(groupId);
   const [renameGroup] = useRenameGroupMutation();
-  const [uploadGroupPhoto, { isLoading: uploading }] = useUploadGroupPhotoMutation();
+  const [uploadGroupPhoto] = useUploadGroupPhotoMutation();
+  // Covers shrinking the photo as well as sending it.
+  const [uploading, setUploading] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -45,10 +48,15 @@ export function GroupCard({ groupId }: { groupId: string }) {
     e.target.value = "";
     if (!file) return;
     setError(null);
+    setUploading(true);
     try {
-      await uploadGroupPhoto({ groupId, file }).unwrap();
+      const photo = await shrinkPhoto(file, "avatar");
+      await uploadGroupPhoto({ groupId, file: photo }).unwrap();
     } catch (err) {
-      setError(apiErrorText(err, "頭貼上傳失敗，請再試一次"));
+      const tooLarge = err instanceof PhotoTooLargeError || apiErrorStatus(err) === 413;
+      setError(tooLarge ? "照片太大，請換小一點的" : apiErrorText(err, "頭貼上傳失敗，請再試一次"));
+    } finally {
+      setUploading(false);
     }
   }
 
