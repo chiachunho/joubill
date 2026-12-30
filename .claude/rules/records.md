@@ -63,6 +63,7 @@ Creating, editing and deleting an expense or settlement lives in one place: `cre
 - `with_parent` marks a refund deleted by its expense's delete: those come back with the expense, one deleted on its own doesn't. A lone refund needs its expense live and unarchived, and a `'ratio'` one is recomputed from the expense's current split.
 - Refused (409) with `RESTORE_REFUSED` / `membersLeftText`, whose text every surface shows as is. People are ids in JSON with no foreign key: merging rewrites them (`repointDeletedRecord`, called by `repointUserReferences`), and a removed placeholder's name is read from the audit log.
 - A group rate change treats deleted records like live ones (`rate-lock.ts`: `deletedUpdates`, `clearPins`), so one restored later converts like its neighbours. A pin for another 結算貨幣 is dropped on restore. `ensureGroupRate` runs, as for a new record.
+- Bot: ↺ 復原 on the tombstone (`restoreKeyboard`, `src/bot/commands/restoreRecord.ts`), checked by `groupForButton` like ⊗ 刪除. MCP: `restore_record`, whose dry run (`previewRestore`) is the real restore rolled back.
 - UI: `GET …/activity?record=` answers `restorable`, and the 變更紀錄 page shows 復原這筆… while it is set; records deleted before the table existed have none.
 
 ## Audit log (`src/lib/record-mutation.ts` + `record-audit.ts` + `record-history.ts`)

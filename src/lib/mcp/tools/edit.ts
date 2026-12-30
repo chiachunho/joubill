@@ -4,14 +4,21 @@ import { z } from "zod";
 
 import { db } from "@/db";
 import { expenses } from "@/db/schema";
-import { ArchivedRecordError, HttpError } from "@/lib/auth/errors";
+import { ArchivedRecordError, ConflictError, HttpError } from "@/lib/auth/errors";
 import type { McpAuth } from "@/lib/auth/mcp";
 import { type NewGroupRate, plannedGroupRate } from "@/lib/group-rate-auto";
 import { anyLedger } from "@/lib/ledger";
 import { parseMcpAmount } from "@/lib/mcp-amount";
 import { carryOverPayers, carryOverSplit, sameInstantIso } from "@/lib/mcp-edit";
 import { buildExpenseInput, type McpPayer } from "@/lib/mcp-split";
-import { deleteRecord, updateExpense, updateRefund, updateSettlement } from "@/lib/records";
+import {
+  deleteRecord,
+  previewRestore,
+  restoreRecord,
+  updateExpense,
+  updateRefund,
+  updateSettlement,
+} from "@/lib/records";
 import { ratioShares } from "@/lib/refund";
 import {
   daySchema,
@@ -24,7 +31,7 @@ import {
 
 import { openGroup } from "../context";
 import { NEW_RATES_TEXT, newRatesNote, withNewRates } from "../new-rates";
-import { guarded, ok, ToolError } from "../result";
+import { fail, guarded, ok, ToolError } from "../result";
 import { loadMcpRecords } from "./records";
 import {
   makeResolver,
@@ -414,7 +421,7 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
     {
       title: "Delete record",
       description:
-        "Delete an expense, settlement or refund. Deleting an expense also deletes its refunds (the dry run lists them as alsoDeletesRefunds). The group chat shows who deleted it. No tool here can undo it, but any member can restore the record in the app, from its entry in the group's activity log (動態紀錄); if the user regrets a delete, tell them that instead of recording it again. Only do it when the user clearly asked: call with dryRun: true first, show the user the record that would go and wait for their explicit confirmation. Use get_record or list_records to find the recordId.",
+        "Delete an expense, settlement or refund. Deleting an expense also deletes its refunds (the dry run lists them as alsoDeletesRefunds). The group chat shows who deleted it. If the user regrets a delete, call restore_record with the same recordId instead of recording it again. Only do it when the user clearly asked: call with dryRun: true first, show the user the record that would go and wait for their explicit confirmation. Use get_record or list_records to find the recordId.",
       inputSchema: {
         groupId: idSchema,
         recordId: idSchema,
@@ -452,6 +459,61 @@ export function registerEditTools(server: McpServer, auth: McpAuth) {
           recordId: args.recordId,
           deleted: record,
         });
+      }),
+  );
+
+  server.registerTool(
+    "restore_record",
+    {
+      title: "Restore record",
+      description:
+        "Bring back a deleted expense, settlement or refund as it was, under the same recordId, with its payers, split and receipts. Use it when the user regrets a delete, instead of recording it again. recordId is the one delete_record returned; list_records doesn't show deleted records, so if you don't know it, tell the user to restore the record in the app, from its entry in the group's activity log (動態紀錄). Any member may, with no time limit. An expense brings back the refunds deleted with it (the dry run lists them as alsoRestoresRefunds); a refund deleted with its expense needs the expense restored first. Refused with conflict when it is already restored or someone on it has left the group: the message says which. Call with dryRun: true first, show the user the record and confirm. " +
+        NEW_RATES_TEXT,
+      inputSchema: {
+        groupId: idSchema,
+        recordId: idSchema,
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe("Preview only: shows the record, restores nothing."),
+      },
+      annotations: EDIT,
+    },
+    ({ groupId, recordId, dryRun }) =>
+      guarded(async () => {
+        const { labels } = await openGroup(auth, groupId, "write", {
+          countAs: dryRun ? "read" : "write",
+        });
+        try {
+          if (dryRun) {
+            const preview = await previewRestore(groupId, recordId, (tx) =>
+              loadMcpRecords(groupId, [recordId], labels, tx),
+            );
+            // The rolled-back row's updatedAt is no version of anything: update_record would
+            // answer conflict to it.
+            const { updatedAt: _, ...wouldRestore } = preview.record[0];
+            return ok(`dry run: nothing restored${newRatesNote(preview.newRates, true)}`, {
+              status: "dry_run",
+              wouldRestore,
+              ...(preview.refundIds.length > 0 && { alsoRestoresRefunds: preview.refundIds }),
+              ...withNewRates(preview.newRates),
+            });
+          }
+          const { refundIds, newRates } = await restoreRecord(groupId, recordId, {
+            actor: mcpActor(auth),
+          });
+          return ok(`restored record ${recordId}${newRatesNote(newRates, false)}`, {
+            status: "restored",
+            recordId,
+            record: await loadOne(groupId, recordId, labels),
+            ...(refundIds.length > 0 && { alsoRestoredRefunds: refundIds }),
+            ...withNewRates(newRates),
+          });
+        } catch (err) {
+          // Not the usual conflict advice (read again and retry): the reason is what to act on.
+          if (!(err instanceof ConflictError)) throw err;
+          return fail("conflict", `${err.message}. Nothing was restored: tell the user why.`);
+        }
       }),
   );
 }

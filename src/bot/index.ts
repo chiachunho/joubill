@@ -18,6 +18,7 @@ import { linkCommand } from "./commands/link";
 import { listCommand } from "./commands/list";
 import { privatePick } from "./commands/privatePick";
 import { receiptUploadHandler } from "./commands/receiptUpload";
+import { restoreRecordCallback } from "./commands/restoreRecord";
 import { settleCommand } from "./commands/settle";
 import { startCommand } from "./commands/start";
 import { timezoneCommand } from "./commands/timezone";
@@ -49,6 +50,7 @@ export function getBot(): Bot<BotContext> {
   bot.use(trackMembership);
   bot.use(forwardJoin);
   bot.use(deleteExpenseCallback);
+  bot.use(restoreRecordCallback);
   bot.use(deleteGroupCallback);
   bot.use(expensePanel);
   bot.use(receiptUploadHandler);

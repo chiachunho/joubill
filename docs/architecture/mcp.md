@@ -83,7 +83,7 @@ longer one is a new token. A revoked connection answers 404. The client side is 
 ## Tools
 
 Read: `list_groups`, `get_group`, `get_balance`, `list_records`, `get_record`, `list_archives`. Write:
-`add_expense`, `add_settlement`, `add_refund`, `update_record`, `delete_record`, `attach_receipt`. One prompt, `split_receipt` (拆收據).
+`add_expense`, `add_settlement`, `add_refund`, `update_record`, `delete_record`, `restore_record`, `attach_receipt`. One prompt, `split_receipt` (拆收據).
 
 - **Archives** (issue #210), read-only: `list_archives` lists a group's archives; `list_records`
   takes `archiveId` to read one (an archive of another group is `not_found`); every record carries
@@ -123,6 +123,9 @@ quote }`, quote = the settlement currency) and `get_balance` adds each balance's
   the currency stays the same.
 - **`delete_record`** is `destructiveHint`, previews with `dryRun`, and goes through `deleteRecord`,
   so the group message becomes the tombstone naming the connection.
+- **`restore_record`** goes through `restoreRecord`. Its dry run is `previewRestore`: the real restore
+  in a transaction that is rolled back, so it refuses exactly what the write would. No tool lists
+  deleted records; the id comes from `delete_record`, otherwise the user restores in the app.
 
 - **Data twice, prose never.** Every result has `structuredContent` and the same data as a
   JSON text block in `content` (`src/lib/mcp/result.ts`), because some clients show a model

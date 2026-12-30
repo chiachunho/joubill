@@ -13,7 +13,7 @@ import {
   users,
 } from "@/db/schema";
 import { botUsername } from "@/lib/bot-username";
-import { button } from "@/lib/buttons";
+import { button, restoreCallback } from "@/lib/buttons";
 import { telegramChatId } from "@/lib/chat";
 import { refundLink, settlementLink } from "@/lib/deep-link";
 import { n } from "@/lib/money";
@@ -38,7 +38,7 @@ import { loadCreatedVia } from "@/lib/record-via";
  * `expenses.notice_message_id`:
  *   created → send it and remember the message_id
  *   edited  → edit that same message in place
- *   deleted → edit it into a "🗑 已刪除 …" line, never remove it
+ *   deleted → edit it into a "🗑 已刪除 …" line with ↺ 復原, never remove it
  *
  * An expense renders as the **expense card** (`src/bot/expenseCard.ts`) — the
  * same text and buttons `/add` posts, so an edit made in the Mini App refreshes
@@ -269,6 +269,11 @@ function settlementKeyboard(
     .text(button("delete"), `del_exp:${loaded.recordId}`);
 }
 
+/** ↺ 復原, the one button on a deleted record's message. */
+export function restoreKeyboard(recordId: number): InlineKeyboard {
+  return new InlineKeyboard().text(button("restore"), restoreCallback(recordId));
+}
+
 type Rendered = { text: string; reply_markup: InlineKeyboard | undefined };
 
 /**
@@ -400,7 +405,6 @@ export async function markNoticeDeleted(
 ): Promise<void> {
   if (!snapshot?.noticeMessageId || snapshot.chatId === null) return;
   try {
-    // No reply_markup: the buttons point at a record that no longer exists.
     await api.editMessageText(
       snapshot.chatId,
       snapshot.noticeMessageId,
@@ -411,7 +415,7 @@ export async function markNoticeDeleted(
         creatorVia: snapshot.createdVia,
         deleterVia,
       }),
-      { parse_mode: "HTML" },
+      { parse_mode: "HTML", reply_markup: restoreKeyboard(snapshot.recordId) },
     );
   } catch (err) {
     if (!isNotModified(err)) console.error("[notify] markNoticeDeleted failed:", err);

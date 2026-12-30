@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, TransactionRollbackError } from "drizzle-orm";
 
 import { db } from "@/db";
 import {
@@ -14,7 +14,7 @@ import {
 } from "@/db/schema";
 import { ArchivedRecordError, ConflictError, NotFoundError } from "@/lib/auth/errors";
 import { membersLeftText, RESTORE_REFUSED } from "@/lib/deleted-record";
-import { ensureGroupRate } from "@/lib/group-rate-auto";
+import { ensureGroupRate, type NewGroupRate, plannedGroupRate } from "@/lib/group-rate-auto";
 import { FORMER_MEMBER, labelUser } from "@/lib/label";
 import { anyLedger } from "@/lib/ledger";
 import { n } from "@/lib/money";
@@ -63,6 +63,20 @@ export async function loadRestorable(
   return { type, refunds: refunds.count };
 }
 
+/** The group a deleted (or by now restored) record belongs to; null when there is no such record. */
+export async function restorableGroupId(recordId: number): Promise<number | null> {
+  const [deleted] = await db
+    .select({ groupId: deletedRecords.groupId })
+    .from(deletedRecords)
+    .where(eq(deletedRecords.recordId, recordId));
+  if (deleted) return deleted.groupId;
+  const [live] = await db
+    .select({ groupId: expenses.groupId })
+    .from(expenses)
+    .where(eq(expenses.id, recordId));
+  return live?.groupId ?? null;
+}
+
 /** The refunds deleted along with this expense, and so restored along with it. */
 function comesWith(expenseId: number) {
   return and(eq(deletedRecords.refundOfExpenseId, expenseId), eq(deletedRecords.withParent, true));
@@ -72,6 +86,8 @@ export type RestoredRecord = {
   type: RecordKind;
   /** The refunds that came back with an expense. */
   refundIds: number[];
+  /** The group rates it brought back into use (保留各幣別, `ensureGroupRate`). */
+  newRates: NewGroupRate[];
 };
 
 export async function restoreRecord(
@@ -79,52 +95,12 @@ export async function restoreRecord(
   recordId: number,
   ctx: RecordContext,
 ): Promise<RestoredRecord> {
-  const rows = await db.transaction(async (tx) => {
-    // The lock settles two members restoring at once: the second finds the row gone.
-    const [target] = await tx
-      .select()
-      .from(deletedRecords)
-      .where(and(eq(deletedRecords.recordId, recordId), eq(deletedRecords.groupId, groupId)))
-      .for("update");
-    if (!target) {
-      const [live] = await tx
-        .select({ id: expenses.id })
-        .from(expenses)
-        .where(and(eq(expenses.id, recordId), anyLedger(groupId)));
-      throw live
-        ? new ConflictError(RESTORE_REFUSED.already)
-        : new NotFoundError(RESTORE_REFUSED.gone);
-    }
-    const refunds =
-      target.type === "expense"
-        ? await tx
-            .select()
-            .from(deletedRecords)
-            .where(comesWith(recordId))
-            .orderBy(asc(deletedRecords.recordId))
-            .for("update")
-        : [];
-    if (target.type === "refund") await requireParent(tx, groupId, target.refundOfExpenseId!);
+  const rows = await db.transaction((tx) => restoreRows(tx, groupId, recordId));
 
-    const [group] = await tx
-      .select({ settlementCurrency: groups.settlementCurrency })
-      .from(groups)
-      .where(eq(groups.id, groupId));
-
-    const all = [target, ...refunds];
-    // The expense first: its refunds point at it.
-    for (const row of all) await insertRecord(tx, row, group.settlementCurrency);
-    await tx.delete(deletedRecords).where(
-      inArray(
-        deletedRecords.recordId,
-        all.map((r) => r.recordId),
-      ),
-    );
-    return all;
-  });
-
-  for (const currency of new Set(rows.map((r) => r.data.expense.currency))) {
-    await ensureGroupRate(groupId, currency, ctx.actor);
+  const newRates: NewGroupRate[] = [];
+  for (const currency of currenciesOf(rows)) {
+    const rate = await ensureGroupRate(groupId, currency, ctx.actor);
+    if (rate) newRates.push(rate);
   }
   for (const row of rows) {
     await logRestored(
@@ -134,10 +110,84 @@ export async function restoreRecord(
       row.recordId === recordId ? {} : { cause: "parent_restored" },
     );
   }
+  return { type: recordKind(rows[0].type), refundIds: refundIdsIn(rows), newRates };
+}
+
+/**
+ * What restoring would give, for a dry run: the restore itself, read with `read` and rolled
+ * back, so it refuses exactly what the real one would. Writes nothing.
+ */
+export async function previewRestore<T>(
+  groupId: number,
+  recordId: number,
+  read: (tx: Tx) => Promise<T>,
+): Promise<{ record: T; refundIds: number[]; newRates: NewGroupRate[] }> {
+  let done: { record: T; rows: DeletedRow[] } | undefined;
+  try {
+    await db.transaction(async (tx) => {
+      const rows = await restoreRows(tx, groupId, recordId);
+      done = { record: await read(tx), rows };
+      tx.rollback();
+    });
+  } catch (err) {
+    if (!(err instanceof TransactionRollbackError)) throw err;
+  }
+  const { record, rows } = done!;
+  const planned = await Promise.all(currenciesOf(rows).map((c) => plannedGroupRate(groupId, c)));
   return {
-    type: recordKind(rows[0].type),
-    refundIds: rows.slice(1).map((r) => r.recordId),
+    record,
+    refundIds: refundIdsIn(rows),
+    newRates: planned.filter((r): r is NewGroupRate => r != null),
   };
+}
+
+const currenciesOf = (rows: DeletedRow[]) => [...new Set(rows.map((r) => r.data.expense.currency))];
+/** The record asked for comes first, then its refunds. */
+const refundIdsIn = (rows: DeletedRow[]) => rows.slice(1).map((r) => r.recordId);
+
+/** Moves the record, and the refunds that went with it, back into the ledger. */
+async function restoreRows(tx: Tx, groupId: number, recordId: number): Promise<DeletedRow[]> {
+  // The lock settles two members restoring at once: the second finds the row gone.
+  const [target] = await tx
+    .select()
+    .from(deletedRecords)
+    .where(and(eq(deletedRecords.recordId, recordId), eq(deletedRecords.groupId, groupId)))
+    .for("update");
+  if (!target) {
+    const [live] = await tx
+      .select({ id: expenses.id })
+      .from(expenses)
+      .where(and(eq(expenses.id, recordId), anyLedger(groupId)));
+    throw live
+      ? new ConflictError(RESTORE_REFUSED.already)
+      : new NotFoundError(RESTORE_REFUSED.gone);
+  }
+  const refunds =
+    target.type === "expense"
+      ? await tx
+          .select()
+          .from(deletedRecords)
+          .where(comesWith(recordId))
+          .orderBy(asc(deletedRecords.recordId))
+          .for("update")
+      : [];
+  if (target.type === "refund") await requireParent(tx, groupId, target.refundOfExpenseId!);
+
+  const [group] = await tx
+    .select({ settlementCurrency: groups.settlementCurrency })
+    .from(groups)
+    .where(eq(groups.id, groupId));
+
+  const all = [target, ...refunds];
+  // The expense first: its refunds point at it.
+  for (const row of all) await insertRecord(tx, row, group.settlementCurrency);
+  await tx.delete(deletedRecords).where(
+    inArray(
+      deletedRecords.recordId,
+      all.map((r) => r.recordId),
+    ),
+  );
+  return all;
 }
 
 /** A refund needs its expense in the current ledger, locked so it can't go meanwhile. */

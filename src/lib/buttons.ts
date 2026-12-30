@@ -20,6 +20,9 @@ export const BTN = {
   receipt: "⊕ 收據",
   delete: "⊗ 刪除",
 
+  /** On the struck-through message a deleted record leaves. */
+  restore: "↺ 復原",
+
   /* ☰ 調整 panel */
   payer: "誰付",
   who: "誰分",
@@ -69,6 +72,10 @@ export const BTN = {
 
 /** `改發到「旅遊」` — the /topic button that moves notices into the topic it sits in. */
 export const topicSetLabel = (topic: string) => `改發到「${topic}」`;
+
+/** The ↺ 復原 button's callback data, built and matched here. */
+export const restoreCallback = (recordId: number) => `restore:${recordId}`;
+export const RESTORE_CALLBACK = /^restore:(\d+)$/;
 
 /** One person's 份數 buttons: `⊖ 小明` / `⊕ 小明`. */
 export const sharesLessLabel = (name: string) => `⊖ ${name}`;
