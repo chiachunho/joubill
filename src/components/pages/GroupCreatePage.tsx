@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 
 import { InfoPopover } from "@/components/mini/InfoPopover";
+import { MemberNamesField } from "@/components/mini/MemberNamesField";
 import { PageHeader } from "@/components/mini/PageHeader";
 import { SettlementModeTiles } from "@/components/mini/SettlementModeTiles";
 import { TimeZoneSelect } from "@/components/mini/TimeZoneSelect";
@@ -19,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { apiErrorText } from "@/lib/api-error";
+import { addMemberNames } from "@/lib/placeholder";
 import { SETTLEMENT_CURRENCY_PURPOSE } from "@/lib/rate-draft";
 import {
   DEFAULT_SETTLEMENT_MODE,
@@ -40,11 +42,14 @@ function subscribeNever(): () => void {
   return () => {};
 }
 
-/** 建立群組: a group with no Telegram chat, and the creator as its first member. */
+/** 建立群組: a group with no Telegram chat, the creator, and anyone they name here. */
 export function GroupCreatePage({ platform }: { platform: Platform }) {
   const router = useRouter();
   platform.useBack(platform.basePath);
   const [title, setTitle] = useState("");
+  const [names, setNames] = useState<string[]>([]);
+  const [draft, setDraft] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
   const [currency, setCurrency] = useState("TWD");
   const [mode, setMode] = useState<SettlementMode>(DEFAULT_SETTLEMENT_MODE);
   // The device's zone is the likeliest right answer (a trip is usually created where it
@@ -62,15 +67,32 @@ export function GroupCreatePage({ platform }: { platform: Platform }) {
 
   const trimmed = title.trim();
 
+  /** Moves the typed name(s) into the list; the whole list, or null when one can't be used. */
+  function addDraft(): string[] | null {
+    const result = addMemberNames(names, draft);
+    if (!result.ok) {
+      setNameError(result.error);
+      return null;
+    }
+    setNames(result.names);
+    setDraft("");
+    setNameError(null);
+    return result.names;
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!trimmed || isLoading) return;
+    // A name typed but not added yet counts too, so the last person isn't left out.
+    const memberNames = addDraft();
+    if (!memberNames) return;
     try {
       const { id } = await createGroup({
         title: trimmed,
         settlementCurrency: currency,
         timezone,
         settlementMode: mode,
+        memberNames,
       }).unwrap();
       router.replace(`${platform.basePath}/groups/${id}`);
     } catch {
@@ -92,6 +114,35 @@ export function GroupCreatePage({ platform }: { platform: Platform }) {
           autoFocus
         />
       </label>
+
+      <div className="space-y-2">
+        <div className="flex items-center gap-1.5">
+          <span className="sect">成員</span>
+          <InfoPopover
+            label="成員的說明"
+            helpPath="/help/members#新增沒有帳號的成員"
+            HelpAction={platform.HelpAction}
+          >
+            <p>先填名字就能幫大家記帳，不需要對方有帳號。</p>
+            <p>朋友之後用邀請連結加入時，可以選自己的名字，接手原本的紀錄。</p>
+          </InfoPopover>
+        </div>
+        <MemberNamesField
+          names={names}
+          draft={draft}
+          error={nameError}
+          disabled={isLoading}
+          onDraftChange={(text) => {
+            setDraft(text);
+            setNameError(null);
+          }}
+          onAdd={addDraft}
+          onRemove={(name) => {
+            setNames(names.filter((n) => n !== name));
+            setNameError(null);
+          }}
+        />
+      </div>
 
       <div className="space-y-2">
         <span className="sect">結算貨幣</span>

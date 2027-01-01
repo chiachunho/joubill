@@ -42,6 +42,61 @@ test.describe("Creating groups and joining by invite", () => {
     }
   });
 
+  test("names typed while creating a group become its members without an account", async ({
+    authedPage,
+    seeded,
+    dbPool,
+  }) => {
+    const title = `E2E named group ${seeded.groupId}`;
+    const db = drizzle(dbPool, { schema });
+    try {
+      await authedPage.goto("/app/groups/new");
+      await authedPage.getByPlaceholder("例如：東京旅行").fill(title);
+      const name = authedPage.getByLabel("成員名字");
+      await name.fill("阿華、Kelly");
+      await name.press("Enter");
+      await name.pressSequentially("大文");
+      await authedPage.getByRole("button", { name: "建立群組" }).click();
+      await expect(authedPage).toHaveURL(/\/app\/groups\/\d+$/);
+
+      const [group] = await db.select().from(schema.groups).where(eq(schema.groups.title, title));
+      const members = await db
+        .select({
+          firstName: schema.users.firstName,
+          placeholderGroupId: schema.users.placeholderGroupId,
+        })
+        .from(schema.groupMembers)
+        .innerJoin(schema.users, eq(schema.users.id, schema.groupMembers.userId))
+        .where(eq(schema.groupMembers.groupId, group.id));
+      expect(members).toHaveLength(4);
+      expect(
+        members.filter((m) => m.placeholderGroupId === group.id).map((m) => m.firstName),
+      ).toEqual(expect.arrayContaining(["阿華", "Kelly", "大文"]));
+    } finally {
+      await db.delete(schema.groups).where(eq(schema.groups.title, title));
+    }
+  });
+
+  test("a name equal to the creator's own is refused and no group is made", async ({
+    authedPage,
+    seeded,
+    dbPool,
+  }) => {
+    const title = `E2E refused group ${seeded.groupId}`;
+    const db = drizzle(dbPool, { schema });
+    try {
+      const res = await authedPage.request.post("/api/groups", {
+        data: { title, settlementCurrency: "TWD", memberNames: ["阿華", seeded.firstName] },
+      });
+      expect(res.status(), await res.text()).toBe(409);
+      expect(await db.select().from(schema.groups).where(eq(schema.groups.title, title))).toEqual(
+        [],
+      );
+    } finally {
+      await db.delete(schema.groups).where(eq(schema.groups.title, title));
+    }
+  });
+
   test("another account joins by link and a reset kills the old code", async ({
     authedPage,
     seeded,

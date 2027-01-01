@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { isDay } from "./day";
+import { memberNamesSchema } from "./placeholder";
 import { MAX_RATE, OLD_RECORD_CHOICES } from "./rate-draft";
 import { SETTLEMENT_MODES } from "./settlement-mode";
 import { isValidTimeZone } from "./timezone";
@@ -384,6 +385,8 @@ export const groupCreateSchema = z
     timezone: z.string().refine(isValidTimeZone, "invalid timezone").optional(),
     /** 結算方式 (issue #201). Omitted = 合併換算. */
     settlementMode: z.enum(SETTLEMENT_MODES).optional(),
+    /** Members without an account to add with the group. */
+    memberNames: memberNamesSchema.optional(),
   })
   .transform(({ settlementCurrency, defaultCurrency, ...rest }, ctx) => {
     const currency = settlementCurrency ?? defaultCurrency;
