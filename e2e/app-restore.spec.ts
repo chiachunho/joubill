@@ -63,7 +63,7 @@ test.describe("Restoring a deleted record", () => {
     const snapshot = async () => {
       const [record, receipts] = await Promise.all([
         dbPool.query(
-          `SELECT to_jsonb(e) - 'updated_at' - 'spent_at' - 'created_at' AS row,
+          `SELECT to_jsonb(e) - 'updated_at' - 'created_at' AS row,
                   date_trunc('milliseconds', created_at) AS created_at
              FROM expenses e WHERE id = $1`,
           [id],

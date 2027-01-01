@@ -192,11 +192,6 @@ export const expenses = pgTable(
     /** The day the record is on: a calendar date with no time and no zone (`YYYY-MM-DD`).
      *  Query and compare it as that string; nothing derives a day from a timestamp. */
     spentAt: date("spent_date", { mode: "string" }).notNull(),
-    /** @deprecated Replaced by `spent_date`; dropped in the release after the one that
-     *  introduced it, because the previous release still reads and writes it while a
-     *  deploy is in flight. `expenses_sync_spent` (migrations/0004) keeps the two equal, so
-     *  nothing writes this from code. Do not read it. */
-    spentAtLegacy: timestamp("spent_at", { withTimezone: true }).notNull().defaultNow(),
     createdBy: integer("created_by")
       .notNull()
       .references(() => users.id),
@@ -231,9 +226,6 @@ export const expenses = pgTable(
     index("expenses_group_list_date_idx").on(t.groupId, t.spentAt.desc(), t.id.desc()),
     index("expenses_group_spent_date_idx").on(t.groupId, t.spentAt),
     index("expenses_refund_of_idx").on(t.refundOfExpenseId),
-    // @deprecated with spent_at: the previous release still orders by it. Dropped with it.
-    index("expenses_group_spent_idx").on(t.groupId, t.spentAtLegacy),
-    index("expenses_group_list_idx").on(t.groupId, t.spentAtLegacy.desc(), t.id.desc()),
   ],
 );
 

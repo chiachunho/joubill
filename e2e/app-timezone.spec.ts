@@ -264,34 +264,4 @@ test.describe("A record's date is a day", () => {
     expect((await stats(`from=${today}T00:00:00Z&to=${today}T23:59:59Z`)).status()).toBe(400);
     expect((await stats(`from=${addDays(today, 1)}&to=${today}`)).status()).toBe(400);
   });
-
-  test("a row the previous release writes by spent_at still gets the right day", async ({
-    seeded,
-    dbPool,
-  }) => {
-    // The previous release is still serving while this one builds. It writes only the old
-    // timestamp column; the trigger fills the day in the group's zone, and the other way round.
-    const stamp = `E2E legacy ${Date.now()}`;
-    const { rows } = await dbPool.query(
-      `INSERT INTO expenses (group_id, type, amount, currency, description, spent_at, created_by)
-       VALUES ($1, 'expense', 10, 'TWD', $2, '2026-03-01T17:00:00Z', $3)
-       RETURNING id, spent_date::text AS d`,
-      [seeded.groupId, stamp, seeded.userId],
-    );
-    // 17:00 UTC is 01:00 the next morning in Taipei, the day its rate was always looked up for.
-    expect(rows[0].d).toBe("2026-03-02");
-
-    const moved = await dbPool.query(
-      "UPDATE expenses SET spent_at = '2026-03-10T04:00:00Z' WHERE id = $1 RETURNING spent_date::text AS d",
-      [rows[0].id],
-    );
-    expect(moved.rows[0].d).toBe("2026-03-10");
-
-    // And the new release's write is mirrored into the old column as that day's UTC noon.
-    const back = await dbPool.query(
-      "UPDATE expenses SET spent_date = '2026-04-05' WHERE id = $1 RETURNING spent_at",
-      [rows[0].id],
-    );
-    expect(new Date(back.rows[0].spent_at).toISOString()).toBe("2026-04-05T12:00:00.000Z");
-  });
 });
