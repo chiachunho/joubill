@@ -30,7 +30,7 @@ Web groups, `/link`, invites, placeholder members, claiming and one-person group
 - **Placeholder members** (no account) are `users` rows with `placeholder_group_id` set, cascading with the group; the Auth.js adapter filters them out. Names are unique per group, under an advisory lock (`src/lib/member-name-lock.ts`).
 - **Delete a group only through `deleteGroup` (`src/lib/group-delete.ts`)**, never a bare `DELETE FROM groups`: placeholders' non-cascading payer/debtor foreign keys would fail it.
 - **Claiming a placeholder** (`mergeUserInto`, `src/lib/member-merge-db.ts`; decisions in the pure `member-merge.ts`) must combine split rows itself: they have no unique key, so a skipped combine leaves two rows for one person without an error. Any member may merge, with no consent and no undo, by decision (`MergeMemberDialog` shows what moves before confirming). It writes in bulk, logs `member_claimed` after commit, and refreshes only the newest chat cards (`refreshClaimedNotices`).
-- **Adding people has one entry, `AddMemberDialog`** (placeholder or invite code), used by 群組設定 and the one-person group card.
+- **Adding people has one entry, `AddMemberDialog`** (placeholder or invite code), used by 群組設定 and the one-person group card. The exception is 建立群組, whose 成員 field (`MemberNamesField`) names placeholders before the group exists; a name still in the input on submit counts too.
 
 **Multi-payer model**: An expense has one or more payers in `expense_payers` (who paid, how much each) and one or more debtors in `expense_splits` (who owes, how much each). Both tables reference `expenses.id` with `ON DELETE CASCADE`. `expense_payers` has a `UNIQUE(expense_id, payer_id)` constraint. Both sides must sum to `expenses.amount`.
 

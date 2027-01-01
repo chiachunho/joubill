@@ -880,6 +880,8 @@ const baseApi = createApi({
         timezone: string;
         /** 結算方式; 合併換算 when omitted. */
         settlementMode?: SettlementMode;
+        /** People to add as members without an account. */
+        memberNames?: string[];
       }
     >({
       query: (body) => ({ url: "/api/groups", method: "POST", body }),
