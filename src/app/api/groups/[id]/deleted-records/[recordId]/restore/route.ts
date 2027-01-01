@@ -18,7 +18,8 @@ export const POST = withAuth(async (req: Request, { params }: Params) => {
   const rid = requireId(recordId, "record id");
   await assertGroupMember(auth.user.id, groupId);
 
-  return NextResponse.json(
-    await restoreRecord(groupId, rid, { actor: { userId: auth.user.id, source: "app" } }),
-  );
+  const { type, refundIds } = await restoreRecord(groupId, rid, {
+    actor: { userId: auth.user.id, source: "app" },
+  });
+  return NextResponse.json({ type, refundIds });
 });

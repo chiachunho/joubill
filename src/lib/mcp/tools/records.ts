@@ -9,6 +9,7 @@ import type { McpAuth } from "@/lib/auth/mcp";
 import { encodeExpenseCursor, EXPENSES_PAGE_SIZE, parseExpenseCursor } from "@/lib/expense-cursor";
 import { anyLedger, ledgerOf } from "@/lib/ledger";
 import { n } from "@/lib/money";
+import type { Executor } from "@/lib/notify";
 import { daySchema, idSchema } from "@/lib/zod";
 
 import { openGroup } from "../context";
@@ -20,10 +21,15 @@ const READ = { readOnlyHint: true, openWorldHint: false } as const;
 type Labels = Map<number, string>;
 
 /** Records with their payers and splits, shaped for an agent. */
-export async function loadMcpRecords(groupId: number, ids: number[], labels: Labels) {
+export async function loadMcpRecords(
+  groupId: number,
+  ids: number[],
+  labels: Labels,
+  exec: Executor = db,
+) {
   if (ids.length === 0) return [];
   const [rows, payers, splits, refunds] = await Promise.all([
-    db
+    exec
       .select({
         id: expenses.id,
         type: expenses.type,
@@ -43,18 +49,18 @@ export async function loadMcpRecords(groupId: number, ids: number[], labels: Lab
       .where(and(anyLedger(groupId), inArray(expenses.id, ids))),
     // Entry order, not whatever order the heap returns: `update_record` rebuilds an equal split
     // from these rows, and which person gets the odd cent follows their order.
-    db
+    exec
       .select()
       .from(expensePayers)
       .where(inArray(expensePayers.expenseId, ids))
       .orderBy(asc(expensePayers.id)),
-    db
+    exec
       .select()
       .from(expenseSplits)
       .where(inArray(expenseSplits.expenseId, ids))
       .orderBy(asc(expenseSplits.id)),
     // Refunds recorded on any of these expenses (issue #178).
-    db
+    exec
       .select({ id: expenses.id, parent: expenses.refundOfExpenseId })
       .from(expenses)
       .where(and(eq(expenses.type, "refund"), inArray(expenses.refundOfExpenseId, ids)))

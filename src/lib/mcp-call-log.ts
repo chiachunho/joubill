@@ -13,6 +13,7 @@ export const WRITE_TOOLS = [
   "add_refund",
   "update_record",
   "delete_record",
+  "restore_record",
   "attach_receipt",
 ] as const;
 

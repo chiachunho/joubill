@@ -108,6 +108,7 @@ describe("/api/mcp", () => {
         "list_groups",
         "delete_record",
         "list_records",
+        "restore_record",
         "update_record",
       ].sort(),
     );
@@ -116,6 +117,7 @@ describe("/api/mcp", () => {
     expect(tools.get("add_expense")?.annotations?.readOnlyHint).toBe(false);
     expect(tools.get("delete_record")?.annotations?.destructiveHint).toBe(true);
     expect(tools.get("update_record")?.annotations?.destructiveHint).toBe(false);
+    expect(tools.get("restore_record")?.annotations?.destructiveHint).toBe(false);
     expect(tools.get("attach_receipt")?.annotations?.readOnlyHint).toBe(false);
     expect(tools.get("attach_receipt")?.annotations?.destructiveHint).toBe(false);
     expect(state.dbTouched).toBe(false);

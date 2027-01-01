@@ -276,7 +276,11 @@ export async function handleAddParsed(
     // Posted to the group like a record made in the app (its card goes to the group's
     // chat, if it has one); the private chat gets a confirmation.
     await logCreated(ctx.api, expense.id, actorOf(ctx));
-    await replyPrivateConfirmation(ctx, group, expense.id);
+    const confirmation = await privateConfirmation(ctx, group, expense.id);
+    if (confirmation) {
+      const { text, reply_markup } = confirmation;
+      await ctx.reply(text, { parse_mode: "HTML", reply_markup });
+    }
     return;
   }
 
@@ -293,24 +297,22 @@ export async function handleAddParsed(
 /**
  * "✓ 已記到「東京旅行」" over the same lines the group's card shows. No ☰ 調整 panel: its
  * buttons work out the group from the chat they are pressed in, and this chat has none.
- * ⊗ 刪除 still works here (`deleteExpense.ts` checks membership in a private chat).
+ * ⊗ 刪除 still works here (`deleteExpense.ts` checks membership in a private chat), and so
+ * does ↺ 復原 after it, which puts this message back. Null when the expense is gone.
  */
-async function replyPrivateConfirmation(ctx: BotContext, group: Group, expenseId: number) {
+export async function privateConfirmation(ctx: BotContext, group: Group, expenseId: number) {
   const chatId = telegramChatId(group);
   const card = await renderCard(
     { botUsername: ctx.me.username, chatId: chatId ?? 0 },
     expenseId,
     "default",
   );
-  if (!card) return;
+  if (!card) return null;
   const kb = new InlineKeyboard();
   if (chatId !== null) kb.url(button("appEdit"), expenseLink(ctx.me.username, chatId, expenseId));
   else kb.webApp(button("appEdit"), clientEnv.NEXT_PUBLIC_MINI_APP_URL);
   kb.text(button("delete"), `del_exp:${expenseId}`);
-  await ctx.reply(`✓ 已記到${quotedTitle(group)}\n${card.text}`, {
-    parse_mode: "HTML",
-    reply_markup: kb,
-  });
+  return { text: `✓ 已記到${quotedTitle(group)}\n${card.text}`, reply_markup: kb };
 }
 
 /**

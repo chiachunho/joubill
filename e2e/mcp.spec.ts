@@ -25,6 +25,7 @@ test.describe("MCP server", () => {
         "list_archives",
         "list_groups",
         "list_records",
+        "restore_record",
         "update_record",
       ].sort(),
     );
@@ -453,7 +454,76 @@ test.describe("MCP server", () => {
     expect(again.structuredContent!.error.code).toBe("not_found");
   });
 
-  test("a read-only token can neither update nor delete", async ({ request, seeded, dbPool }) => {
+  test("restore_record previews without writing, then brings back an expense and its refund", async ({
+    request,
+    seeded,
+    dbPool,
+  }) => {
+    const g = seeded.groupId;
+    const { token } = await mkToken(dbPool, seeded.userId, { groupIds: [g] });
+    const created = await call(request, token, "add_expense", {
+      groupId: g,
+      amount: 600,
+      description: "E2E restore me",
+      split: { type: "equal", among: ["me", seeded.partnerName] },
+    });
+    const recordId = created.structuredContent!.recordId as number;
+    const refund = await call(request, token, "add_refund", {
+      groupId: g,
+      expenseId: recordId,
+      amount: 60,
+    });
+    const refundId = refund.structuredContent!.recordId as number;
+    const read = async () =>
+      (await call(request, token, "get_record", { groupId: g, recordId })).structuredContent!
+        .record as Record<string, unknown>;
+    const { updatedAt: _, ...before } = await read();
+    await call(request, token, "delete_record", { groupId: g, recordId });
+
+    // A refund that went with its expense can't come back alone: refused on the dry run too.
+    const alone = await call(request, token, "restore_record", {
+      groupId: g,
+      recordId: refundId,
+      dryRun: true,
+    });
+    expect(alone.structuredContent!.error.code).toBe("conflict");
+
+    const preview = await call(request, token, "restore_record", {
+      groupId: g,
+      recordId,
+      dryRun: true,
+    });
+    expect(preview.structuredContent).toEqual({
+      status: "dry_run",
+      wouldRestore: before,
+      alsoRestoresRefunds: [refundId],
+    });
+    const live = () => dbPool.query("SELECT 1 FROM expenses WHERE id=$1", [recordId]);
+    expect((await live()).rowCount).toBe(0);
+
+    const back = await call(request, token, "restore_record", { groupId: g, recordId });
+    expect(back.structuredContent).toMatchObject({
+      status: "restored",
+      recordId,
+      record: before,
+      alsoRestoredRefunds: [refundId],
+    });
+    const audit = await dbPool.query(
+      "SELECT source, mcp_connection_id FROM record_audit_log WHERE record_id=$1 AND action='restored'",
+      [recordId],
+    );
+    expect(audit.rows).toEqual([{ source: "mcp", mcp_connection_id: expect.any(Number) }]);
+
+    const again = await call(request, token, "restore_record", { groupId: g, recordId });
+    expect(again.structuredContent!.error.code).toBe("conflict");
+    const missing = await call(request, token, "restore_record", {
+      groupId: g,
+      recordId: 2147483647,
+    });
+    expect(missing.structuredContent!.error.code).toBe("not_found");
+  });
+
+  test("a read-only token can neither delete nor restore", async ({ request, seeded, dbPool }) => {
     const { token } = await mkToken(dbPool, seeded.userId, {
       access: "read",
       groupIds: [seeded.groupId],
@@ -463,6 +533,11 @@ test.describe("MCP server", () => {
       recordId: 1,
     });
     expect(del.structuredContent!.error.code).toBe("forbidden");
+    const restore = await call(request, token, "restore_record", {
+      groupId: seeded.groupId,
+      recordId: 1,
+    });
+    expect(restore.structuredContent!.error.code).toBe("forbidden");
   });
 
   // The Telegram upload itself needs the real storage channel, so these cover everything

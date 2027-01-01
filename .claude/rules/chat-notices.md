@@ -41,7 +41,7 @@ Every record — **expense and settlement alike** — owns exactly **one** messa
 
 - **created** → send it, remember the `message_id`
 - **edited** → `editMessageText` that same message in place (never a second message)
-- **deleted** → the message is **kept** and edited into the struck-through `🗑 <s>晚餐　600 TWD</s>` / `X 記錄 · Y 刪除` tombstone, with its inline keyboard dropped
+- **deleted** → the message is **kept** and edited into the struck-through `🗑 <s>晚餐　600 TWD</s>` / `X 記錄 · Y 刪除` tombstone, whose one button is ↺ 復原
 - **restored** → the tombstone is edited back into the record's message (`logRestored`), or a new one is posted when it can't be
 
 This is what connects the two front ends to the chat: editing an expense in the Mini App refreshes the **same card** `/add` posted, and deleting it from either side leaves the same tombstone.

@@ -13,6 +13,6 @@ export {
   syncRefundsOf,
   updateRefund,
 } from "./refund";
-export { loadRestorable, type Restorable, restoreRecord } from "./restore";
+export { loadRestorable, previewRestore, type Restorable, restoreRecord } from "./restore";
 export { createSettlement, updateSettlement } from "./settlement";
 export type { RecordContext, UpdateOptions } from "./types";

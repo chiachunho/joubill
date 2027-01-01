@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { expenses } from "@/db/schema";
 import { ArchivedRecordError, ConflictError } from "@/lib/auth/errors";
 import { TOAST } from "@/lib/buttons";
-import { deleterOf } from "@/lib/notify";
+import { deleterOf, restoreKeyboard } from "@/lib/notify";
 import { logDeleted } from "@/lib/record-mutation";
 import { formatDeletedNotice } from "@/lib/record-notice";
 import { assertNoRefundsLeft, deleteRefundsOf } from "@/lib/records/refund";
@@ -47,7 +47,7 @@ deleteExpenseCallback.callbackQuery(/^del_exp:(\d+)$/, async (ctx) => {
 
   // Anyone in the group may delete — see CLAUDE.md. What replaces the lock is
   // attribution: the log records who removed it, and the message left behind
-  // says so too, so a wrong deletion is visible in the chat and retypeable.
+  // says so too, so a wrong deletion is visible in the chat, with ↺ 復原 under it.
   //
   // In the group, `null` api: the message to rewrite is the card this button sits on,
   // edited below. From a private chat the group's card is elsewhere, so the notify
@@ -84,8 +84,7 @@ deleteExpenseCallback.callbackQuery(/^del_exp:(\d+)$/, async (ctx) => {
   await ctx.answerCallbackQuery({ text: "已刪除" });
   if (!notice) return;
 
-  // Editing "the" message hits the card this button sits on. Omitting
-  // reply_markup clears the now-dangling buttons. Rendered through the same
+  // Editing "the" message hits the card this button sits on. Rendered through the same
   // shared formatter the API's DELETE uses, so a record deleted from the Mini
   // App leaves an identical message.
   await ctx
@@ -96,7 +95,7 @@ deleteExpenseCallback.callbackQuery(/^del_exp:(\d+)$/, async (ctx) => {
         deleter: deleterOf(user),
         creatorVia: notice.createdVia,
       }),
-      { parse_mode: "HTML" },
+      { parse_mode: "HTML", reply_markup: restoreKeyboard(recordId) },
     )
     .catch(() => undefined);
 });

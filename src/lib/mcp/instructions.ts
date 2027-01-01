@@ -9,7 +9,7 @@ export const MCP_INSTRUCTIONS = [
   "Workflow:",
   "1. Call list_groups, then get_group for the group you need. get_group returns every member with a memberId, the supported currencies and the group's time zone.",
   "2. Refer to people by memberId whenever you have one. A name is matched exactly within the group; if it matches nobody or several members, nothing is written and you get the candidates back. Then ask the user which one they mean. Never guess.",
-  "3. Before any write (add_expense, add_settlement, add_refund, update_record, delete_record) call it once with dryRun: true, show the user what will be recorded and wait for their confirmation. Only then call it again without dryRun.",
+  "3. Before any write (add_expense, add_settlement, add_refund, update_record, delete_record, restore_record) call it once with dryRun: true, show the user what will be recorded and wait for their confirmation. Only then call it again without dryRun.",
   "4. When retrying a write, send the same idempotencyKey so the record is not created twice. If the result is possible_duplicate, ask the user before sending allowDuplicate: true.",
   "5. Dates are YYYY-MM-DD and mean the day in the group's time zone, not yours. Omit the date for today.",
   "6. Amounts may be a number or text such as '1,200', '$300', '3k' or '150+200'. Without a currency, the group's settlement currency is used. Balances are always in the group's settlement currency.",
@@ -19,4 +19,5 @@ export const MCP_INSTRUCTIONS = [
   "10. Money that came back on an expense (a tax refund, a partial refund) is add_refund on that expense, not a new expense: it stays linked and is shared back in the expense's proportions by default.",
   "11. Everyone in a group can see and change what you record; the group's chat shows who recorded it and through which app.",
   "12. A group may have archives (封存): records it settled and moved out of the current ledger. list_records and get_balance read the current ledger; for an earlier trip use list_archives, then list_records with archiveId. Archived records are read-only: a write to one answers archived. Archiving itself is done in the app.",
+  "13. A deleted record can be brought back with restore_record, using the recordId delete_record returned: don't record it again.",
 ].join("\n");
