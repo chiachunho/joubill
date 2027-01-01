@@ -10,7 +10,7 @@ paths:
 
 # Testing
 
-Vitest with `vite-tsconfig-paths`. Tests live in `src/lib/__tests__/`, `src/lib/auth/__tests__/`, `src/components/**/__tests__/`, `src/bot/__tests__/`, `src/app/api/__tests__/`, `src/store/__tests__/` and `scripts/__tests__/` (the `.mjs` tools under `scripts/`). Pure lib functions are the bulk of the unit tests. The vitest config injects dummy env vars so modules that import `@/db` don't throw during test collection.
+Vitest with `vite-tsconfig-paths`. Tests live in `src/lib/__tests__/`, `src/lib/auth/__tests__/`, `src/components/**/__tests__/`, `src/bot/__tests__/`, `src/app/api/__tests__/`, `src/store/__tests__/`, `src/db/__tests__/` and `scripts/__tests__/` (the `.mjs` tools under `scripts/`). Pure lib functions are the bulk of the unit tests. The vitest config injects dummy env vars so modules that import `@/db` don't throw during test collection.
 
 **API routes** are tested for invariants across the whole tree rather than one route at a time (`src/app/api/__tests__/route-guards.test.ts`), so a new route is covered without a new test: every route module declares the Node runtime and `force-dynamic`, and every handler under `/api/groups/[id]/**` answers 401 to a signed-out caller and 403 to a non-member **without touching the database** (`@/db` is a proxy that throws on any access, so a handler that queries before `assertGroupMember` fails, even when it swallows the error), and a case is generated only for the methods a module actually exports. A new dynamic segment needs a value in that file's `SEGMENT_VALUES`. What a route does after the guard is database work, which belongs in E2E (below).
 
