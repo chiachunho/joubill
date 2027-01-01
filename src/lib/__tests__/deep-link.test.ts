@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   archiveLink,
   expenseLink,
+  expenseReceiptsLink,
   groupLink,
   joinLink,
   parseStartParam,
@@ -45,6 +46,16 @@ describe("round trip", () => {
       kind: "group",
       telegramChatId: CHAT,
       record: { kind: "expense", id: 7 },
+    });
+  });
+
+  it("parses back what expenseReceiptsLink builds", () => {
+    expect(startParamOf(expenseReceiptsLink(BOT, CHAT, 7))).toBe(`group_${CHAT}_exp_7_rcp`);
+    expect(parseStartParam(startParamOf(expenseReceiptsLink(BOT, CHAT, 7)))).toEqual({
+      kind: "group",
+      telegramChatId: CHAT,
+      record: { kind: "expense", id: 7 },
+      focus: "receipts",
     });
   });
 
@@ -98,6 +109,9 @@ describe("parseStartParam rejects what it should", () => {
     ["group_123_exp_", "no record id"],
     ["group_123_xyz_4", "unknown record kind"],
     ["group_123_exp_4_extra", "trailing junk"],
+    ["group_123_exp__rcp", "receipts without a record id"],
+    ["group_123_exp_4_rcp_5", "trailing junk after the receipts"],
+    ["group_123_stl_4_rcp", "receipts of a settlement, which has none"],
     ["nonsense", "unrelated payload"],
     ["123", "bare number"],
     ["join_", "no code"],

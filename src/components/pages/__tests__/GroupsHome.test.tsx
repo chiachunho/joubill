@@ -41,6 +41,7 @@ function renderHome(
     groups?: unknown[];
     activeGroupId?: number;
     activeExpenseId?: number;
+    activeFocus?: "receipts";
     activeInviteCode?: string;
   } = {},
   failure?: Failure,
@@ -111,6 +112,18 @@ describe("GroupsHome", () => {
       );
     },
   );
+
+  it("opens a receipts deep link at the expense's receipt photos", async () => {
+    renderHome(miniPlatform, {
+      groups: [GROUP],
+      activeGroupId: 7,
+      activeExpenseId: 13,
+      activeFocus: "receipts",
+    });
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith("/mini/groups/7/expenses/13/edit?focus=receipts"),
+    );
+  });
 
   it.each([miniPlatform, webPlatform])(
     "sends a join deep link to the invite preview under the platform's base path (%#)",

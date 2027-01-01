@@ -180,7 +180,8 @@ cropped or greyed the photo until it fit. The bottleneck is the model's output, 
 - **The way out is a link, not a smaller limit.** `add_expense` (once created), `attach_receipt` and
   `get_record` (for an expense, since `attach_receipt` needs at least one image) return `uploadUrl`: the Web App's edit form for that expense with `?focus=receipts`
   (`expenseEditPath` / `focusesReceipts` in `src/lib/record-path.ts`, built and read in one file), and
-  `telegramUrl` (`expenseLink`) when the group has a chat. `receipt-links.ts` builds both.
+  `telegramUrl` (`expenseReceiptsLink`, `startapp=group_<chatId>_exp_<id>_rcp`) when the group has a
+  chat, which opens the same form at the same place in the Mini App. `receipt-links.ts` builds both.
 - **No one-time upload link, by decision.** Such a link is a credential, and it would sit in a chat
   transcript; the edit form needs no new authorisation path. The person signs in as usual.
 - **The photo is saved with the form**, like any other field: the form says so once the receipts

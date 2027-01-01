@@ -44,6 +44,7 @@ function deepLinkTarget(
   data: {
     activeGroupId?: number | null;
     activeExpenseId?: number | null;
+    activeFocus?: "receipts" | null;
     activeSettlementId?: number | null;
     activeRefundId?: number | null;
     activeArchiveId?: number | null;
@@ -53,7 +54,9 @@ function deepLinkTarget(
   if (!data.activeGroupId) return null;
   const group = `${basePath}/groups/${data.activeGroupId}`;
   if (data.activeExpenseId)
-    return expenseEditPath(basePath, data.activeGroupId, data.activeExpenseId);
+    return expenseEditPath(basePath, data.activeGroupId, data.activeExpenseId, {
+      focus: data.activeFocus ?? undefined,
+    });
   if (data.activeSettlementId) return `${group}/settlements/${data.activeSettlementId}`;
   if (data.activeRefundId) return `${group}/refunds/${data.activeRefundId}`;
   if (data.activeArchiveId) return `${group}/archives/${data.activeArchiveId}`;
