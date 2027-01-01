@@ -101,7 +101,7 @@ These come from the owner's own words across past sessions.
 **Production and releases**
 
 - Production is read-only for Claude. Never print or store `DATABASE_URL`; stop and report before any write; before any destructive step, confirm a backup exists and get the owner's go-ahead.
-- `.claude/settings.json` denies the commands that write to production or can't be undone (`db:push`, `db:migrate`, `bot:set-*`, `git reset --hard`, merges, reading `.env` / `.env*.local`), because a wrong one can't be taken back. A cloud Project thread doesn't load that file, so there the line above is the only guard.
+- `.claude/settings.json` denies the commands that write to production or can't be undone (`db:push`, `db:migrate`, `bot:set-*`, `git reset --hard`, merges, starting a workflow such as the release, reading `.env` / `.env*.local`), because a wrong one can't be taken back. A cloud Project thread doesn't load that file, so there the line above is the only guard.
 - Before a change that moves existing balances ships, measure its effect on production: write the query prompt, and the owner runs it in a read-only production session.
 - `dev` → `main` happens only through the release workflow (`.github/workflows/merge-dev-to-main.yml`), which the owner triggers when a stretch of work is done. The semver bump is a manual input; the version lives only in `package.json`.
 

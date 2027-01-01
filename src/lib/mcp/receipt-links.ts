@@ -1,7 +1,7 @@
 import { getBotApi } from "@/bot/api";
 import { botUsername } from "@/lib/bot-username";
 import { type GroupChat, telegramChatId } from "@/lib/chat";
-import { expenseLink } from "@/lib/deep-link";
+import { expenseReceiptsLink } from "@/lib/deep-link";
 import { appUrl } from "@/lib/help-url";
 import { expenseEditPath } from "@/lib/record-path";
 
@@ -17,7 +17,7 @@ import { expenseEditPath } from "@/lib/record-path";
 export type ReceiptLinks = {
   /** The Web App's edit form, opened at the receipt photos. Every group has one. */
   uploadUrl: string;
-  /** The same form in the Mini App, for a group bound to a Telegram chat. */
+  /** The same form in the Mini App, also at the receipt photos, for a group bound to a Telegram chat. */
   telegramUrl?: string;
 };
 
@@ -40,6 +40,6 @@ export async function receiptLinks(
     console.error("[mcp] receiptLinks: no bot username", err);
   }
   return username
-    ? { uploadUrl, telegramUrl: expenseLink(username, chatId, expenseId) }
+    ? { uploadUrl, telegramUrl: expenseReceiptsLink(username, chatId, expenseId) }
     : { uploadUrl };
 }
