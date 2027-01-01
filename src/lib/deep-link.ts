@@ -29,6 +29,15 @@ export function expenseLink(botUsername: string, chatId: number, expenseId: numb
   return miniAppUrl(botUsername, `group_${chatId}_exp_${expenseId}`);
 }
 
+/** `group_<chatId>_exp_<id>_rcp` — opens an expense's edit form at its receipt photos (issue #163). */
+export function expenseReceiptsLink(
+  botUsername: string,
+  chatId: number,
+  expenseId: number,
+): string {
+  return miniAppUrl(botUsername, `group_${chatId}_exp_${expenseId}_rcp`);
+}
+
 /** `group_<chatId>_stl_<id>` — opens a settlement's edit form. */
 export function settlementLink(botUsername: string, chatId: number, settlementId: number): string {
   return miniAppUrl(botUsername, `group_${chatId}_stl_${settlementId}`);
@@ -66,6 +75,8 @@ export type StartParam =
       telegramChatId: number;
       /** Set when the link pointed at one record. */
       record?: { kind: "expense" | "settlement" | "refund"; id: number };
+      /** Set when the link pointed at an expense's receipt photos. */
+      focus?: "receipts";
       /** Set when the link pointed at one archive. */
       archiveId?: number;
     }
@@ -73,6 +84,7 @@ export type StartParam =
 
 const WITH_RECORD = /^group_(-?\d+)_(exp|stl|rfd)_(\d+)$/;
 const RECORD_KINDS = { exp: "expense", stl: "settlement", rfd: "refund" } as const;
+const WITH_RECEIPTS = /^group_(-?\d+)_exp_(\d+)_rcp$/;
 const WITH_ARCHIVE = /^group_(-?\d+)_arc_(\d+)$/;
 const GROUP_ONLY = /^group_(-?\d+)$/;
 const JOIN = /^join_([A-Za-z0-9]+)$/;
@@ -98,6 +110,18 @@ export function parseStartParam(raw: string | null | undefined): StartParam | nu
         kind: RECORD_KINDS[withRecord[2] as keyof typeof RECORD_KINDS],
         id: Number(withRecord[3]),
       },
+    };
+  }
+
+  const withReceipts = raw.match(WITH_RECEIPTS);
+  if (withReceipts) {
+    const telegramChatId = Number(withReceipts[1]);
+    if (!Number.isFinite(telegramChatId)) return null;
+    return {
+      kind: "group",
+      telegramChatId,
+      record: { kind: "expense", id: Number(withReceipts[2]) },
+      focus: "receipts",
     };
   }
 
